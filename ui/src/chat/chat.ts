@@ -869,13 +869,13 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       nodes.push(drawn);
     };
     // Word of a limit stands on the composer, not in the transcript; the task list shows where it was last told,
-    // or, told in the turn under way, at its foot, as Claude's desktop app keeps it under the latest message.
-    // A list with every task done goes once the turn ends, as the agents clear their own.
+    // or, told in the turn under way, at its foot while the turn lasts, as Claude's desktop app keeps it under the
+    // latest message. A list with every task done goes once the turn ends, as the agents clear their own.
     const listed = order.findLast((id) => items.get(id)!.row === "tasks");
     const finished = (id: string) => (items.get(id) as ChatItem & { row: "tasks" }).tasks.every((task) => task.state === "done");
     const lastTasks = listed && (working || !finished(listed)) ? listed : undefined;
     const lastSaid = order.findLastIndex((id) => { const item = items.get(id)!; return item.row === "said" && item.by === "you"; });
-    const pinned = lastTasks && order.indexOf(lastTasks) > lastSaid ? (items.get(lastTasks) as ChatItem & { row: "tasks" }) : undefined;
+    const pinned = working && lastTasks && order.indexOf(lastTasks) > lastSaid ? (items.get(lastTasks) as ChatItem & { row: "tasks" }) : undefined;
     const all = order.map((id) => items.get(id)!).filter((item) => !item.within && (item.row !== "tasks" || (item.id === lastTasks && !pinned)) && !(item.row === "note" && item.note === "limit"));
     // The reply still being written colours no code and draws no diagram until it ends: the last row while the agent works,
     // so an earlier reply, as the one before what was just sent, stays drawn.

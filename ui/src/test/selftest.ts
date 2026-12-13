@@ -2454,6 +2454,11 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("its request", () => asked(chat)?.textContent!.startsWith("Allow Edit · notes.txt?"));
     answer(chat, "Allow");
     await until("the turn's end", () => !asked(chat) && all(".reply", chat).at(-1)?.textContent!.startsWith("I appended"));
+    // Its list, left unfinished, stays where it was told, and no longer stands under the latest message.
+    await until("the task list in its turn", () => {
+      const list = chat.querySelector(".todo");
+      return list && list.compareDocumentPosition(all(".reply", chat).at(-1)!) & Node.DOCUMENT_POSITION_FOLLOWING;
+    });
 
     // A line's number in Changes takes a note, and the notes go to the session's chat as one message.
     // The window's Changes is for the active pane, here the shell.
