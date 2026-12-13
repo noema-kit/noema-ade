@@ -33,6 +33,9 @@ const mathClose = (line: Line) => {
   return close && !line.text.includes(close, line.pos + 2) ? close : "";
 };
 
+/** Whether `from` to `to` in a paragraph is a line of its own. */
+const ownLine = (cx: InlineContext, from: number, to: number) => /(^|\n)[ \t]*$/.test(cx.slice(cx.offset, from)) && /^[ \t]*(\n|$)/.test(cx.slice(to, cx.end));
+
 /** A formula's TeX: without its delimiters, which one still being written has not closed, nor a quote's `>` on its lines. */
 export function formula(node: SyntaxNode, slice: (from: number, to: number) => string) {
   const open = slice(node.from, node.from + 2);
@@ -125,6 +128,8 @@ export const Vault: MarkdownConfig = {
           const char = cx.char(at);
           if (char === 92) at++;
           else if (char === 10 && cx.char(at + 1) === 10) return -1;
+          // `$5 and $$x$$`: a formula set apart is one of its own.
+          else if (char === 36 && cx.char(at + 1) === 36) return -1;
           else if (char === 36 && at > pos + 1 && closes(cx, at)) return cx.addElement(cx.elt("InlineMath", pos, at + 1));
         }
         return -1;
@@ -132,15 +137,16 @@ export const Vault: MarkdownConfig = {
       before: "Escape",
     },
     {
-      // \(x^2\) in a line, and \[…\] set apart, as LaTeX writes them and
-      // agents often answer; before escapes, which would take the backslash.
+      // \(x^2\) in a line, and \[…\] set apart on a line of its own, as
+      // LaTeX writes them and agents often answer; before escapes, which
+      // would take the backslash. `\[Breaking\] change` stays as escaped.
       name: "BracketMath",
       parse(cx, next, pos) {
         const open = cx.char(pos + 1);
         if (next !== 92 || (open !== 40 && open !== 91)) return -1;
         const end = open === 40 ? "\\)" : "\\]";
         const close = cx.slice(pos + 2, cx.end).indexOf(end);
-        if (close < 0) return -1;
+        if (close < 0 || (open === 91 && !ownLine(cx, pos, pos + 4 + close))) return -1;
         return cx.addElement(cx.elt(open === 40 ? "InlineMath" : "DisplayMath", pos, pos + 4 + close));
       },
       before: "Escape",

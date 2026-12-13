@@ -57,7 +57,9 @@ See [the notes](notes.md), [[notes|the same notes]], ==marked== and $x^2$.[^1]
 
 Ran [ -f a ] and [b].
 
-As agents write it, \(y\) and \[z^2\], and [its third line](notes.md:3).
+As agents write it, \(y\) and
+\[z^2\]
+and [its third line](notes.md:3).
 $$
 a
 + b
@@ -81,6 +83,8 @@ c
 > $$
 > e
 > $$
+
+\[Breaking\] stays, and $5 is no $$f$$.
 
 [^1]: A footnote.
 EOF
