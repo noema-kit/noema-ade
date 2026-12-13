@@ -15,7 +15,7 @@ import { languages } from "@codemirror/language-data";
 import { classHighlighter, highlightCode } from "@lezer/highlight";
 import { GFM, parser as commonMark } from "@lezer/markdown";
 import { el } from "../shared/dom";
-import { DIRECTIVE, Vault } from "./extend";
+import { DIRECTIVE, formula, Vault } from "./extend";
 import { decode, nameOf } from "../shared/path";
 
 /** What a rendered file needs of the page. */
@@ -130,6 +130,7 @@ class Writer {
   constructor(readonly text: string, readonly folder: string, readonly links: Links, readonly still = false) {}
 
   #of = (node: SyntaxNode | null) => (node ? this.text.slice(node.from, node.to) : "");
+  #slice = (from: number, to: number) => this.text.slice(from, to);
 
   /** Notes every `[label]: address` the file defines. */
   references(top: SyntaxNode) {
@@ -227,6 +228,8 @@ class Writer {
       case "LinkReference":
       case "CommentBlock":
         return;
+      case "DisplayMath":
+        return into.appendChild(this.math(formula(node, this.#slice), true));
       case "HorizontalRule":
         return into.appendChild(el("hr"));
       case "Table":
@@ -423,12 +426,9 @@ class Writer {
         return;
       case "Tag":
         return into.appendChild(el("span", { className: "tag", textContent: this.#of(node) }));
-      case "InlineMath": {
-        const tex = this.#of(node);
-        return into.appendChild(this.math(tex.startsWith("\\(") ? tex.slice(2, -2) : tex.slice(1, -1), false));
-      }
+      case "InlineMath":
       case "DisplayMath":
-        return into.appendChild(this.math(this.#of(node).slice(2, -2), true));
+        return into.appendChild(this.math(formula(node, this.#slice), node.name === "DisplayMath"));
       case "FootnoteRef": {
         const label = this.#of(node).slice(2, -1);
         if (!this.#cited.includes(label)) this.#cited.push(label);

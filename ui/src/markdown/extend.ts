@@ -4,7 +4,8 @@
 // directives Codex's desktop app has it write in replies. Each is a node the
 // parser adds; `markdown.ts` draws them.
 
-import { type BlockContext, type DelimiterType, InlineContext, type Line, type MarkdownConfig } from "@lezer/markdown";
+import type { SyntaxNode } from "@lezer/common";
+import { type BlockContext, type DelimiterType, type Element, InlineContext, type Line, type MarkdownConfig } from "@lezer/markdown";
 
 const HighlightDelimiter: DelimiterType = { resolve: "Highlight", mark: "HighlightMark" };
 const SPACE = /\s|^$/;
@@ -25,6 +26,23 @@ const closes = (cx: InlineContext, at: number) => {
   const after = cx.char(at + 1);
   return before !== 32 && before !== 9 && !(after >= 48 && after <= 57);
 };
+
+/** What closes the formula set apart a line begins and leaves open: `$$`, `\]` or nothing. */
+const mathClose = (line: Line) => {
+  const close = line.text.startsWith("$$", line.pos) ? "$$" : line.text.startsWith("\\[", line.pos) ? "\\]" : "";
+  return close && !line.text.includes(close, line.pos + 2) ? close : "";
+};
+
+/** A formula's TeX: without its delimiters, which one still being written has not closed, nor a quote's `>` on its lines. */
+export function formula(node: SyntaxNode, slice: (from: number, to: number) => string) {
+  const open = slice(node.from, node.from + 2);
+  const close = open === "$$" ? "$$" : open === "\\(" ? "\\)" : open === "\\[" ? "\\]" : "$";
+  let tex = "";
+  let at = node.from + close.length;
+  for (const mark of node.getChildren("QuoteMark")) [tex, at] = [tex + slice(at, mark.from), mark.to];
+  tex += slice(at, node.to);
+  return tex.endsWith(close) ? tex.slice(0, -close.length) : tex;
+}
 
 export const Vault: MarkdownConfig = {
   defineNodes: ["Highlight", "HighlightMark", "WikiLink", "WikiEmbed", "Remark", "Tag", "InlineMath", "DisplayMath", "FootnoteRef", "FootnoteDefinition", "Citation", "Directive"],
@@ -159,6 +177,37 @@ export const Vault: MarkdownConfig = {
     },
   ],
   parseBlock: [
+    {
+      // $$ or \[ on a line that does not close it, then the formula to its
+      // close, as one block: its lines may begin as a list's would, as `+ x`
+      // does. A quote's `>` on them is marked, and text after the close is a
+      // paragraph. Indented as code, it is code.
+      name: "MathBlock",
+      parse(cx: BlockContext, line: Line) {
+        const end = mathClose(line);
+        if (!end) return false;
+        const from = cx.lineStart + line.pos;
+        const marks: Element[] = [];
+        let to = cx.lineStart + line.text.length;
+        let after: Element | undefined;
+        while (cx.nextLine()) {
+          marks.push(...line.markers);
+          const close = line.text.indexOf(end);
+          to = cx.lineStart + (close < 0 ? line.text.length : close + 2);
+          if (close >= 0) {
+            const rest = /\S.*/.exec(line.text.slice(close + 2));
+            if (rest) after = cx.elt("Paragraph", to + rest.index, to + rest.index + rest[0].length, cx.parser.parseInline(rest[0], to + rest.index));
+            cx.nextLine();
+            break;
+          }
+        }
+        cx.addElement(cx.elt("DisplayMath", from, to, marks));
+        if (after) cx.addElement(after);
+        return true;
+      },
+      endLeaf: (_cx, line) => mathClose(line) !== "",
+      after: "IndentedCode",
+    },
     {
       // ::browser-complete{title="…"} and the like, a line to itself.
       name: "Directive",

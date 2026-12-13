@@ -58,6 +58,10 @@ See [the notes](notes.md), [[notes|the same notes]], ==marked== and $x^2$.[^1]
 Ran [ -f a ] and [b].
 
 As agents write it, \(y\) and \[z^2\], and [its third line](notes.md:3).
+$$
+a
++ b
+$$ for all a.
 
 **卷（Volume）**是逻辑文件系统，每个**分区（MP）**负责一段。
 
@@ -68,6 +72,15 @@ As agents write it, \(y\) and \[z^2\], and [its third line](notes.md:3).
 flowchart LR
     A --> B
 ```
+
+\[
+c
+- d
+\]
+
+> $$
+> e
+> $$
 
 [^1]: A footnote.
 EOF

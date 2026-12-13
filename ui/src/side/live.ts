@@ -15,7 +15,7 @@ import { type EditorState, type Extension, Prec, type Range, type SelectionRange
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { el } from "../shared/dom";
-import { Vault } from "../markdown/extend";
+import { formula, Vault } from "../markdown/extend";
 import { embedded, go, type Links, PICTURE, picture } from "../markdown/markdown";
 
 /** Front matter at the head of a note, which reads as YAML, not as Markdown. */
@@ -233,10 +233,7 @@ function draw(state: EditorState, folder: string, links: Links, from = 0, to = s
         case "DisplayMath": {
           if (touches(from, to)) return false;
           const display = name === "DisplayMath";
-          // Between `$` or `$$`, or `\(` and `\)` or `\[` and `\]`.
-          const raw = text(ref);
-          const cut = raw.startsWith("\\") || display ? 2 : 1;
-          const tex = raw.slice(cut, -cut).trim();
+          const tex = formula(ref.node, (start, end) => doc.sliceString(start, end)).trim();
           // A formula set apart on lines of its own takes their place whole.
           const whole = display && from === doc.lineAt(from).from && to === doc.lineAt(to).to;
           found.push(Decoration.replace({ widget: new Formula(tex, display), block: whole }).range(from, to));
