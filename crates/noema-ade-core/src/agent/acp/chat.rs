@@ -257,6 +257,9 @@ fn input(raw: &Value) -> String {
     command.or_else(|| raw.as_str().map(str::to_owned)).unwrap_or_else(|| raw.to_string())
 }
 
+/// Why a prompt to an Antigravity session without models fails.
+const NO_MODELS: &str = "Antigravity could not load its models. Check the network and send again";
+
 /// A prompt the agent answers: whether it has told anything of it, and
 /// whether it asks it to compact the session, which `agy` does without a word.
 #[derive(Clone, Copy)]
@@ -381,7 +384,15 @@ impl Live {
         let id = self.decoder.number("you");
         let row = Row::Said { by: By::You, text, pictures };
         self.told.push(Event::Item(Item { id, within: None, at: Some(at), row }));
-        self.of_session("session/prompt", "prompt", json!({ "prompt": blocks }))
+        // A new session without models gives way to another, which the prompt waits for.
+        let reopen = if self.opened == Opened::Ready && self.modelless() {
+            self.opened = Opened::Not;
+            let params = json!({ "cwd": self.folder, "mcpServers": [] });
+            self.request("session/new", "session", &params)
+        } else {
+            String::new()
+        };
+        reopen + &self.of_session("session/prompt", "prompt", json!({ "prompt": blocks }))
     }
 
     /// What a message of the agent tells, and what to tell it back.
@@ -523,6 +534,13 @@ impl Live {
                     back += &line;
                 }
                 events.push(Event::Facts(Facts { settings: self.settings(), ..Facts::default() }));
+                // A prompt waits in vain on a session without models.
+                if self.modelless()
+                    && self.waiting.iter().any(|(method, ..)| method == "session/prompt")
+                {
+                    self.waiting.retain(|(method, ..)| method != "session/prompt");
+                    events.extend(self.fails(NO_MODELS));
+                }
                 for (method, name, params) in std::mem::take(&mut self.waiting) {
                     back += &self.of_session(&method, &name, params);
                 }
@@ -673,6 +691,15 @@ impl Live {
             back += &self.send(&note, &[]).0;
         }
         (back, told)
+    }
+
+    /// Whether the session is new and Antigravity opened it without its
+    /// models, as when it cannot reach its servers. It then takes no prompt,
+    /// so it is not handed on, and the next send opens another.
+    fn modelless(&self) -> bool {
+        self.new
+            && self.decoder.agent == Agent::Antigravity
+            && !self.settings().iter().any(|setting| setting.name == "model")
     }
 
     /// The prompt the agent answered has ended, and what it asked goes.
@@ -1031,7 +1058,10 @@ impl Driver for Live {
     }
 
     fn started(&mut self) -> Option<String> {
-        let id = self.session.clone().filter(|_| self.new && self.opened == Opened::Ready)?;
+        let id = self
+            .session
+            .clone()
+            .filter(|_| self.new && self.opened == Opened::Ready && !self.modelless())?;
         self.new = false;
         Some(id)
     }
@@ -1063,6 +1093,35 @@ mod tests {
 
     fn frames(lines: &str) -> Result<Vec<Value>> {
         lines.lines().map(|line| Ok(serde_json::from_str(line)?)).collect()
+    }
+
+    #[test]
+    fn a_new_antigravity_session_without_models_gives_way_to_another() -> Result<()> {
+        let mut live = Live::new(Agent::Antigravity, None, Path::new("/work/demo"));
+        let hello = frames(&live.hello())?;
+        let (_, back) =
+            live.take(&line(&json!({ "jsonrpc": "2.0", "id": hello[0]["id"], "result": {} })));
+        let modes = json!({ "currentModeId": "default", "availableModes": [{ "id": "default", "name": "Default" }] });
+        let modelless = |id: &Value, session: &str| {
+            line(
+                &json!({ "jsonrpc": "2.0", "id": id, "result": { "sessionId": session, "modes": modes } }),
+            )
+        };
+        live.take(&modelless(&frames(&back)?[0]["id"], "s1"));
+        // A session that cannot take a prompt is not handed on.
+        assert_eq!(live.started(), None);
+        // The first send opens another, and the prompt waits for it.
+        let (sent, _) = live.send("Hello", &[]);
+        let [opened] = &frames(&sent)?[..] else { bail!("{sent}") };
+        assert_eq!(opened["method"], "session/new");
+        // One without models again fails the prompt, saying why.
+        let (events, back) = live.take(&modelless(&opened["id"], "s2"));
+        assert!(back.is_empty(), "{back}");
+        let failed = events.iter().any(|event| {
+            matches!(event, Event::Item(Item { row: Row::Note { text, .. }, .. }) if text == NO_MODELS)
+        });
+        assert!(failed && live.started().is_none());
+        Ok(())
     }
 
     #[test]
