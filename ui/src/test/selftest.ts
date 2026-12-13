@@ -957,8 +957,10 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     // Bold that ends on full-width punctuation before a Chinese letter, as agents write Chinese.
     const bold = [...page()!.querySelectorAll("strong")].map((word) => word.textContent).join();
     expect(bold.includes("卷（Volume）,分区（MP）"), `Chinese bold read as ${bold}`);
-    // Math between `\(` and `\)` or `\[` and `\]` too, as agents write it.
-    await until("the math", () => page()!.querySelectorAll(".math .katex").length === 3);
+    // Math between `\(` and `\)` or `\[` and `\]` too, as agents write it, and a `|` in a formula, which does not cut a table's row.
+    await until("the math", () => page()!.querySelectorAll(".math .katex").length === 4);
+    const row = all("tr", page()!).at(-1) as HTMLTableRowElement;
+    expect(row.cells.length === 2 && row.cells[0].querySelector(".math")?.textContent?.includes("log|X|"), `the formula's row read "${row.innerHTML}"`);
     await until("the diagram", () => page()?.querySelector(".diagram svg"), 15000);
     one("a.wiki", page()!).click();
     await until("the linked note in a tab", () => all(".tab .name", $("files-tabs")).map((tab) => tab.textContent).join() === "README.md,notes.md");

@@ -51,6 +51,7 @@ cat > "$repo/README.md" <<'EOF'
 | A | B |
 | --- | :---: |
 | 1 | 2 |
+| $\log|X|$ | 3 |
 
 See [the notes](notes.md), [[notes|the same notes]], ==marked== and $x^2$.[^1]
 

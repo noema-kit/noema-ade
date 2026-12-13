@@ -36,6 +36,12 @@ export interface Links {
 const SHELL = new Set(["bash", "sh", "zsh", "shell", "console", "fish"]);
 
 const parser = commonMark.configure([GFM, Vault]);
+
+// A table's row is cut at each `|`, even one in a formula, as TeX's `|X|`.
+// The parse reads the text with those turned to a character as long, which
+// moves nothing, and the page is made from the text as it is.
+const FORMULA = /\$\$[^\n]*?\$\$|\$(?![\s$])(?:\\.|[^$\\\n])+?(?<![\s\\])\$(?!\d)|\\\(.*?\\\)/g;
+const parse = (text: string) => parser.parse(text.replace(FORMULA, (tex) => tex.replaceAll("|", "")));
 /** Marks the grammar keeps, such as `#` and `**`, which the page leaves out. */
 const MARKS = new Set(["HeaderMark", "QuoteMark", "ListMark", "EmphasisMark", "CodeMark", "LinkMark", "StrikethroughMark", "HighlightMark", "TableDelimiter", "TaskMarker", "CodeInfo", "LinkTitle", "LinkLabel"]);
 /** Callouts by kind, as Obsidian and GitHub name them, and the colour family each takes. */
@@ -92,7 +98,7 @@ export function render(into: HTMLElement, text: string, folder: string, links: L
     const rows = properties.map(([name, value]) => el("tr", {}, el("th", { textContent: name }), el("td", { textContent: value.replace(/^["']|["']$/g, "") })));
     page.append(el("table", { className: "properties" }, el("tbody", {}, ...rows)));
   }
-  const tree = parser.parse(body);
+  const tree = parse(body);
   const writer = new Writer(body, folder, links, still);
   writer.references(tree.topNode);
   writer.blocks(tree.topNode, page);
@@ -149,7 +155,7 @@ class Writer {
         // A footnote is Markdown of its own, read apart from the page.
         const said = this.#of(node).replace(/^\[\^[^\]]+\]:\s*/, "").replace(/^(?: {2,}|\t)/gm, "");
         const writer = new Writer(said, this.folder, this.links);
-        writer.blocks(parser.parse(said).topNode, item);
+        writer.blocks(parse(said).topNode, item);
         const back = el("a", { className: "back", textContent: "↩", title: "Back to where it is cited" });
         back.addEventListener("click", () => into.querySelector(`#${CSS.escape(`md-cite-${label}`)}`)?.scrollIntoView({ block: "center" }));
         (item.lastElementChild ?? item).append(" ", back);
