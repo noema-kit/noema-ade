@@ -94,7 +94,10 @@ cat >> "$sessions/00000001-0000-4000-8000-000000000000.jsonl" <<EOF
 {"type":"assistant","uuid":"c9","timestamp":"2026-11-27T10:00:10Z","message":{"id":"msg_f","content":[{"type":"text","text":"The second line now says **Two, changed**."}]}}
 EOF
 
-# A long conversation in Gamma, whose middle reply draws a diagram.
+# A long conversation in Gamma, whose middle reply draws a diagram, after
+# more of the record than a chat first reads, which shows nothing.
+printf '{"type":"file-history-snapshot","snapshot":{"pad":"%s"}}\n' "$(head -c 1200000 /dev/zero | tr '\0' x)" \
+    >> "$sessions/00000003-0000-4000-8000-000000000000.jsonl"
 for turn in $(seq 1 24); do
     reply="Answer $turn. $(printf 'A line that fills the width of the chat. %.0s' $(seq 1 12))"
     [ "$turn" = 12 ] && reply="The parts:\\n\\n\`\`\`mermaid\\nflowchart LR\\n  Client --> Master\\n  Client --> DataNode\\n  DataNode --> Replica\\n\`\`\`\\n\\n$reply"

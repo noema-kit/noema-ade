@@ -1481,6 +1481,8 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     if (jump.hidden) jump.classList.remove("fresh");
   };
   scroll.addEventListener("scroll", () => {
+    // WebKit scrolls a view to its top as its pane hides, and back as it shows: no reader asked for the turns before.
+    if (!scroll.clientHeight) return;
     marks();
     if (place && place.from > 0 && scroll.scrollTop < EDGE) look(true);
   });

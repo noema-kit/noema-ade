@@ -2089,6 +2089,18 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     one('[aria-label="Read as a chat"]', leaf("Gamma")).click();
     const pane = await until("Gamma's chat", () => (panes as TermPane[]).find((open) => open.title.textContent === "Gamma" && open.chat));
     const scroll = one(".scroll", pane.chat!.node);
+    // WebKit scrolls a chat to its top as its pane hides, which brings no turns before: the reader did not ask.
+    await until("Gamma's turns", () => all(".you", pane.chat!.node).length);
+    await sleep(500);
+    const asked: string[] = [];
+    const fetched = window.fetch;
+    window.fetch = (input, init) => (asked.push(String(init?.body ?? "")), fetched(input, init));
+    pane.node.hidden = true;
+    scroll.dispatchEvent(new Event("scroll"));
+    await sleep(500);
+    pane.node.hidden = false;
+    window.fetch = fetched;
+    expect(!asked.some((body) => body.includes('"before"')), "a hidden chat read the turns before");
     // The diagram is in earlier turns, which come as the reader scrolls up.
     scroll.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
     const svg = await until("the diagram", () => {
