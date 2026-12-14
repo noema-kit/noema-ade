@@ -1272,6 +1272,10 @@ body:not(.on-shell) #side { display: none; }
 body.sided.on-shell #shell { right: var(--side, 560px); }
 body.side-wide.on-shell #side { left: var(--left); width: auto; border-left: 0; }
 body.side-wide.on-shell #shell { visibility: hidden; }
+/* Filling the window without the list, its header starts after the buttons at the top left, as the terminal's strip does.
+   The room is reckoned here, as a section takes no window measures of its own. */
+body.side-wide:not(.listed) #side { --room: calc(var(--lights) + var(--chrome) + 10px); }
+body.side-wide:not(.listed) #side .section-head { padding-left: var(--room); }
 #side-edge { position: absolute; top: 0; bottom: 0; left: -4px; z-index: 4; width: 7px; cursor: col-resize; touch-action: none; }
 #side-edge:hover, #side-edge.held { background: linear-gradient(var(--accent), var(--accent)) center / 1px 100% no-repeat; }
 body.side-wide #side-edge { display: none; }

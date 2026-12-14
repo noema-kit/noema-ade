@@ -971,6 +971,13 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the diagram", () => page()?.querySelector(".diagram svg"), 15000);
     one("a.wiki", page()!).click();
     await until("the linked note in a tab", () => all(".tab .name", $("files-tabs")).map((tab) => tab.textContent).join() === "README.md,notes.md");
+    // Filling the window without the list, its tabs start after the buttons at the top left.
+    $("toggle-list").click();
+    $("files-wide").click();
+    const [start, room] = [one("#files-tabs .tab").getBoundingClientRect().left, $("chrome").getBoundingClientRect().right];
+    $("files-wide").click();
+    $("toggle-list").click();
+    expect(start >= room, `the tabs began at ${start}, under the buttons at the top left, which end at ${room}`);
     // The tab in front can be closed, by a button that shows.
     expect(getComputedStyle(one("#files-tabs .tab.on .tool")).opacity === "1", "the tab in front had no close button");
     // A link to a file's line, as `notes.md:3`, opens that file.
