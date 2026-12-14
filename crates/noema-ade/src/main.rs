@@ -6,7 +6,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![expect(clippy::needless_pass_by_value, reason = "Tauri hands a command its arguments by value")]
 
-use std::{env, sync::Arc};
+use std::{
+    env,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use anyhow::Result;
 use clap::Parser;
@@ -14,10 +18,11 @@ use noema_ade_cli::Cli;
 use noema_ade_core::{
     Ade, Snapshot,
     chat::{Reply as ChatReply, Request as ChatRequest},
-    files::{Reply as FilesReply, Request as FilesRequest, Target},
+    files::{self, Reply as FilesReply, Request as FilesRequest, Target},
     host::{Reply as HostReply, Request as HostRequest},
     map::Request as MapRequest,
     pane::{Reply as PaneReply, Request as PaneRequest},
+    routine::Preview,
     search::{Hit, Query},
     system::{
         fonts::{self, Font},
@@ -30,7 +35,11 @@ use parking_lot::Mutex;
 use tauri::menu::{
     AboutMetadata, HELP_SUBMENU_ID, Menu, MenuItem, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID,
 };
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent, webview::PageLoadEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent,
+    webview::PageLoadEvent,
+};
+use tauri_plugin_dialog::{DialogExt, FilePath};
 
 // Each command runs on a thread kept for work that waits: a map request may
 // read every session from disk, a usage request every record of the agents, a
@@ -72,10 +81,34 @@ async fn search(ade: State<'_, Arc<Ade>>, request: Query) -> Result<Vec<Hit>, St
     waiting(&ade, move |ade| ade.search(&request)).await
 }
 
-/// Folders, files and a repository's changes, for the side panel.
+/// Folders, files and a repository's changes, for the side panel. A folder
+/// or a file to choose is asked for in the window's own panel, which opens on
+/// it at once, where `osascript` would first start an app to show one.
 #[tauri::command]
-async fn files(ade: State<'_, Arc<Ade>>, request: FilesRequest) -> Result<FilesReply, String> {
-    waiting(&ade, move |ade| ade.files(request)).await
+async fn files(
+    window: WebviewWindow,
+    ade: State<'_, Arc<Ade>>,
+    request: FilesRequest,
+) -> Result<FilesReply, String> {
+    waiting(&ade, move |ade| match request {
+        FilesRequest::Choose { folder, start } => {
+            let chosen = files::choose(
+                folder,
+                &start,
+                Some(&|folder, start| panel(&window, folder, start)),
+            )?;
+            Ok(FilesReply { chosen, ..FilesReply::default() })
+        }
+        request => ade.files(request),
+    })
+    .await
+}
+
+/// The window's panel, a sheet on it, for a folder or a file from `start`.
+fn panel(window: &WebviewWindow, folder: bool, start: &Path) -> Result<Option<PathBuf>> {
+    let dialog = window.dialog().file().set_directory(start).set_parent(window);
+    let chosen = if folder { dialog.blocking_pick_folder() } else { dialog.blocking_pick_file() };
+    Ok(chosen.map(FilePath::into_path).transpose()?)
 }
 
 /// Files and folders other programs asked the window to show, which the page
@@ -108,6 +141,12 @@ async fn waiting<T: Send + 'static>(
     let ade = Arc::clone(ade);
     let done = tauri::async_runtime::spawn_blocking(move || work(&ade)).await;
     done.map_err(|error| error.to_string())?.map_err(|error| format!("{error:#}"))
+}
+
+/// A routine's schedule in a few words, and the next time it runs.
+#[tauri::command(async)]
+fn schedule(request: String) -> Result<Preview, String> {
+    Preview::of(&request).map_err(|error| format!("{error:#}"))
 }
 
 /// The installed typefaces, for Settings.
@@ -168,6 +207,7 @@ fn main() -> Result<()> {
         }
     });
     let app = builder
+        .plugin(tauri_plugin_dialog::init())
         .manage(ade)
         .manage(Opened::default())
         .on_page_load(move |webview, payload| {
@@ -206,6 +246,7 @@ fn main() -> Result<()> {
             files,
             opened,
             fonts,
+            schedule,
             notify,
             selftest_done
         ])

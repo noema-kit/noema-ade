@@ -1,7 +1,7 @@
 // Requests to the core: through Tauri in the desktop window, or over HTTP to
 // `noema-ade-cli serve` in a browser.
 
-import type { PaneReply } from "../shared/types";
+import type { FilesReply, PaneReply } from "../shared/types";
 import { complain } from "./toast";
 
 /** Tauri's interface, in the desktop window only. */
@@ -13,7 +13,7 @@ export const tauri = window.__TAURI__;
  * "hosts" for the machines reached over SSH, "usage" for the tokens the agents
  * used, "limits" for how much of each plan is used, "search" for the sessions
  * in which a phrase was said, "monitor" for what the machine is doing, "fonts"
- * for the installed typefaces.
+ * for the installed typefaces, "schedule" for a routine's schedule in words.
  */
 export async function send<Reply = unknown>(route: string, request: unknown): Promise<Reply> {
   if (tauri) {
@@ -36,3 +36,28 @@ export async function send<Reply = unknown>(route: string, request: unknown): Pr
 export const paneCall = (command: string, args: object) => send<PaneReply>("pane", { command, args });
 /** Shows a file or a folder in the Finder, or opens an address in the browser. */
 export const showOutside = (path: string) => send("files", { command: "outside", args: { path } }).catch(complain);
+
+/**
+ * Asks the person for a folder, or a file, in the system's own panel,
+ * starting from `start`. Answers a folder as it is typed, from `~`, a file by
+ * its whole path, and nothing when they cancel.
+ */
+export async function choose(start: string, folder = true) {
+  const reply = await send<FilesReply>("files", { command: "choose", args: { folder, start } }).catch(complain);
+  return reply?.chosen;
+}
+
+// Each folder field with a folder button beside it fills from the panel, and
+// says so as typing would. The button keeps the field's focus, so a box that
+// closes when the field loses it stays.
+for (const field of document.querySelectorAll<HTMLElement>(".chooses")) {
+  const [input, pick] = [field.querySelector("input")!, field.querySelector("button")!];
+  pick.addEventListener("mousedown", (event) => event.preventDefault());
+  pick.addEventListener("click", async () => {
+    const chosen = await choose(input.value.trim() || "~");
+    if (!chosen) return;
+    input.value = chosen;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("chosen"));
+  });
+}

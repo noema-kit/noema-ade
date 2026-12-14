@@ -2775,21 +2775,41 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
   }],
   ["a routine made in its sheet runs now as a chat in its domain, waits for the person, and its run opens in a tab where it waits", async () => {
     const before = panes.length;
-    const folder = state.snapshot.sessions.find((session) => session.title === "Alpha")!.folder!;
     await clickDomain("Memory");
     $("add-routine").click();
     await until("the routine's sheet", () => !$("routine").hidden && $("routine-domain").value === String(domain("Memory")!.id));
     $("routine-name").value = "Journal";
-    $("routine-folder").value = folder;
-    $("routine-prompt").value = "Review the day";
-    $("routine-repeat").value = "weekdays";
-    $("routine-repeat").dispatchEvent(new Event("change"));
-    expect(!$("routine-time").hidden && $("routine-day").hidden && $("routine-cron").hidden, "weekdays did not ask for a time alone");
+
+    // The folder comes from the system's panel, and the prompt from a file in it, then a skill.
+    $("routine-choose").click();
+    await until("the folder chosen", () => $("routine-folder").value.endsWith("/routine"));
+    $("routine-prompt").value = "";
+    $("routine-load").click();
+    await until("the file's text in the prompt", () => $("routine-prompt").value === "Review the day");
+    $("routine-load").click();
+    const skill = `${$("routine-folder").value}/.claude/skills/journal/SKILL.md`;
+    await until("the skill in the prompt", () => $("routine-prompt").value === `Review the day\n\nUse the \`journal\` skill at \`${skill}\`.`);
+
+    // Daily on the days chosen says what it means; cron starts from it, and a mistake in it is told.
+    const repeat = (name: string) => one(`#routine-repeat [data-repeat="${name}"]`).click();
+    repeat("daily");
+    expect(!$("routine-days").hidden && !$("routine-at").hidden && $("routine-each").hidden && $("routine-crontab").hidden, "daily did not ask for days and a time");
+    for (const day of ["Sunday", "Saturday"]) one(`#routine-days [aria-label="${day}"]`).click();
     $("routine-time").value = "00:15";
+    $("routine-time").dispatchEvent(new Event("input"));
+    await until("the schedule said", () => $("routine-next").textContent!.startsWith("Weekdays at 00:15 · next "));
+    repeat("cron");
+    expect($("routine-cron").value === "15 0 * * 1-5", `cron started from ${$("routine-cron").value}`);
+    $("routine-cron").value = "61 0 * * 1-5";
+    $("routine-cron").dispatchEvent(new Event("input"));
+    await until("the mistake told", () => $("routine-next").classList.contains("wrong") && $("routine-next").textContent!.includes("61 is not from 0 to 59"));
+    $("routine-cron").value = "15 0 * * 1-5";
+    repeat("daily");
+    expect(all("#routine-days .on").length === 5 && $("routine-time").value === "00:15", "daily did not start from cron");
     (one("#routine-sheet") as HTMLFormElement).requestSubmit();
     await until("the routine in the list", () => $("routine").hidden && row("routine-list", "Journal"));
     const kept = state.snapshot.routines.find((routine) => routine.name === "Journal")!;
-    expect(kept.schedule === "15 0 * * 1-5" && kept.next && !kept.runs?.length, `the routine was kept as ${JSON.stringify(kept)}`);
+    expect(kept.schedule === "15 0 * * 1-5" && kept.said === "Weekdays at 00:15" && kept.next && !kept.runs?.length, `the routine was kept as ${JSON.stringify(kept)}`);
 
     // Run now starts its agent as a chat in no tab. Its session joins the domain, and the run waits for the person.
     one('[aria-label="Run now"]', row("routine-list", "Journal")!).click();

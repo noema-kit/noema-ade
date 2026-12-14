@@ -311,7 +311,7 @@
     <select id="starter-domain" aria-label="Domain for the new session"></select>
     <select id="starter-host" aria-label="Machine for the new session" hidden></select>
     <input id="starter-name" placeholder="Name (optional)" aria-label="Name for the new session" autocomplete="off" spellcheck="false">
-    <input id="starter-folder" list="folders" placeholder="Folder, such as ~/project" aria-label="Folder for the new session" autocomplete="off" spellcheck="false">
+    <span class="chooses"><input id="starter-folder" list="folders" placeholder="Folder, such as ~/project" aria-label="Folder for the new session" autocomplete="off" spellcheck="false"><button id="starter-choose" type="button" title="Choose a folder" aria-label="Choose a folder"><svg viewBox="0 0 16 16"><path d="M2 4.6c0-.6.4-1.1 1-1.1h3.2l1.5 1.6H13c.6 0 1 .4 1 1v6.3c0 .6-.4 1.1-1 1.1H3c-.6 0-1-.5-1-1.1z"/></svg></button></span>
     <div id="starter-face" class="segmented" role="group" aria-label="How the new session opens"></div>
     <button id="starter-go" type="submit">Start</button>
     <button id="starter-existing" type="button">Add existing sessions…</button>
@@ -343,26 +343,41 @@
         <label for="routine-domain">Domain</label>
         <select id="routine-domain"></select>
         <label for="routine-folder">Folder</label>
-        <input id="routine-folder" list="folders" placeholder="~/project" autocomplete="off" spellcheck="false">
+        <span class="chooses"><input id="routine-folder" list="folders" placeholder="~/project" autocomplete="off" spellcheck="false"><button id="routine-choose" type="button" title="Choose a folder" aria-label="Choose a folder"><svg viewBox="0 0 16 16"><path d="M2 4.6c0-.6.4-1.1 1-1.1h3.2l1.5 1.6H13c.6 0 1 .4 1 1v6.3c0 .6-.4 1.1-1 1.1H3c-.6 0-1-.5-1-1.1z"/></svg></button></span>
         <label for="routine-prompt">Prompt</label>
-        <textarea id="routine-prompt" rows="5" spellcheck="false"></textarea>
-        <label for="routine-repeat">Runs</label>
-        <div class="when">
-          <select id="routine-repeat" aria-label="How often it runs">
-            <option value="manual">When asked</option>
-            <option value="hourly">Hourly</option>
-            <option value="daily">Daily</option>
-            <option value="weekdays">Weekdays</option>
-            <option value="weekly">Weekly</option>
-            <option value="custom">Custom</option>
-          </select>
-          <select id="routine-day" aria-label="Day"></select>
-          <input id="routine-minute" type="number" min="0" max="59" aria-label="Minute past the hour">
-          <input id="routine-time" type="time" aria-label="Time">
-          <input id="routine-cron" placeholder="15 0 * * *" aria-label="Cron schedule" autocomplete="off" spellcheck="false">
+        <div class="prompt">
+          <textarea id="routine-prompt" rows="5" spellcheck="false"></textarea>
+          <button id="routine-load" type="button" title="Load from a file or a skill's SKILL.md" aria-label="Load from a file or a skill"><svg viewBox="0 0 16 16"><path d="M4.5 2.5h4.6l2.9 2.9v8.1h-7.5zM9 2.5v3h3"/></svg></button>
         </div>
-        <span></span>
-        <p id="routine-next" class="note"></p>
+        <span class="label">Runs</span>
+        <div class="when">
+          <div id="routine-repeat" class="segmented small" role="group" aria-label="How often it runs">
+            <button type="button" data-repeat="manual">Manually</button>
+            <button type="button" data-repeat="hourly">Hourly</button>
+            <button type="button" data-repeat="daily">Daily</button>
+            <button type="button" data-repeat="monthly">Monthly</button>
+            <button type="button" data-repeat="cron">Cron</button>
+          </div>
+          <div id="routine-detail" class="detail">
+            <div id="routine-days" class="days" role="group" aria-label="Days"></div>
+            <label id="routine-each">
+              <select id="routine-every" aria-label="How many hours apart">
+                <option value="1">Every hour</option>
+                <option value="2">Every 2 hours</option>
+                <option value="3">Every 3 hours</option>
+                <option value="4">Every 4 hours</option>
+                <option value="6">Every 6 hours</option>
+                <option value="8">Every 8 hours</option>
+                <option value="12">Every 12 hours</option>
+              </select>
+              at minute<input id="routine-minute" type="number" min="0" max="59" aria-label="Minute past the hour">
+            </label>
+            <label id="routine-on">On day <input id="routine-date" type="number" min="1" max="31" aria-label="Day of the month"></label>
+            <label id="routine-at">at <input id="routine-time" type="time" aria-label="Time"></label>
+            <label id="routine-crontab"><input id="routine-cron" placeholder="0 9 * * 1-5" aria-label="Cron schedule" autocomplete="off" spellcheck="false"><span>minute · hour · day · month · weekday</span></label>
+          </div>
+          <p id="routine-next" class="note"></p>
+        </div>
       </div>
       <ul id="routine-runs" aria-label="Runs"></ul>
       <footer class="actions">
@@ -648,7 +663,7 @@
   </div>
 
   <form id="namer" hidden>
-    <input id="namer-input" placeholder="Name, or a folder to import" aria-label="Domain name, or a folder to import" autocomplete="off" spellcheck="false">
+    <span class="chooses"><input id="namer-input" placeholder="Name, or a folder to import" aria-label="Domain name, or a folder to import" autocomplete="off" spellcheck="false"><button id="namer-choose" type="button" title="Import a folder" aria-label="Import a folder"><svg viewBox="0 0 16 16"><path d="M2 4.6c0-.6.4-1.1 1-1.1h3.2l1.5 1.6H13c.6 0 1 .4 1 1v6.3c0 .6-.4 1.1-1 1.1H3c-.6 0-1-.5-1-1.1z"/></svg></button></span>
   </form>
   <div id="cover" hidden></div>
   <div id="ghost" hidden></div>

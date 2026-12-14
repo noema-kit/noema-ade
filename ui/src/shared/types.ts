@@ -116,6 +116,8 @@ export interface Routine {
   /** Five fields of cron in local time, or empty to run only when asked. */
   schedule: string;
   paused: boolean;
+  /** Its schedule in a few words. */
+  said?: string;
   /** When it next runs on its schedule, in Unix seconds. */
   next?: number | null;
   /** Its latest runs, the latest first. */
@@ -346,6 +348,8 @@ export interface FilesReply {
   names?: string[];
   matches?: Match[];
   more?: number;
+  /** The folder or file chosen in the system's panel, unless the person cancelled. */
+  chosen?: string;
 }
 
 /** A stretch of an edit: where it starts before and after, and its lines, each led by a space, `-` or `+`. */

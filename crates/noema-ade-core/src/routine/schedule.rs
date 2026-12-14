@@ -18,6 +18,8 @@ const AHEAD: i64 = 366 * 24 * 60 * 60;
 const MONTHS: [&str; 12] =
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const WEEKDAYS: [&str; 7] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const DAY_NAMES: [&str; 7] =
+    ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /// A schedule, as the set of each field's values.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -147,6 +149,63 @@ impl Schedule {
         None
     }
 
+    /// The schedule in a few words, such as "Weekdays at 09:00".
+    #[must_use]
+    pub fn said(&self) -> String {
+        let (minutes, hours) = (values(self.minutes, 0, 59), values(self.hours, 0, 23));
+        let at = |list: &[u32]| join(list.iter().map(|minute| format!(":{minute:02}")).collect());
+        let hour = |hour: u32| hour.to_string();
+        let times = match (step(&minutes, 0, 59), step(&hours, 0, 23)) {
+            (Some(1), Some(1)) => "every minute".to_owned(),
+            (Some(1), _) => format!("every minute in hours {}", spans(&hours, hour)),
+            (Some(n), Some(1)) => format!("every {n} minutes"),
+            (Some(n), _) => format!("every {n} minutes in hours {}", spans(&hours, hour)),
+            (None, Some(1)) => format!("every hour at {}", at(&minutes)),
+            (None, Some(n)) => format!("every {n} hours at {}", at(&minutes)),
+            (None, None) if minutes.len() * hours.len() <= 4 => {
+                let clock = hours.iter().flat_map(|hour| {
+                    minutes.iter().map(move |minute| format!("{hour:02}:{minute:02}"))
+                });
+                format!("at {}", join(clock.collect()))
+            }
+            (None, None) => match (minutes.as_slice(), hours.as_slice()) {
+                ([minute], [first, .., last])
+                    if hours.windows(2).all(|pair| pair[1] == pair[0] + 1) =>
+                {
+                    format!("every hour from {first:02}:{minute:02} to {last:02}:{minute:02}")
+                }
+                _ => format!("at {} in hours {}", at(&minutes), spans(&hours, hour)),
+            },
+        };
+        let weekdays = values(self.weekdays, 0, 6);
+        let weekdays = match (self.weekdays, weekdays.as_slice()) {
+            (0x7f, _) => None,
+            (0x3e, _) => Some("weekdays".to_owned()),
+            (0x41, _) => Some("weekends".to_owned()),
+            (_, [day]) => Some(format!("{}s", DAY_NAMES[*day as usize])),
+            (_, days) => Some(spans(days, |day| title(WEEKDAYS[day as usize]))),
+        };
+        let days = (step(&values(self.days, 1, 31), 1, 31) != Some(1))
+            .then(|| format!("the {}", spans(&values(self.days, 1, 31), ordinal)));
+        let mut said = match (days, weekdays) {
+            (None, None) => "every day".to_owned(),
+            (None, Some(weekdays)) => weekdays,
+            (Some(days), None) => format!("on {days}"),
+            (Some(days), Some(weekdays)) if self.either => format!("on {days} or {weekdays}"),
+            (Some(days), Some(weekdays)) => format!("{weekdays} on {days}"),
+        };
+        if step(&values(self.months, 1, 12), 1, 12) != Some(1) {
+            let month = |month: u32| title(MONTHS[month as usize - 1]);
+            said = format!("{said} in {}", spans(&values(self.months, 1, 12), month));
+        }
+        let said = match (said.as_str(), times.starts_with("every")) {
+            ("every day", true) => times,
+            (_, true) => format!("{said}, {times}"),
+            _ => format!("{said} {times}"),
+        };
+        title(&said)
+    }
+
     /// Whether it runs on the day and in the hour of `time`.
     fn runs_in_hour<Z: TimeZone>(&self, time: &DateTime<Z>) -> bool {
         let day = self.days & (1 << time.day()) != 0;
@@ -154,6 +213,64 @@ impl Schedule {
         let day = if self.either { day || weekday } else { day && weekday };
         day && self.months & (1 << time.month()) != 0 && self.hours & (1 << time.hour()) != 0
     }
+}
+
+/// The values whose bits are set, from `low` to `high`.
+fn values(bits: u64, low: u32, high: u32) -> Vec<u32> {
+    (low..=high).filter(|value| bits & (1 << value) != 0).collect()
+}
+
+/// The step between `values` when they run from `low` to the end by it, as
+/// `*/n` names: 1 for every value.
+fn step(values: &[u32], low: u32, high: u32) -> Option<u32> {
+    let step = match values {
+        [first, second, ..] if *first == low => second - first,
+        _ => return None,
+    };
+    (values.iter().copied().eq((low..=high).step_by(step as usize))).then_some(step)
+}
+
+/// `values` named by `name`, each run of three or more as its ends.
+fn spans(values: &[u32], name: impl Fn(u32) -> String) -> String {
+    let mut parts = Vec::new();
+    let mut rest = values;
+    while let [first, ..] = rest {
+        let run = rest.iter().zip(*first..).take_while(|(value, next)| *value == next).count();
+        if run >= 3 {
+            parts.push(format!("{}–{}", name(*first), name(rest[run - 1])));
+            rest = &rest[run..];
+        } else {
+            parts.push(name(*first));
+            rest = &rest[1..];
+        }
+    }
+    join(parts)
+}
+
+/// `parts` as a list in words: "a, b and c".
+fn join(mut parts: Vec<String>) -> String {
+    match parts.pop() {
+        Some(last) if !parts.is_empty() => format!("{} and {last}", parts.join(", ")),
+        last => last.unwrap_or_default(),
+    }
+}
+
+/// `text` with its first letter capital.
+fn title(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
+}
+
+/// A day of the month as an ordinal, such as "1st".
+fn ordinal(day: u32) -> String {
+    let suffix = match (day % 10, day % 100) {
+        (1, 11) | (2, 12) | (3, 13) => "th",
+        (1, _) => "st",
+        (2, _) => "nd",
+        (3, _) => "rd",
+        _ => "th",
+    };
+    format!("{day}{suffix}")
 }
 
 #[cfg(test)]
@@ -213,6 +330,29 @@ mod tests {
     #[test]
     fn a_schedule_that_never_runs_has_no_next_time() {
         assert_eq!(schedule("0 0 31 2 *").next_in(&Utc, 0), None);
+    }
+
+    #[test]
+    fn a_schedule_is_said_in_words() {
+        for (text, said) in [
+            ("0 9 * * *", "Every day at 09:00"),
+            ("30 8 * * 1-5", "Weekdays at 08:30"),
+            ("0 10 * * sat,sun", "Weekends at 10:00"),
+            ("0 9 * * 1", "Mondays at 09:00"),
+            ("0 9,17 * * 1,3,5", "Mon, Wed and Fri at 09:00 and 17:00"),
+            ("15 * * * *", "Every hour at :15"),
+            ("0 */2 * * 1-5", "Weekdays, every 2 hours at :00"),
+            ("*/15 * * * *", "Every 15 minutes"),
+            ("* * * * *", "Every minute"),
+            ("0 8-18 * * *", "Every hour from 08:00 to 18:00"),
+            ("0 8,12,16,18,20 * * *", "Every day at :00 in hours 8, 12, 16, 18 and 20"),
+            ("0 9 1 * *", "On the 1st at 09:00"),
+            ("0 9 1,15 1-3 *", "On the 1st and 15th in Jan–Mar at 09:00"),
+            ("0 0 1 * 1", "On the 1st or Mondays at 00:00"),
+            ("@weekly", "Sundays at 00:00"),
+        ] {
+            assert_eq!(schedule(text).said(), said, "{text}");
+        }
     }
 
     #[test]

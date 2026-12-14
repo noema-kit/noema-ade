@@ -57,6 +57,8 @@ pub struct Snapshot {
 pub struct RoutineView {
     #[serde(flatten)]
     pub routine: Routine,
+    /// Its schedule in a few words.
+    pub said: String,
     /// When it next runs on its schedule, in Unix seconds.
     pub next: Option<i64>,
     /// Its latest runs, the latest first.
@@ -147,7 +149,7 @@ impl Snapshot {
             .into_iter()
             .map(|routine| {
                 let (next, runs) = (routine.next(now), store.runs(routine.id, RUNS_SHOWN)?);
-                Ok(RoutineView { routine, next, runs })
+                Ok(RoutineView { said: routine.said(), routine, next, runs })
             })
             .collect::<Result<_>>()?;
 

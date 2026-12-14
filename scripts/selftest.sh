@@ -245,6 +245,23 @@ printf '%s\\n' "\$*" >> "$work/opened"
 EOF
 chmod +x "$work/opener"
 
+# The system's panel would wait for a person, so the stand-in chooses for
+# them: a folder for a routine, then the prompt in it, then its skill.
+mkdir -p "$work/routine/.claude/skills/journal"
+printf 'Review the day\n' > "$work/routine/prompt.md"
+printf -- '---\nname: journal\n---\n\nWrite the day down.\n' > "$work/routine/.claude/skills/journal/SKILL.md"
+cat > "$work/chooser" <<EOF
+#!/bin/sh
+for start; do kind=\$last; last=\$start; done
+case "\$kind:\$start" in
+    folder:*) printf '%s/\\n' "$work/routine" ;;
+    file:*) [ -e "$work/loaded" ] && skill=.claude/skills/journal/SKILL.md || skill=
+        touch "$work/loaded"
+        printf '%s\\n' "\$start/\${skill:-prompt.md}" ;;
+esac
+EOF
+chmod +x "$work/chooser"
+
 export CLAUDE_CONFIG_DIR="$work/claude"
 export CODEX_HOME="$work/codex"
 export NOEMA_ADE_STORE="$work/deck.db"
@@ -253,6 +270,7 @@ export NOEMA_ADE_CODEX="$work/codex-agent"
 export NOEMA_ADE_ANTIGRAVITY_HOME="$agy"
 export NOEMA_ADE_ANTIGRAVITY="$work/agy-agent"
 export NOEMA_ADE_OPEN="$work/opener"
+export NOEMA_ADE_CHOOSE="$work/chooser"
 export NOEMA_ADE_SSH="$work/ssh"
 export NOEMA_ADE_SSH_CONFIG="$work/ssh_config"
 export NOEMA_ADE_SECURITY="$work/security"

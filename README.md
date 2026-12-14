@@ -53,7 +53,7 @@ Noema ADE, an agentic development environment, puts the agent session at the cen
 | --- | --- |
 | **Map** | Nested domains with several parents · recency colours · arrange by depth · drag to assign · a menu per session · a command center that remembers |
 | **Chat** | Smooth streaming · work folded per reply, with its screenshots · task list with sub-agents and background work · live activity · question cards and asks answered in place · Codex's Plan mode · model changes with the next message · `/` commands · `@` files · pictures · fork from any turn · put files back · a ring for the model's plan limit · Codex's citations and thought headings |
-| **Scheduled** | Prompts on a schedule: hourly, daily, weekdays, weekly or `cron` · each run a new chat in its domain · a missed time runs once ADE is back · run now, pause and history · a run that asks waits for you in a tab |
+| **Scheduled** | Prompts on a schedule: hourly, daily or monthly on the days chosen, or `cron`, said in words with the next run · a prompt from a file or a skill · each run a new chat in its domain · a missed time runs once ADE is back · run now, pause and history · a run that asks waits for you in a tab |
 | **Terminal** | Tabs and tiles · a + for a shell or any agent where a tab works · drag to split · shells in the background · reopened on start · agents' colours follow light and dark · your prompt's colours kept |
 | **Side panel** | Changes against any base or worktree, with line notes for the agent · Files with Markdown preview, live editing and Vim keys · Web for served pages |
 | **Hosts** | Your `ssh` config · one shared connection · Keychain passwords · Claude Code chats and the monitor on a host |

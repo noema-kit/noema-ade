@@ -5,7 +5,9 @@ A routine gives an agent a prompt on a schedule, as the scheduled tasks of Claud
 ## Making one
 
 - **Scheduled.** The list's Scheduled part shows every routine with when it next runs, and its mark tells how the last run went: at work, waiting for you, done, failed or skipped. Its + and ⌥⌘N make a routine; a click opens one, and a right click runs, pauses, edits or deletes it.
-- **The sheet.** A name, the agent, the domain and the folder, the prompt, and when it runs: when asked, hourly at a minute, daily, on weekdays or weekly at a time, or five fields of `cron` in local time. It says when the routine next runs and lists its runs, the latest first. Run now, Pause or Resume, and Delete sit at its foot. Deleting a routine keeps its sessions; deleting its domain deletes it.
+- **The sheet.** A name, the agent, the domain and the folder, the prompt, and when it runs. Run now, Pause or Resume, and Delete sit at its foot, and its runs are listed above them, the latest first. Deleting a routine keeps its sessions; deleting its domain deletes it.
+- **Folder and prompt.** The folder's button chooses it in the system's panel, as every folder field on this Mac does. The prompt's button loads a file's text into it; a skill's `SKILL.md` is named instead, with where it is, so any agent reads the skill as it stands at each run.
+- **When it runs.** Manually, only when asked; Hourly, every one to twelve hours at a minute, on the days chosen; Daily, at a time on the days chosen; Monthly, on a day at a time; or Cron, five fields of `cron` in local time, which starts from the choices made and gives them back when they can say it. Under the choices the core says the schedule in words and when it next runs, or what is wrong with it.
 - **The command line.** `noema-ade routine add`, `list`, `show`, `run`, `pause`, `resume` and `remove`. `run` asks ADE to run the routine, which it does within a minute while it is open.
 
 ## Runs

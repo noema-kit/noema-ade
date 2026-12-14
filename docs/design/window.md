@@ -32,7 +32,7 @@ Settings › Shortcuts moves any of them, as [Settings](settings.md) tells.
 
 ## Map
 
-- **Editing.** Add, rename, move, link, unlink and delete domains. Shift-drag links a parent to a subdomain. A folder path given as a name imports the folder and two levels inside it.
+- **Editing.** Add, rename, move, link, unlink and delete domains. Shift-drag links a parent to a subdomain. A folder path given as a name, or chosen with the name box's folder button, imports the folder and two levels inside it.
 - **Arrange.** Root domains gather at the centre, and each level of subdomains lies on a wider ring, so distance shows depth. Each root keeps its own slice, and linked domains are drawn together. One step undoes it.
 - **Assigning.** A session dropped on a domain, on the map or in the list, joins it.
 

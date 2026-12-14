@@ -33,12 +33,12 @@ interface Parts {
   "routine-name": HTMLInputElement;
   "routine-folder": HTMLInputElement;
   "routine-minute": HTMLInputElement;
+  "routine-date": HTMLInputElement;
   "routine-time": HTMLInputElement;
   "routine-cron": HTMLInputElement;
   "routine-prompt": HTMLTextAreaElement;
   "routine-domain": HTMLSelectElement;
-  "routine-repeat": HTMLSelectElement;
-  "routine-day": HTMLSelectElement;
+  "routine-every": HTMLSelectElement;
   "starter-domain": HTMLSelectElement;
   "starter-host": HTMLSelectElement;
   "usage-agent": HTMLSelectElement;

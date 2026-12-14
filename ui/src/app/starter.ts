@@ -9,7 +9,7 @@ import { $, button, el, targetOf } from "../shared/dom";
 import { display, keyOf } from "../shared/keys";
 import { closeMenu, menu, menuHeading, menuItem, menuRule } from "../shared/menu";
 import { shortPath, slash } from "../shared/path";
-import type { Agent, DomainId } from "../shared/types";
+import type { Agent, DomainId, Session } from "../shared/types";
 import { AGENTS, agentChoice, agentMark, agentName, type Chosen, icon } from "./icons";
 import { openShell, startSession } from "./panes";
 import { openPicker } from "./picker";
@@ -37,8 +37,16 @@ function fitStarter() {
   faceChoice();
   $("starter-folder").value = host ? (host.folder ?? "~") : starting.folder;
   $("starter-folder").placeholder = host ? `Folder on ${host.name}, such as ~/project` : "Folder, such as ~/project";
-  // The folders offered are this machine's.
+  // The folders offered, and the panel to choose one in, are this machine's.
   host ? $("starter-folder").removeAttribute("list") : $("starter-folder").setAttribute("list", "folders");
+  $("starter-choose").hidden = !!host;
+}
+
+/** Offers the folders `sessions` work in to each folder field, each once, and answers them. */
+export function offerFolders(sessions: Session[]) {
+  const folders = [...new Set(sessions.map((session) => session.folder && slash(session.folder)).filter(Boolean))] as string[];
+  $("folders").replaceChildren(...folders.map((value) => el("option", { value })));
+  return folders;
 }
 $("starter-host").addEventListener("change", fitStarter);
 
@@ -71,8 +79,7 @@ function open(anchor: HTMLElement | null, under: boolean, domain?: DomainId | nu
   $("starter-domain").replaceChildren(...byName.map(({ id, name }) => el("option", { value: String(id), textContent: name })));
   const current = sessionByKey(state.active?.key)?.domains[0];
   $("starter-domain").value = String(domain ?? state.focus ?? current ?? byName[0].id);
-  const folders = [...new Set(sessions.map((session) => session.folder).filter(Boolean))] as string[];
-  $("folders").replaceChildren(...folders.map((value) => el("option", { value })));
+  const folders = offerFolders(sessions);
   starting.folder = at?.folder ?? last ?? folders[0] ?? "~";
   $("starter-name").value = "";
   // An agent named in Settings is chosen by its name each time.

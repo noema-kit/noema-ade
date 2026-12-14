@@ -8,7 +8,7 @@
 
 mod schedule;
 
-use std::str::FromStr;
+use std::{str::FromStr, time::SystemTime};
 
 use anyhow::{Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -16,11 +16,13 @@ use serde::{Deserialize, Serialize};
 pub use self::schedule::Schedule;
 use crate::{
     agent::Agent,
-    model::{DomainId, SessionKey},
+    model::{DomainId, SessionKey, session::unix_seconds},
 };
 
 /// How far back a time missed while ADE was away still runs, once.
 pub const CATCH_UP: i64 = 7 * 24 * 60 * 60;
+/// What a routine without a schedule says of when it runs.
+const WHEN_ASKED: &str = "Only when asked";
 
 /// A prompt ADE gives an agent on a schedule, or when asked.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,6 +91,12 @@ impl Routine {
         self.schedule().ok()??.last(after, now)
     }
 
+    /// Its schedule in a few words.
+    #[must_use]
+    pub fn said(&self) -> String {
+        self.schedule().ok().flatten().map_or_else(|| WHEN_ASKED.into(), |schedule| schedule.said())
+    }
+
     /// When it next runs on its schedule after `now`, if it does.
     #[must_use]
     pub fn next(&self, now: i64) -> Option<i64> {
@@ -96,6 +104,32 @@ impl Routine {
             return None;
         }
         self.schedule().ok()??.next(now)
+    }
+}
+
+/// A schedule as it reads before it is saved: in a few words, and the next
+/// time it runs.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Preview {
+    pub said: String,
+    /// In Unix seconds, within a year.
+    pub next: Option<i64>,
+}
+
+impl Preview {
+    /// Reads `schedule`, which is empty for a routine that runs only when asked.
+    pub fn of(schedule: &str) -> Result<Self> {
+        Self::at(schedule, unix_seconds(SystemTime::now()))
+    }
+
+    fn at(schedule: &str, now: i64) -> Result<Self> {
+        Ok(match schedule.trim() {
+            "" => Self { said: WHEN_ASKED.into(), next: None },
+            text => {
+                let schedule: Schedule = text.parse()?;
+                Self { said: schedule.said(), next: schedule.next(now) }
+            }
+        })
     }
 }
 
@@ -231,6 +265,15 @@ mod tests {
 
     // Every minute, which reads the same in any time zone.
     const EVERY: &str = "* * * * *";
+
+    #[test]
+    fn a_preview_says_the_schedule_and_its_next_time() {
+        let preview = Preview::at(EVERY, 90).unwrap_or_else(|error| panic!("{error:#}"));
+        assert_eq!(preview, Preview { said: "Every minute".into(), next: Some(120) });
+        let asked = Preview::at(" ", 90).map(|preview| preview.said).ok();
+        assert_eq!(asked.as_deref(), Some(WHEN_ASKED));
+        assert!(Preview::at("61 * * * *", 90).is_err());
+    }
 
     #[test]
     fn only_the_latest_missed_time_runs() {

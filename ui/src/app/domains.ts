@@ -39,7 +39,10 @@ $("namer").addEventListener("submit", (event) => {
   closeNamer();
   onName!(name);
 });
-$("namer-input").addEventListener("blur", closeNamer);
+// The name box closes when the page's focus moves elsewhere, not when the
+// window's does, as it does while the system's panel chooses a folder.
+$("namer-input").addEventListener("blur", () => document.hasFocus() && closeNamer());
+$("namer-input").addEventListener("chosen", () => $("namer").requestSubmit());
 
 // The map: pan, zoom, move, focus and link
 

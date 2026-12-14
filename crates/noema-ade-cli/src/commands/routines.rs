@@ -85,11 +85,7 @@ fn list(snapshot: &Snapshot) {
     }
     for view in &snapshot.routines {
         let routine = &view.routine;
-        let when = match (routine.paused, routine.schedule.as_str()) {
-            (true, _) => "paused".to_owned(),
-            (false, "") => "when asked".to_owned(),
-            (false, schedule) => schedule.to_owned(),
-        };
+        let when = if routine.paused { "Paused" } else { &view.said };
         let next = view.next.map_or_else(String::new, |next| format!("  next {}", time(next)));
         let last = view.runs.first().map_or_else(String::new, |run| {
             format!("  last {} {}", run.outcome.name(), time(run.due))
@@ -107,9 +103,13 @@ fn show(snapshot: &Snapshot, view: &RoutineView) {
     println!("agent     {agent}");
     println!("domain    {}", domain.map_or("-", |domain| domain.name.as_str()));
     println!("folder    {}", routine.folder);
-    let schedule = if routine.schedule.is_empty() { "when asked" } else { &routine.schedule };
+    let cron = if routine.schedule.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", routine.schedule)
+    };
     let paused = if routine.paused { ", paused" } else { "" };
-    println!("schedule  {schedule}{paused}");
+    println!("schedule  {}{cron}{paused}", view.said);
     if let Some(next) = view.next {
         println!("next      {}", time(next));
     }

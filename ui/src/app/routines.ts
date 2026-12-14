@@ -5,15 +5,17 @@
 
 import { $, button, el, targetOf } from "../shared/dom";
 import { menu, menuItem, menuRule } from "../shared/menu";
-import type { Outcome, Routine, Run } from "../shared/types";
+import { nameOf, parentOf } from "../shared/path";
+import type { FilesReply, Outcome, Routine, Run } from "../shared/types";
 import { converse, showChat } from "./chats";
 import { agentChoice, type Chosen, icon } from "./icons";
 import { openSession, paneFor, showPane } from "./panes";
-import { tauri } from "./requests";
+import { choose, send, tauri } from "./requests";
 import { phraseOf } from "./search";
 import { run } from "./snapshot";
+import { offerFolders } from "./starter";
 import { choices, keyOf, panes, sessionByKey, state, type TermPane } from "./state";
-import { toast } from "./toast";
+import { complain, toast } from "./toast";
 
 const POLL = 15000; // Milliseconds between looks at the routines, whose runs the core starts and ends.
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -21,65 +23,145 @@ const SAID: Record<Outcome, string> = { running: "Running", asks: "Waits for you
 // Each outcome's mark, as a session's in the list.
 const DOT: Record<Outcome, string> = { running: "active", asks: "blocked", done: "quiet", failed: "failed", skipped: "ended", left: "ended" };
 
-type Repeat = "manual" | "hourly" | "daily" | "weekdays" | "weekly" | "custom";
+const EVERY = [1, 2, 3, 4, 6, 8, 12]; // The hours apart an hourly routine may run, as the sheet offers them.
+
+type Repeat = "manual" | "hourly" | "daily" | "monthly" | "cron";
+/** A schedule as the sheet's choices: how often, on which days, and at what time. */
+type Plan = { repeat: Repeat; days: number[]; every: number; minute: number; hour: number; date: number };
 
 let editing: Routine | null = null; // The routine the sheet shows: one with ID 0 is new.
 let chosen: Chosen = { agent: "claude" }; // The agent chosen in the sheet.
+let repeat: Repeat = "daily"; // How often the sheet says it runs.
+let asked = 0; // The latest schedule the sheet asked the core to read, so an answer to an older one is dropped.
 
-/** A time to come or just gone, as short as the day allows. */
-function when(seconds: number) {
+/** A time to come or just gone, as short as the day allows, on the 24-hour clock the core's words use. Within a phrase, `tomorrow` is not capital. */
+function when(seconds: number, within = false) {
   const time = new Date(seconds * 1000);
-  const clock = time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const clock = time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const days = Math.round((new Date(time).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
   if (days === 0) return clock;
-  if (days === 1) return `Tomorrow ${clock}`;
-  if (days === -1) return `Yesterday ${clock}`;
+  if (days === 1) return `${within ? "tomorrow" : "Tomorrow"} ${clock}`;
+  if (days === -1) return `${within ? "yesterday" : "Yesterday"} ${clock}`;
   if (Math.abs(days) < 7) return `${time.toLocaleDateString([], { weekday: "short" })} ${clock}`;
   return `${time.toLocaleDateString([], { month: "short", day: "numeric" })} ${clock}`;
 }
 
-/** A routine's schedule as the sheet's choices: how often, and on which day, hour and minute. */
-function repeatOf(schedule: string): { repeat: Repeat; day: number; hour: number; minute: number } {
-  const plain = { day: 1, hour: 9, minute: 0 };
-  if (!schedule) return { repeat: "manual", ...plain };
-  const hourly = schedule.match(/^(\d{1,2}) \* \* \* \*$/);
-  if (hourly) return { repeat: "hourly", ...plain, minute: Number(hourly[1]) };
-  const daily = schedule.match(/^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5|[0-6])$/);
-  if (!daily) return { repeat: "custom", ...plain };
-  const [minute, hour, days] = [Number(daily[1]), Number(daily[2]), daily[3]];
-  if (days === "*") return { repeat: "daily", day: 1, hour, minute };
-  if (days === "1-5") return { repeat: "weekdays", day: 1, hour, minute };
-  return { repeat: "weekly", day: Number(days), hour, minute };
+/** The weekdays a cron field names, Sunday as 0, when it is plain: `*`, numbers and ranges. */
+function daysOf(field: string) {
+  if (field === "*") return [0, 1, 2, 3, 4, 5, 6];
+  const days = new Set<number>();
+  for (const part of field.split(",")) {
+    const [, first, last = first] = part.match(/^([0-7])(?:-([0-7]))?$/) ?? [];
+    if (first === undefined || +first > +last) return null;
+    for (let day = +first; day <= +last; day++) days.add(day % 7);
+  }
+  return [...days];
+}
+
+/** The cron field for `days`: `*` for all of them, runs of three or more as ranges. */
+function fieldOf(days: number[]) {
+  const sorted = [...days].sort((a, b) => a - b);
+  if (sorted.length === 7) return "*";
+  const parts: string[] = [];
+  for (let at = 0, end = 0; at < sorted.length; at = end + 1) {
+    for (end = at; sorted[end + 1] === sorted[end] + 1; end++);
+    parts.push(end - at >= 2 ? `${sorted[at]}-${sorted[end]}` : sorted.slice(at, end + 1).join(","));
+  }
+  return parts.join(",");
+}
+
+/** A schedule as the sheet's choices, or null for one only cron says. */
+function planOf(schedule: string): Plan | null {
+  const plan: Plan = { repeat: "manual", days: [0, 1, 2, 3, 4, 5, 6], every: 1, minute: 0, hour: 9, date: 1 };
+  if (!schedule) return plan;
+  const fields = schedule.split(/\s+/);
+  const number = (text: string, low: number, high: number) => (/^\d{1,2}$/.test(text) && +text >= low && +text <= high ? +text : null);
+  const [minute, hour, date, month, weekday] = fields;
+  const [at, days] = [number(minute, 0, 59), daysOf(weekday)];
+  if (fields.length !== 5 || at === null || month !== "*") return null;
+  const every = hour === "*" ? 1 : Number(hour.match(/^\*\/(\d+)$/)?.[1]);
+  if (date === "*" && days && EVERY.includes(every)) return { ...plan, repeat: "hourly", minute: at, every, days };
+  const clock = number(hour, 0, 23);
+  if (clock === null) return null;
+  if (date === "*" && days) return { ...plan, repeat: "daily", minute: at, hour: clock, days };
+  const day = number(date, 1, 31);
+  return day !== null && weekday === "*" ? { ...plan, repeat: "monthly", minute: at, hour: clock, date: day } : null;
+}
+
+/** Sets the sheet's choices to `plan`. */
+function showPlan(plan: Plan) {
+  repeat = plan.repeat;
+  for (const chip of $("routine-days").children) chip.classList.toggle("on", plan.days.includes(Number(chip.dataset.day)));
+  $("routine-every").value = String(plan.every);
+  $("routine-minute").value = String(plan.minute).padStart(2, "0");
+  $("routine-date").value = String(plan.date);
+  $("routine-time").value = `${String(plan.hour).padStart(2, "0")}:${String(plan.minute).padStart(2, "0")}`;
 }
 
 /** The schedule the sheet's choices make. */
 function scheduleOf() {
-  const repeat = $("routine-repeat").value as Repeat;
   const [hour, minute] = ($("routine-time").value || "09:00").split(":").map(Number);
+  const within = (input: HTMLInputElement, low: number, high: number) => Math.min(high, Math.max(low, Math.round(Number(input.value)) || low));
+  const days = fieldOf([...$("routine-days").children].filter((chip) => chip.classList.contains("on")).map((chip) => Number(chip.dataset.day)));
+  const every = Number($("routine-every").value);
   switch (repeat) {
     case "manual":
       return "";
     case "hourly":
-      return `${Math.min(59, Math.max(0, Number($("routine-minute").value) || 0))} * * * *`;
+      return `${within($("routine-minute"), 0, 59)} ${every === 1 ? "*" : `*/${every}`} * * ${days}`;
     case "daily":
-      return `${minute} ${hour} * * *`;
-    case "weekdays":
-      return `${minute} ${hour} * * 1-5`;
-    case "weekly":
-      return `${minute} ${hour} * * ${$("routine-day").value}`;
-    case "custom":
+      return `${minute} ${hour} * * ${days}`;
+    case "monthly":
+      return `${minute} ${hour} ${within($("routine-date"), 1, 31)} * *`;
+    case "cron":
       return $("routine-cron").value.trim();
   }
 }
 
-/** Shows only the choices the chosen repeat takes. */
+/** Changes how often the sheet says it runs. Cron starts from the choices made, and the choices from cron, when they can say it. */
+function setRepeat(next: Repeat) {
+  if (next === "cron" && repeat !== "cron") $("routine-cron").value = scheduleOf() || "0 9 * * *";
+  const plan = repeat === "cron" ? planOf($("routine-cron").value.trim()) : null;
+  if (plan) showPlan(plan);
+  repeat = next;
+  fitRepeat();
+}
+
+/** Shows only the choices the chosen repeat takes, and what the schedule they make says. */
 function fitRepeat() {
-  const repeat = $("routine-repeat").value as Repeat;
-  $("routine-day").hidden = repeat !== "weekly";
-  $("routine-minute").hidden = repeat !== "hourly";
-  $("routine-time").hidden = !["daily", "weekdays", "weekly"].includes(repeat);
-  $("routine-cron").hidden = repeat !== "custom";
-  if (repeat === "custom" && !$("routine-cron").value) $("routine-cron").value = scheduleOf() || "0 9 * * *";
+  for (const choice of $("routine-repeat").children) choice.classList.toggle("on", choice.dataset.repeat === repeat);
+  const shown: Record<string, Repeat[]> = { "routine-detail": ["hourly", "daily", "monthly", "cron"], "routine-days": ["hourly", "daily"], "routine-each": ["hourly"], "routine-on": ["monthly"], "routine-at": ["daily", "monthly"], "routine-crontab": ["cron"] };
+  for (const [id, repeats] of Object.entries(shown)) $(id).hidden = !repeats.includes(repeat);
+  preview();
+}
+
+/** Says, under the choices, what the schedule they make means and when it runs next, or what is wrong with it. */
+async function preview() {
+  const at = ++asked;
+  let said: string;
+  let wrong = false;
+  try {
+    const { said: words, next } = await send<{ said: string; next: number | null }>("schedule", scheduleOf());
+    const coming = next ? ` · next ${when(next, true)}` : repeat === "manual" ? "" : " · never runs";
+    said = editing?.paused ? `Paused · ${words}` : words + coming;
+  } catch (error) {
+    [said, wrong] = [(error as Error).message, true];
+  }
+  if (at !== asked) return;
+  $("routine-next").textContent = said;
+  $("routine-next").classList.toggle("wrong", wrong);
+}
+
+/** Puts `text` in the prompt in place of what is selected there, as a paragraph of its own. */
+function put(text: string) {
+  const prompt = $("routine-prompt");
+  const { selectionStart: start, selectionEnd: end, value } = prompt;
+  const [before, after] = [value.slice(0, start), value.slice(end)];
+  // The line breaks that make a blank line between it and the text on either side.
+  const lead = before ? "\n".repeat(Math.max(0, 2 - before.match(/\n*$/)![0].length)) : "";
+  const tail = after ? "\n".repeat(Math.max(0, 2 - after.match(/^\n*/)![0].length)) : "";
+  prompt.setRangeText(lead + text.trim() + tail, start, end, "end");
+  prompt.focus();
 }
 
 /** Opens the sheet on `routine`, or on a new one in the focused domain. */
@@ -93,20 +175,17 @@ export function openRoutine(routine?: Routine) {
   $("routine-name").value = editing.name;
   $("routine-domain").replaceChildren(...byName.map(({ id, name }) => el("option", { value: String(id), textContent: name })));
   $("routine-domain").value = String(editing.domain);
-  const folders = [...new Set(sessions.map((session) => session.folder).filter(Boolean))] as string[];
-  $("folders").replaceChildren(...folders.map((value) => el("option", { value })));
+  offerFolders(sessions);
   $("routine-folder").value = editing.folder;
   $("routine-prompt").value = editing.prompt;
-  const { repeat, day, hour, minute } = repeatOf(editing.schedule);
-  $("routine-repeat").value = repeat;
-  $("routine-day").replaceChildren(...DAYS.map((name, at) => el("option", { value: String(at), textContent: name })));
-  $("routine-day").value = String(day);
-  $("routine-minute").value = String(minute);
-  $("routine-time").value = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-  $("routine-cron").value = repeat === "custom" ? editing.schedule : "";
+  $("routine-prompt").setSelectionRange(editing.prompt.length, editing.prompt.length);
+  const plan = planOf(editing.schedule);
+  showPlan(plan ?? planOf("")!);
+  repeat = plan?.repeat ?? "cron";
+  $("routine-cron").value = editing.schedule;
   $("routine-delete").textContent = "Delete";
-  fitRepeat();
   renderRoutine();
+  fitRepeat();
   $("routine").hidden = false;
   $("routine-name").focus();
 }
@@ -127,8 +206,7 @@ export function renderRoutine() {
   $("routine-title").textContent = editing.id ? editing.name : "New routine";
   for (const id of ["routine-delete", "routine-pause", "routine-run"]) $(id).hidden = !editing.id;
   $("routine-pause").textContent = editing.paused ? "Resume" : "Pause";
-  const next = kept?.next;
-  $("routine-next").textContent = editing.paused ? "Paused." : next ? `Next run ${when(next)}.` : "";
+  if (kept) preview();
   const runs = kept?.runs ?? [];
   $("routine-runs").replaceChildren(...runs.map(runRow));
   $("routine-runs").hidden = !runs.length;
@@ -185,7 +263,7 @@ function routineNode(routine: Routine) {
   const dot = el("span", { className: `dot ${last ? DOT[last.outcome] : "idle"}` });
   const kind = el("span", { className: "kind", title: last ? `${SAID[last.outcome]} ${when(last.due)}` : "" }, icon("clock"), dot);
   const title = el("span", { className: "title", textContent: routine.name });
-  const meta = el("span", { className: "meta", textContent: routine.paused ? "Paused" : routine.next ? when(routine.next) : "" });
+  const meta = el("span", { className: "meta", textContent: routine.paused ? "Paused" : routine.next ? when(routine.next) : "", title: routine.said ?? "" });
   const tools = el("span", { className: "tools" }, button("", icon("play"), "Run now", () => run("run_routine", { routine: routine.id })));
   const row = el("li", { className: `node leaf routine${routine.paused ? " paused" : ""}`, tabIndex: 0 }, el("span", { className: "mark" }), kind, title, meta, tools);
   row.style.setProperty("--depth", "0");
@@ -228,7 +306,31 @@ function tell(routines: Routine[]) {
   if ("appearance" in state.snapshot) primed = true;
 }
 
-$("routine-repeat").addEventListener("change", fitRepeat);
+for (const choice of $("routine-repeat").children) choice.addEventListener("click", () => setRepeat(choice.dataset.repeat as Repeat));
+$("routine-days").replaceChildren(
+  ...DAYS.map((name, day) => {
+    const chip = button("", name[0], name, () => {
+      // A routine runs on one day at least.
+      if (!chip.classList.contains("on") || $("routine-days").querySelectorAll(".on").length > 1) chip.classList.toggle("on");
+      preview();
+    });
+    chip.dataset.day = String(day);
+    return chip;
+  }),
+);
+for (const id of ["routine-every", "routine-minute", "routine-date", "routine-time", "routine-cron"] as const) $(id).addEventListener("input", preview);
+
+// A file's text goes in the prompt. A skill is a folder whose SKILL.md tells
+// an agent how to do something, so the prompt names it and where it is
+// instead, and any agent reads it, as it stands at each run.
+$("routine-load").addEventListener("click", async () => {
+  const path = await choose($("routine-folder").value.trim() || "~", false);
+  if (!path) return;
+  if (nameOf(path) === "SKILL.md") return put(`Use the \`${nameOf(parentOf(path))}\` skill at \`${path}\`.`);
+  const reply = await send<FilesReply>("files", { command: "read", args: { path } }).catch(complain);
+  if (reply?.file?.text !== undefined) put(reply.file.text);
+  else if (reply) toast(`${nameOf(path)} is not text.`);
+});
 $("routine-cancel").addEventListener("click", closeRoutine);
 $("routine").addEventListener("pointerdown", (event) => event.target === $("routine") && closeRoutine());
 $("add-routine").addEventListener("click", () => openRoutine());

@@ -21,6 +21,7 @@ noema-ade-cli.workspace = true
 noema-ade-core.workspace = true
 parking_lot.workspace = true
 tauri.workspace = true
+tauri-plugin-dialog.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 mac-notification-sys.workspace = true

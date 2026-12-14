@@ -2,11 +2,12 @@
 //! to read and save, every file's name and where text occurs, the changes of
 //! the repository a pane works in against a base, each with its text before,
 //! the repositories and worktrees to compare in, and the files a session's
-//! agent wrote.
+//! agent wrote. The system's own panel chooses a folder or a file.
 //!
 //! ADE keeps none of it. A file is read when asked for and written only when
 //! the person saves it, and only if nothing else changed it since it was read.
 
+mod choose;
 mod git;
 mod target;
 pub(crate) mod written;
@@ -22,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) use self::written::Written;
 pub use self::{
+    choose::{Panel, choose},
     git::{Base, Change, Changes, Kind, Match, Repo},
     target::Target,
 };
@@ -85,6 +87,13 @@ pub enum Request {
     /// Opens a file or folder in its own app, as the Finder would. An app or
     /// a program is shown in its folder rather than run.
     Outside { path: String },
+    /// Asks the person to choose a folder, or a file, in the system's panel,
+    /// starting in `start`. The desktop window shows its own; see [`choose`].
+    Choose {
+        #[serde(default)]
+        folder: bool,
+        start: String,
+    },
 }
 
 /// The answer to a [`Request`], holding only what that request asks for.
@@ -112,6 +121,9 @@ pub struct Reply {
     /// How many names were left out, or whether more places were found.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub more: Option<usize>,
+    /// The folder or file chosen, unless the person cancelled.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<String>,
 }
 
 /// When a file last changed, to the millisecond, and its length. A file that
@@ -239,6 +251,7 @@ pub fn handle(
             (reply.matches, reply.more) = (Some(matches), Some(usize::from(more)));
         }
         Request::Outside { path } => crate::pane::link::open(&path, &from_label("~"))?,
+        Request::Choose { folder, start } => reply.chosen = choose(folder, &start, None)?,
     }
     Ok(reply)
 }
