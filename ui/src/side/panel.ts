@@ -26,6 +26,10 @@ export interface SideLent {
   say(text: string): boolean;
   /** The ports the active pane serves, lowest first. */
   served(): Promise<number[]>;
+  /** Runs `command` in `folder` in a shell in the background, unless the one named `name` runs still, and answers that shell's pane. */
+  start(name: string, folder: string, command: string): Promise<number | null>;
+  /** The ports a pane serves. */
+  servedBy(pane: number): Promise<number[]>;
 }
 
 /** What the panel follows: the folder a pane works in, and for an agent's pane, its session. */

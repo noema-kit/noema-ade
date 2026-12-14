@@ -277,7 +277,15 @@ export function setupSide(given: SideLent) {
   watch(paint);
   setupChanges({ open: (path, line) => openTarget(path, line ?? null), trust: trustContext });
   setupFiles();
-  setupWeb({ served: () => shared.lent.served(), outside: (address) => shared.lent.outside(address) });
+  setupWeb({
+    served: () => shared.lent.served(),
+    outside: (address) => shared.lent.outside(address),
+    root: async () => (await shared.lent.context())?.root ?? null,
+    read: async (path) => (await shared.lent.files("read", { path }).catch(() => null))?.file?.text ?? null,
+    start: (name, folder, command) => shared.lent.start(name, folder, command),
+    servedBy: (pane) => shared.lent.servedBy(pane),
+    icon: (name) => shared.lent.icon(name),
+  });
   onChanges(filesChanged);
   for (const section of SECTIONS) {
     $(`${section}-close`).addEventListener("click", () => showSection(section, false));

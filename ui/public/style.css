@@ -1293,6 +1293,18 @@ body.side-wide #side-edge { display: none; }
 #web-served .port:hover { background: var(--field); color: var(--ink); }
 #web-served .port.on { border-color: var(--accent-line); background: var(--accent-wash); color: var(--ink); }
 /* A page draws its own colours; one that draws none takes the panel's, and the frame shows once the page has come, so nothing flashes white. */
+/* The servers the launch file names, as Claude's desktop app lists them: a card of rows, each run by its button. */
+.presets { width: min(400px, 100%); margin: 16px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; list-style: none; text-align: left; }
+.presets[hidden] { display: none; }
+#web-empty { justify-content: stretch; }
+.preset { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px 0 14px; color: var(--ink); cursor: pointer; }
+.preset + .preset { border-top: 1px solid var(--line); }
+.preset:hover { background: var(--field); }
+.preset .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preset .port { color: var(--muted); font: 12px var(--font-mono); }
+#side .preset .tool { background: var(--field); color: var(--ink); }
+.preset.starting .tool svg, #web-served .port.starting { animation: starting 1s ease-in-out infinite alternate; }
+@keyframes starting { to { opacity: 0.3; } }
 #web-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--surface); color-scheme: inherit; }
 #web-frame:not(.loaded) { visibility: hidden; }
 .section-head { display: flex; flex: none; align-items: center; gap: 2px; height: var(--top); padding: 0 6px 0 8px; border-bottom: 1px solid var(--line); }

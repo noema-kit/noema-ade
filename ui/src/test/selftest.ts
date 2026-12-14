@@ -2711,16 +2711,28 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("a shell", () => panes.at(-1)?.id != null);
     const pane = newest();
     await until("the shell's prompt", () => screenText(0).includes("$"));
+    // A server its folder's launch file names, as Claude's desktop app reads one, comments and all.
+    const site = 20000 + Math.floor(Math.random() * 20000);
+    const launch = `{ /* the site */ "configurations": [{ "name": "site", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "${site}", "--bind", "127.0.0.1"], "port": ${site} }] }`;
+    typeIn(pane.term.textarea!, `mkdir -p .claude && printf '%s' '${launch}' > .claude/launch.json\r`);
     typeIn(pane.term.textarea!, `python3 -c 'import http.server as h, socketserver as s; d=s.TCPServer(("127.0.0.1", 0), h.SimpleHTTPRequestHandler); print("serving", d.server_address[1], flush=True); d.serve_forever()'\r`);
     const port = (await until("the server's port", () => /serving (\d+)/.exec(screenText(0))))[1];
     one('.window-tools [aria-label="Web"]').click();
     await until("its page", () => ($("web-frame") as HTMLIFrameElement).src === `http://localhost:${port}/`);
     const chips = all("#web-served .port").map((chip) => chip.textContent).join();
-    expect(chips === `localhost:${port}` && !$("web-frame").hidden && $("web-address").value === `localhost:${port}`, `Web showed ${chips} at ${$("web-address").value}`);
+    expect(chips === `site,localhost:${port}` && !$("web-frame").hidden && $("web-address").value === `localhost:${port}`, `Web showed ${chips} at ${$("web-address").value}`);
     // Another address on this Mac shows there too, as typed.
     $("web-address").value = `127.0.0.1:${port}/README`;
     $("web-form").requestSubmit();
     await until("the address typed", () => ($("web-frame") as HTMLIFrameElement).src === `http://127.0.0.1:${port}/README`);
+    // The server named runs from Web in a shell of its own in the background, and its page shows once it is served.
+    all("#web-served .port").find((chip) => chip.textContent === "site")!.click();
+    await until("the server's page", () => ($("web-frame") as HTMLIFrameElement).src === `http://localhost:${site}/`, 20000);
+    const server = panes.find((open) => open.name === "site");
+    expect(Boolean(server?.away && !server.tab.isConnected && state.active === pane), "the server's shell took a tab or the keys");
+    all(".node", $("open-list")).find((node) => one(".title", node).textContent === "site")!.click();
+    await until("the server's tab", () => server!.tab.isConnected);
+    one(".close", server!.tab).click();
     one('[aria-label="Close Web"]').click();
     one(".close", pane.tab).click();
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));

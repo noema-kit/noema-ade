@@ -9,7 +9,7 @@ import { showChat } from "./app/chats";
 import { agentMark, AGENTS, icon, type ICONS } from "./app/icons";
 import { arrangeParts, partsFrom } from "./app/list";
 import { tick } from "./app/moods";
-import { contextOf, openSession, openShell, showPane } from "./app/panes";
+import { contextOf, openSession, openShell, sendAway, showPane } from "./app/panes";
 import { paneCall, send, showOutside, tauri } from "./app/requests";
 import { findStrays, reopen } from "./app/restore";
 import { paneName, readable } from "./app/sessions";
@@ -171,6 +171,20 @@ setupSide({
   context: () => contextOf(state.active),
   activePane: () => state.active?.serial ?? null,
   served: async () => (state.active?.id == null ? [] : ((await paneCall("served", { pane: state.active.id })).ports ?? [])),
+  servedBy: async (pane) => (await paneCall("served", { pane })).ports ?? [],
+  // A server runs in a shell of its own name, typed there as the person would, then left in the background as Run in background
+  // leaves one, so it runs on after ADE quits and shows what it printed when opened. One still running is not started again.
+  async start(name, folder, command) {
+    const running = panes.find((pane) => pane.away && !pane.ended && pane.name === name);
+    if (running) return running.id;
+    const back = state.active;
+    const shell = await openShell(folder, "tab", name);
+    if (shell?.id == null) return null;
+    await paneCall("write", { pane: shell.id, data: `${command}\r` });
+    sendAway(shell);
+    if (back && panes.includes(back)) showPane(back);
+    return shell.id;
+  },
   // Notes on the changes go to the active session's chat, unless its terminal runs it.
   say(text) {
     const pane = state.active as TermPane | null;
