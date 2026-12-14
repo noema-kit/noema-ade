@@ -11,6 +11,7 @@
 //! | [`store`] | ADE's own records, in one `SQLite` file |
 //! | [`map`] | The map as a whole, the requests that change it, and imports |
 //! | [`agent`] | The agents, each a type that does what ADE asks of it, by one interface, and the files they keep |
+//! | [`routine`] | Prompts given to an agent on a schedule, and how each run went |
 //! | [`chat`] | A session as a chat: the events an agent's records and frames are read into |
 //! | [`usage`] | The tokens the agents used, and how much of each plan |
 //! | [`search`] | Sessions found by what was said in them |
@@ -27,6 +28,7 @@ pub mod host;
 pub mod map;
 pub mod model;
 pub mod pane;
+pub mod routine;
 pub mod search;
 pub mod store;
 pub mod system;

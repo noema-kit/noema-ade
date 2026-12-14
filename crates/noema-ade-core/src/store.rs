@@ -1,8 +1,10 @@
 //! ADE's own records, kept in one `SQLite` file: domains, the links between
-//! them, which sessions belong to which domains, and a few settings.
+//! them, which sessions belong to which domains, routines and their runs,
+//! and a few settings.
 
 mod assignments;
 mod domains;
+mod routines;
 mod schema;
 mod settings;
 

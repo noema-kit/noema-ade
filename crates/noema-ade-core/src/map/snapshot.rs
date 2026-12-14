@@ -1,6 +1,6 @@
 //! The map as the interface draws it.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, time::SystemTime};
 
 use anyhow::Result;
 use serde::Serialize;
@@ -8,9 +8,13 @@ use serde::Serialize;
 use crate::{
     agent::{Agent, acp::Named},
     host::{self, Host},
-    model::{DomainId, Session, SessionKey, folder},
+    model::{DomainId, Session, SessionKey, folder, session::unix_seconds},
+    routine::{Routine, Run},
     store::{Appearance, OpenPanes, Profile, Shortcuts, Store},
 };
+
+/// How many of each routine's runs are drawn, the latest.
+const RUNS_SHOWN: usize = 20;
 
 /// Everything on the map at one moment.
 #[derive(Debug, Serialize)]
@@ -45,6 +49,18 @@ pub struct Snapshot {
     pub hosts: Vec<Host>,
     /// The agents named in Settings, each run by a command that speaks ACP.
     pub agents: Vec<Named>,
+    /// The routines, by name.
+    pub routines: Vec<RoutineView>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RoutineView {
+    #[serde(flatten)]
+    pub routine: Routine,
+    /// When it next runs on its schedule, in Unix seconds.
+    pub next: Option<i64>,
+    /// Its latest runs, the latest first.
+    pub runs: Vec<Run>,
 }
 
 #[derive(Debug, Serialize)]
@@ -125,6 +141,16 @@ impl Snapshot {
             domains_of.into_iter().map(|(key, domains)| MissingSession { key, domains }).collect();
         missing.sort_by(|a, b| a.key.cmp(&b.key));
 
+        let now = unix_seconds(SystemTime::now());
+        let routines = store
+            .routines()?
+            .into_iter()
+            .map(|routine| {
+                let (next, runs) = (routine.next(now), store.runs(routine.id, RUNS_SHOWN)?);
+                Ok(RoutineView { routine, next, runs })
+            })
+            .collect::<Result<_>>()?;
+
         Ok(Self {
             domains,
             links: store.links()?,
@@ -140,6 +166,7 @@ impl Snapshot {
             profile: store.profile()?,
             hosts: host::all(&store.hosts()?),
             agents: store.named_agents()?,
+            routines,
         })
     }
 }

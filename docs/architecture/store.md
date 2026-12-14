@@ -10,6 +10,8 @@ What earlier versions kept carries over, as these keep the earlier name, Noema D
 | `link` | `parent`, `child` |
 | `assignment` | `domain`, `agent`, `session` |
 | `setting` | `name`, `value` |
+| `routine` | `id`, `name`, `agent`, `acp`, `domain`, `folder`, `prompt`, `schedule`, `paused`, `since`, `asked` |
+| `run` | `id`, `routine`, `due`, `started`, `ended`, `agent`, `session`, `keeper`, `outcome`, `note` |
 
 The `setting` table keeps:
 
@@ -22,5 +24,7 @@ The `setting` table keeps:
 - the sessions ADE started on hosts, as [Hosts](hosts.md#sessions) tells;
 - the agent the last new session started with (`last_agent`);
 - and the agents named in Settings (`acp_agents`).
+
+[Routines](routines.md#records) says what a routine and a run keep.
 
 `PRAGMA user_version` counts the upgrade steps a store has had. Opening runs the ones it lacks, and refuses a store from a newer ADE.

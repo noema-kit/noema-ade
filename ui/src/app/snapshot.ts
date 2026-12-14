@@ -10,6 +10,7 @@ import type { Snapshot } from "../shared/types";
 import { renderList } from "./list";
 import { renderPanel } from "./panel";
 import { renderPicker } from "./picker";
+import { renderRoutine } from "./routines";
 import { send } from "./requests";
 import { rememberSoon } from "./restore";
 import { paneName } from "./sessions";
@@ -68,6 +69,7 @@ function render() {
   renderPanel();
   renderList();
   if (!$("picker").hidden) renderPicker();
+  if (!$("routine").hidden) renderRoutine();
   $("empty").hidden = domains.length > 0;
   for (const pane of panes) {
     if (!pane.title.querySelector("input")) pane.title.textContent = paneName(pane);

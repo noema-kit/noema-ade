@@ -9,6 +9,7 @@ Noema ADE is an agentic development environment for the age of agents, built aro
 | [Terminal](terminal.md) | Tabs and groups, keys, colours and the environment of a pane |
 | [Side panel](side-panel.md) | Changes, Files and Web beside the terminal, and files opened from elsewhere |
 | [Chat](chat.md) | A session as a chat: typing, asks, rows, forks and following |
+| [Routines](routines.md) | Prompts given to an agent on a schedule, each run a new session |
 | [Hosts](hosts.md) | Machines reached over SSH |
 | [Monitor](monitor.md) | What the machine or a host is doing, and what panes cost |
 | [Settings](settings.md) | Settings' pages, Profile, Usage and themes |
@@ -28,6 +29,8 @@ Noema ADE is an agentic development environment for the age of agents, built aro
 | Domain | A stable ID, a name and a place on the map |
 | Link | A parent domain and a subdomain |
 | Assignment | A domain and a session, by agent and session ID |
+| Routine | A name, an agent, a domain, a folder, a prompt and a schedule |
+| Run | A time a routine was due, its session and how it went |
 
 - A domain may have several parents, and links never form a loop. Root domains have no parent, and there is no single root.
 - A session may belong to several domains. A domain counts the distinct sessions in it and its subdomains.

@@ -99,6 +99,16 @@
       </h3>
       <ul id="tree" role="tree" aria-label="Domains"></ul>
       </section>
+      <section class="part" data-part="scheduled">
+      <h3 id="scheduled-head">
+        <button class="fold" type="button" data-section="scheduled" aria-expanded="true"><svg viewBox="0 0 16 16"><path d="M4.5 6.2l3.5 3.6 3.5-3.6"/></svg><span>Scheduled</span><small></small></button>
+        <button id="add-routine" type="button" title="New routine" data-action="new_routine" aria-label="New routine">
+          <svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg>
+        </button>
+        <button class="more" type="button" title="More" aria-label="More"><svg class="dots" viewBox="0 0 16 16"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01"/></svg></button>
+      </h3>
+      <ul id="routine-list" aria-label="Scheduled"></ul>
+      </section>
       <button id="parts-hidden" type="button" hidden></button>
       <p id="list-note" class="note"></p>
     </div>
@@ -317,6 +327,50 @@
         <span id="picker-note" class="note"></span>
         <button id="picker-cancel" type="button">Cancel</button>
         <button id="picker-add" type="submit" class="primary">Add</button>
+      </footer>
+    </form>
+  </div>
+
+  <!-- A routine: what its agent is told, where and when, and how its runs went. -->
+  <div id="routine" hidden>
+    <form id="routine-sheet" class="sheet" aria-label="Routine">
+      <h2 id="routine-title"></h2>
+      <div id="routine-form">
+        <label for="routine-name">Name</label>
+        <input id="routine-name" autocomplete="off" spellcheck="false">
+        <span class="label">Agent</span>
+        <div id="routine-agent" class="segmented" role="group" aria-label="Agent"></div>
+        <label for="routine-domain">Domain</label>
+        <select id="routine-domain"></select>
+        <label for="routine-folder">Folder</label>
+        <input id="routine-folder" list="folders" placeholder="~/project" autocomplete="off" spellcheck="false">
+        <label for="routine-prompt">Prompt</label>
+        <textarea id="routine-prompt" rows="5" spellcheck="false"></textarea>
+        <label for="routine-repeat">Runs</label>
+        <div class="when">
+          <select id="routine-repeat" aria-label="How often it runs">
+            <option value="manual">When asked</option>
+            <option value="hourly">Hourly</option>
+            <option value="daily">Daily</option>
+            <option value="weekdays">Weekdays</option>
+            <option value="weekly">Weekly</option>
+            <option value="custom">Custom</option>
+          </select>
+          <select id="routine-day" aria-label="Day"></select>
+          <input id="routine-minute" type="number" min="0" max="59" aria-label="Minute past the hour">
+          <input id="routine-time" type="time" aria-label="Time">
+          <input id="routine-cron" placeholder="15 0 * * *" aria-label="Cron schedule" autocomplete="off" spellcheck="false">
+        </div>
+        <span></span>
+        <p id="routine-next" class="note"></p>
+      </div>
+      <ul id="routine-runs" aria-label="Runs"></ul>
+      <footer class="actions">
+        <button id="routine-delete" type="button" class="danger">Delete</button>
+        <button id="routine-pause" type="button">Pause</button>
+        <button id="routine-run" type="button">Run now</button>
+        <button id="routine-cancel" type="button" class="plain">Cancel</button>
+        <button id="routine-save" type="submit" class="primary">Save</button>
       </footer>
     </form>
   </div>

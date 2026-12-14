@@ -156,6 +156,7 @@ fn main() -> Result<()> {
     }
 
     let ade = Ade::open(cli.store.as_deref())?;
+    ade.schedule();
     // `scripts/selftest.sh` sets this, along with fixtures for everything the
     // app reads.
     let selftest = env::var("NOEMA_ADE_SELFTEST").ok();
@@ -167,7 +168,7 @@ fn main() -> Result<()> {
         }
     });
     let app = builder
-        .manage(Arc::new(ade))
+        .manage(ade)
         .manage(Opened::default())
         .on_page_load(move |webview, payload| {
             if payload.event() == PageLoadEvent::Finished {

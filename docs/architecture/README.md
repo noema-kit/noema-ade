@@ -11,6 +11,7 @@ How ADE is built. [Design](../design/README.md) says what it does.
 | [Terminal](terminal.md) | How a pane's terminal fits, scrolls, takes keys and colours what agents draw |
 | [Chat](chat.md) | A record read as a chat, and the page that draws it |
 | [Driving](driving.md) | Speaking to each agent a chat runs: Claude Code, Codex and ACP |
+| [Routines](routines.md) | Prompts on a schedule: their records, the look each minute, and how a run is followed |
 | [Hosts](hosts.md) | Machines reached over SSH: connections, passwords, sessions and readings |
 | [Files](files.md) | Folders, files and Git for the side panel, served pages, the editor and Markdown |
 | [Usage](usage.md) | Tokens from the agents' records, and plan limits |
@@ -36,7 +37,7 @@ flowchart LR
 | Part | Role |
 | --- | --- |
 | `noema-ade-core` | Everything ADE knows and does. No window, no arguments, no printing. |
-| `noema-ade-cli` | The commands, what they print, and a local server that gives the interface to a browser. The commands are in `src/commands/`: `sessions`, `domains`, `usage`, `monitor` and `serve`, the local server. At the crate's root, `cli.rs` holds the arguments, `find.rs` finds the domain or session a person named, and `print.rs` what the commands print. |
+| `noema-ade-cli` | The commands, what they print, and a local server that gives the interface to a browser. The commands are in `src/commands/`: `sessions`, `domains`, `routines`, `usage`, `monitor` and `serve`, the local server. At the crate's root, `cli.rs` holds the arguments, `find.rs` finds the domain or session a person named, and `print.rs` what the commands print. |
 | `noema-ade` | The Tauri window. Given a command, it hands it to the CLI library, so one program is both the app and the command-line tool. Its `notify` tells macOS, under ADE's own name, of an agent that waits or finished while the window was away; a page in a browser uses the web's notifications instead. |
 | `ui/` | HTML, CSS and TypeScript with no framework, which Vite builds into `ui/dist`. [Interface files](#interface-files) lists them. |
 
@@ -47,7 +48,8 @@ flowchart LR
 | `agent`, `agent::claude`, `agent::codex`, `agent::antigravity`, `agent::acp` | The agents, each a type with one interface, as [Agents](agents.md) tells. `agent::acp` holds the agents named in Settings, each a command that speaks ACP. |
 | `agent::records` | The agents' files, each read once and again only when it changes, on every core. `usage` and `search` both read through it. A folder is listed in the order of its names, with what each entry is, so the listing looks at no file alone and comes sorted. |
 | `model`, `model::session`, `model::domain`, `model::folder` | The things ADE works with. `model::session` and `model::domain` hold the records ADE works with, and `model::folder` folders as the interface shows them, with the home directory as `~`, and as a person types them. |
-| `store` | The SQLite file: tables and upgrades, domains, assignments, settings. |
+| `store` | The SQLite file: tables and upgrades, domains, assignments, routines and their runs, settings. |
+| `routine`, `routine::schedule` | Routines and their runs, and when one is due. `routine::schedule` reads a schedule's `cron` fields in local time. |
 | `map`, `map::import` | Domains, links and assignments joined with the agents' sessions. One `Request` goes in and one `Snapshot` comes out. `map::arrange` lays the domains out by depth around one centre. `map::import` turns a folder tree into domains laid out on rings. |
 | `pane`, `pane::keep`, `pane::served` | Panes, each running a program that a keeper process holds: on a pseudoterminal, or a chat's agent on pipes; and the ports a pane's processes listen on. |
 | `chat`, `chat::event`, `chat::record`, `chat::decode` | A session as a chat, and the driver that speaks to an agent. `chat::event` holds the few events an agent's record, and what it says when it runs without a terminal, are read into. `chat::record` reads a record a stretch at a time, here or on a host, through `Stretches`, and finds its pictures and fork points. `chat::decode` holds what the agents' decoders and drivers share. |
@@ -56,7 +58,7 @@ flowchart LR
 | `files`, `files::git`, `files::written`, `files::target` | Folders, files to read and save, every file's name and where text occurs, a repository's changes against a base, its worktrees, the files a session's agent wrote, and what other programs ask the window to show. |
 | `system`, `system::monitor`, `system::processes`, `system::fonts` | This machine. `system::monitor` and `system::processes` hold what the machine is doing: processors, memory, graphics, disks and network, every process, and what each pane's processes add up to. `system::fonts` holds the installed typefaces, read once: which share one width, and which draw prompt icons. |
 | `host`, `host::ssh`, `host::config`, `host::record`, `host::monitor`, `host::secret` | The machines reached over SSH: the hosts of the person's `ssh` config and those added in ADE, the commands that open a shell or run an agent there, scripts asked of a host in the background, and a host's readings for the Monitor. `host::ssh` runs `ssh`, `host::config` reads the person's `ssh` config, `host::record` reads a Claude Code record on a host, `host::monitor` takes a host's readings, and `host::secret` keeps its password. |
-| `ade` | One running ADE: the map behind a lock, the panes, the usage as last read, and the machine's readings. |
+| `ade`, `ade::routines` | One running ADE: the map behind a lock, the panes, the usage as last read, and the machine's readings. `ade::routines` runs the routines that are due and follows each run. |
 
 ## Interface files
 
@@ -65,7 +67,7 @@ flowchart LR
 | Folder | Holds |
 | --- | --- |
 | `main.ts` | The entry: sets every part up, reopens the last run, and lends the self-test and the screenshot script what they drive |
-| `app/` | The window as a whole. `state.ts` holds what several modules change, `requests.ts` the calls to the core and `snapshot.ts` draws each answer. `list.ts`, `rows.ts`, `search.ts`, `sessions.ts` and `moods.ts` make the session list, `panel.ts` the domain panel, `starter.ts` and `picker.ts` start and add sessions, and `domains.ts`, `views.ts` and `carry.ts` the map's gestures, the views and dragging. `panes.ts`, `tiling.ts` and `restore.ts` open, lay out and keep panes, `terminal.ts`, `redraw.ts`, `dress.ts`, `find.ts` and `links.ts` run their terminals, `chats.ts` their chats, and `shortcuts.ts` and `commands.ts` the keys and the command center. `icons.ts` and `toast.ts` draw icons and notices |
+| `app/` | The window as a whole. `state.ts` holds what several modules change, `requests.ts` the calls to the core and `snapshot.ts` draws each answer. `list.ts`, `rows.ts`, `search.ts`, `sessions.ts` and `moods.ts` make the session list, `panel.ts` the domain panel, `starter.ts` and `picker.ts` start and add sessions, `routines.ts` draws the routines and their sheet, and `domains.ts`, `views.ts` and `carry.ts` the map's gestures, the views and dragging. `panes.ts`, `tiling.ts` and `restore.ts` open, lay out and keep panes, `terminal.ts`, `redraw.ts`, `dress.ts`, `find.ts` and `links.ts` run their terminals, `chats.ts` their chats, and `shortcuts.ts` and `commands.ts` the keys and the command center. `icons.ts` and `toast.ts` draw icons and notices |
 | `map/` | `map.ts` runs the map and hands its drawing to the theme's painter |
 | `chat/` | `chat.ts` and `compose.ts`: a session's chat and its composer |
 | `side/` | `side.ts` runs the side panel, with `changes.ts`, `browse.ts` and `web.ts` for its sections, `editor.ts` its editor, `live.ts` its Markdown live preview, and `panel.ts` for what they share |

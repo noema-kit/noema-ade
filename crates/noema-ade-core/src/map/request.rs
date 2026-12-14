@@ -6,6 +6,7 @@ use crate::{
     agent::acp::Named,
     host::{Host, Secret},
     model::{DomainId, SessionKey},
+    routine::Routine,
     store::{Appearance, OpenPanes, Profile, Shortcuts},
 };
 
@@ -104,5 +105,22 @@ pub enum Request {
     /// Keep these as the agents named in Settings, in place of those before.
     SetAgents {
         agents: Vec<Named>,
+    },
+    /// Keep a routine, a new one when its ID is 0. Its schedule counts from now.
+    SaveRoutine {
+        routine: Routine,
+    },
+    /// Forget a routine and its runs. Their sessions stay with their agents.
+    RemoveRoutine {
+        routine: i64,
+    },
+    /// Pause a routine, or resume it, its schedule counting from now.
+    PauseRoutine {
+        routine: i64,
+        paused: bool,
+    },
+    /// Run a routine as soon as ADE can, whatever its schedule says.
+    RunRoutine {
+        routine: i64,
     },
 }

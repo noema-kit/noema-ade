@@ -2,6 +2,7 @@
 
 pub mod domains;
 pub mod monitor;
+pub mod routines;
 pub mod serve;
 pub mod sessions;
 pub mod usage;

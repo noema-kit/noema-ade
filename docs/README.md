@@ -6,6 +6,7 @@
   - [Terminal](design/terminal.md): tabs, groups, keys and colours
   - [Side panel](design/side-panel.md): Changes, Files and Web
   - [Chat](design/chat.md): a session as a chat
+  - [Routines](design/routines.md): prompts on a schedule
   - [Hosts](design/hosts.md): machines over SSH
   - [Monitor](design/monitor.md): the machine and the panes
   - [Settings](design/settings.md): Settings, Profile, Usage and themes
@@ -17,6 +18,7 @@
   - [Terminal](architecture/terminal.md): xterm.js and what the page adds
   - [Chat](architecture/chat.md): reading records and the page
   - [Driving](architecture/driving.md): speaking to the agents a chat runs
+  - [Routines](architecture/routines.md): records, the look each minute and following a run
   - [Hosts](architecture/hosts.md): `ssh`, passwords, sessions and readings
   - [Files](architecture/files.md): the `files` route, Git, Web, the editor and Markdown
   - [Usage](architecture/usage.md): tokens and plan limits

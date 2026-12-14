@@ -4,7 +4,7 @@ use anyhow::{Result, ensure};
 use rusqlite::Connection;
 
 /// Each step takes the store from one schema version to the next.
-const MIGRATIONS: [&str; 3] = [
+const MIGRATIONS: [&str; 4] = [
     "CREATE TABLE star (
          id   INTEGER PRIMARY KEY AUTOINCREMENT,
          name TEXT NOT NULL,
@@ -33,6 +33,34 @@ const MIGRATIONS: [&str; 3] = [
      CREATE INDEX link_child ON link (child);
      ALTER TABLE placement RENAME TO assignment;
      ALTER TABLE assignment RENAME COLUMN star TO domain;",
+    // Routines, and the record of their runs.
+    "CREATE TABLE routine (
+         id       INTEGER PRIMARY KEY AUTOINCREMENT,
+         name     TEXT NOT NULL,
+         agent    TEXT NOT NULL,
+         acp      TEXT,
+         domain   INTEGER NOT NULL REFERENCES domain (id) ON DELETE CASCADE,
+         folder   TEXT NOT NULL,
+         prompt   TEXT NOT NULL,
+         schedule TEXT NOT NULL,
+         paused   INTEGER NOT NULL DEFAULT 0,
+         since    INTEGER NOT NULL,
+         asked    INTEGER
+     );
+     CREATE INDEX routine_domain ON routine (domain);
+     CREATE TABLE run (
+         id      INTEGER PRIMARY KEY AUTOINCREMENT,
+         routine INTEGER NOT NULL REFERENCES routine (id) ON DELETE CASCADE,
+         due     INTEGER NOT NULL,
+         started INTEGER NOT NULL,
+         ended   INTEGER,
+         agent   TEXT,
+         session TEXT,
+         keeper  TEXT,
+         outcome TEXT NOT NULL,
+         note    TEXT NOT NULL DEFAULT '',
+         UNIQUE (routine, due)
+     );",
 ];
 
 /// Runs every step the store has not yet had. A store from a newer ADE is
@@ -59,7 +87,7 @@ mod tests {
     #[test]
     fn a_store_from_a_newer_deck_is_refused() -> Result<()> {
         let connection = Connection::open_in_memory()?;
-        connection.execute_batch("PRAGMA user_version = 4")?;
+        connection.execute_batch(&format!("PRAGMA user_version = {}", MIGRATIONS.len() + 1))?;
 
         assert!(Store::prepare(connection).is_err());
         Ok(())

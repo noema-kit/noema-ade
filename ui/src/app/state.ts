@@ -117,7 +117,7 @@ export type Place = {
 type Held = { place: Place; top: number; data: string; timer: number; until: number };
 
 /** The snapshot on the page. Until the core first answers, it holds only empty lists. */
-type Drawn = Partial<Snapshot> & Pick<Snapshot, "domains" | "links" | "sessions" | "missing" | "waiting" | "panes" | "hosts" | "agents">;
+type Drawn = Partial<Snapshot> & Pick<Snapshot, "domains" | "links" | "sessions" | "missing" | "waiting" | "panes" | "hosts" | "agents" | "routines">;
 export type View = "map" | "shell" | "monitor";
 /** How a session opens: as a chat, or in a terminal. */
 export type Opening = "chat" | "terminal";
@@ -134,12 +134,12 @@ export const timing = {
 };
 
 /** The list's parts, in the order they come in until a person moves them. */
-export const PARTS = ["open", "hosts", "tree"] as const;
+export const PARTS = ["open", "hosts", "tree", "scheduled"] as const;
 export type Part = (typeof PARTS)[number];
 
 export const map = new MapView($("map"));
 
-const NOTHING: Drawn = { domains: [], links: [], sessions: [], missing: [], waiting: [], panes: { open: [], layout: null }, hosts: [], agents: [] };
+const NOTHING: Drawn = { domains: [], links: [], sessions: [], missing: [], waiting: [], panes: { open: [], layout: null }, hosts: [], agents: [], routines: [] };
 
 export const state = {
   snapshot: NOTHING,
@@ -156,7 +156,7 @@ export const state = {
   // "3/7", since a domain with two parents appears under both.
   unfolded: new Set<string>(),
   more: new Set<string>(), // Paths whose domain shows every one of its sessions.
-  folded: new Set<string>(), // Parts of the list folded away: "open", "hosts", "tree".
+  folded: new Set<string>(), // Parts of the list folded away: "open", "hosts", "tree", "scheduled".
   // The list's parts in the person's order, and those they took out.
   parts: { order: [...PARTS] as Part[], hidden: new Set<Part>() },
   active: null as Pane | null, // The pane that last had the keyboard.

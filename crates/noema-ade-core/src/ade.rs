@@ -1,7 +1,16 @@
-//! One running ADE: the map, the shell panes and the machine's activity,
-//! shared by every window and connection.
+//! One running ADE: the map, the shell panes, the routines it runs and the
+//! machine's activity, shared by every window and connection.
 
-use std::{collections::HashMap, env, path::Path, sync::Arc, thread, time::Duration};
+mod routines;
+
+use std::{
+    collections::{HashMap, HashSet},
+    env,
+    path::Path,
+    sync::{Arc, Weak},
+    thread,
+    time::Duration,
+};
 
 use anyhow::{Context, Result, bail, ensure};
 use parking_lot::Mutex;
@@ -42,12 +51,18 @@ pub struct Ade {
     written: Mutex<Written>,
     /// The panes that run an agent as a chat, each with its driver.
     chats: Mutex<HashMap<PaneId, Box<dyn chat::Driver>>>,
+    /// This ADE, for the threads that run routines.
+    me: Weak<Ade>,
+    /// The routine runs this ADE follows.
+    following: Mutex<HashSet<i64>>,
+    /// Held while ADE looks for routines to run, so one look runs at a time.
+    looking: Mutex<()>,
 }
 
 impl Ade {
     /// Opens the store at `store`, or the per-user one, beside the agents' own
     /// sessions.
-    pub fn open(store: Option<&Path>) -> Result<Self> {
+    pub fn open(store: Option<&Path>) -> Result<Arc<Self>> {
         // Asking the login shell for its environment can take a second, so it
         // is asked now and not when the first pane opens.
         thread::spawn(login_environment);
@@ -56,10 +71,11 @@ impl Ade {
         let store = store::path(store)?;
         let mut map = Map::open(&store, Homes::find()?)?;
         map.forget_unstored()?;
-        let ade = Self {
+        // Keepers are this very program, started again to keep one pane.
+        let panes = Panes::new(store.with_file_name("keep"), env::current_exe()?);
+        let ade = Arc::new_cyclic(|me| Self {
             map: Arc::new(Mutex::new(map)),
-            // Keepers are this very program, started again to keep one pane.
-            panes: Panes::new(store.with_file_name("keep"), env::current_exe()?),
+            panes,
             usage: Arc::default(),
             asker: Arc::new(Asker::keeping(store.with_file_name("limits.json"))),
             texts: Mutex::default(),
@@ -68,7 +84,10 @@ impl Ade {
             watched: Mutex::default(),
             written: Mutex::default(),
             chats: Mutex::default(),
-        };
+            me: me.clone(),
+            following: Mutex::default(),
+            looking: Mutex::default(),
+        });
         // So Settings opens on figures at hand: the agents' records are read,
         // and the agents asked for their limits, while nobody is waiting.
         let (homes, usage, asker) =
@@ -81,9 +100,15 @@ impl Ade {
         Ok(ade)
     }
 
-    /// Answers a request about the map.
+    /// Answers a request about the map. A routine asked to run starts at once.
     pub fn map(&self, request: map::Request) -> Result<Snapshot> {
-        self.map.lock().handle(request)
+        let run = matches!(request, map::Request::RunRoutine { .. });
+        let snapshot = self.map.lock().handle(request)?;
+        if !run {
+            return Ok(snapshot);
+        }
+        self.run_due()?;
+        self.map.lock().snapshot()
     }
 
     /// The tokens the agents used. The first answer reads every record, so the
@@ -245,14 +270,7 @@ impl Ade {
                     found.map(|(keeper, at)| pane::Stray { keeper, folder: folder::label(&at) });
                 reply.strays = Some(found.collect());
             }
-            pane::Request::Close { pane } => {
-                self.chats.lock().remove(&pane);
-                self.panes.close(pane);
-                self.map.lock().settle(pane)?;
-                if let Some(session) = self.kept.lock().remove(&pane) {
-                    self.follow_title(session);
-                }
-            }
+            pane::Request::Close { pane } => self.close(pane)?,
             pane::Request::Served { pane } => reply.ports = Some(self.panes.served(pane)?),
             pane::Request::Locate { pane, paths } => {
                 let found = self.panes.locate(pane, &paths)?;
@@ -302,6 +320,17 @@ impl Ade {
             }
         }
         Ok(reply)
+    }
+
+    /// Stops a pane's process and forgets the pane.
+    fn close(&self, pane: PaneId) -> Result<()> {
+        self.chats.lock().remove(&pane);
+        self.panes.close(pane);
+        self.map.lock().settle(pane)?;
+        if let Some(session) = self.kept.lock().remove(&pane) {
+            self.follow_title(session);
+        }
+        Ok(())
     }
 
     /// Answers a request about the hosts reached over SSH. The map is held

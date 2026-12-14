@@ -34,11 +34,15 @@ impl Store {
         Ok(())
     }
 
-    /// Moves a session's assignments, and the pane it is kept open in, to the
-    /// ID its agent gave it.
+    /// Moves a session's assignments, the routine run it is, and the pane it
+    /// is kept open in, to the ID its agent gave it.
     pub fn rekey(&self, from: &SessionKey, to: &SessionKey) -> Result<()> {
         self.connection.execute(
             "UPDATE OR IGNORE assignment SET agent = ?3, session = ?4 WHERE agent = ?1 AND session = ?2",
+            (from.agent.name(), &from.id, to.agent.name(), &to.id),
+        )?;
+        self.connection.execute(
+            "UPDATE run SET agent = ?3, session = ?4 WHERE agent = ?1 AND session = ?2",
             (from.agent.name(), &from.id, to.agent.name(), &to.id),
         )?;
         self.forget_session(from)?;

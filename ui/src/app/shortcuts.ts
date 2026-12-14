@@ -13,6 +13,7 @@ import { closeNamer } from "./domains";
 import { goToPane, goToTab, goToWaiting, openShell, reopenClosed, sendAway, showPane, stopPane, tabAt } from "./panes";
 import { closePicker } from "./picker";
 import { tauri } from "./requests";
+import { closeRoutine, openRoutine } from "./routines";
 import { closeStarter, openStarter } from "./starter";
 import { state, type TermPane } from "./state";
 import { groups } from "./tiling";
@@ -26,6 +27,7 @@ const SHORTCUTS: Record<string, () => unknown> = {
   fit: () => fit(),
   list: () => showList(!state.listed),
   new_session: () => openStarter($("new-session")),
+  new_routine: () => openRoutine(),
   next_open: () => goToTab(1),
   previous_open: () => goToTab(-1),
   next_tab: () => goToTab(1),
@@ -102,6 +104,7 @@ function closeFront() {
   if (closeConnect() || closeCommands()) return true;
   if (!$("settings").hidden) closeSettings();
   else if (!$("picker").hidden) closePicker();
+  else if (!$("routine").hidden) closeRoutine();
   else if (!$("starter").hidden) closeStarter();
   else if (!$("namer").hidden) closeNamer();
   else return false;

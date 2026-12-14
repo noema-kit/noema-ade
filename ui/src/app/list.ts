@@ -14,6 +14,7 @@ import { tick } from "./moods";
 import { openSession, openShell, showPane, stopPane } from "./panes";
 import { ago, clicks, rename, typingIn } from "./rows";
 import { beginSearch, hitOf, matches, phraseOf, saidLine, seek } from "./search";
+import { drawRoutines } from "./routines";
 import { paneName, readable, renamer, sessionMenu, unassign } from "./sessions";
 import { run } from "./snapshot";
 import { openHere } from "./starter";
@@ -25,7 +26,7 @@ export type Listed = Session | { title: string; folder: string | null | undefine
 
 const REREAD = 10000; // Milliseconds between readings of the agents' sessions while some are open.
 const SHOWN = 8; // Sessions a domain in the list shows before it offers the rest.
-const PART_NAMES: Record<Part, string> = { open: "Open", hosts: "Hosts", tree: "Domains" };
+const PART_NAMES: Record<Part, string> = { open: "Open", hosts: "Hosts", tree: "Domains", scheduled: "Scheduled" };
 
 /** One row of the list, `depth` steps in. */
 function node(className: string, depth: number, ...children: Child[]) {
@@ -194,6 +195,7 @@ export function renderList() {
   const tree = treeOf();
   const rows = tree.roots.flatMap((root) => domainRows(tree, root, 0, `${root.id}`));
   const hosts = drawHosts(state.snapshot.hosts, state.query);
+  const routines = drawRoutines(state.query);
   // Settings › Agents is drawn again only when the agents changed.
   const agents = JSON.stringify(state.snapshot.agents);
   if (agents !== agentsDrawn) drawAgents(JSON.parse((agentsDrawn = agents)));
@@ -205,7 +207,7 @@ export function renderList() {
   revealing.clear();
   if (held) $("tree").querySelector<HTMLElement>(`[data-path="${held}"]`)?.focus();
   // A folded part keeps its heading, with how much it holds.
-  for (const [section, list, count] of [["open", "open-list", open.length], ["hosts", "host-list", hosts], ["tree", "tree", domains.length]] as const) {
+  for (const [section, list, count] of [["open", "open-list", open.length], ["hosts", "host-list", hosts], ["tree", "tree", domains.length], ["scheduled", "routine-list", routines]] as const) {
     const folded = state.folded.has(section);
     const head = partNodes[section].querySelector(".fold")!;
     $(list).hidden = folded;
@@ -216,9 +218,10 @@ export function renderList() {
   $("open-head").hidden = !open.length;
   $("hosts-head").hidden = !hosts && !!state.query.trim();
   $("tree-head").hidden = !rows.length && !!state.query.trim();
+  $("scheduled-head").hidden = !routines && !!state.query.trim();
   let note = "";
   if (!domains.length) note = "Double-click the map, or press +, to add a domain.";
-  else if (!open.length && !rows.length && !hosts) note = "Nothing matches.";
+  else if (!open.length && !rows.length && !hosts && !routines) note = "Nothing matches.";
   $("list-note").textContent = note;
 
   // The button unfolds every domain, or folds them all once every one is unfolded.

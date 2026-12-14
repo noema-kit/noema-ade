@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 pub use self::{
     request::Request,
-    snapshot::{DomainView, MissingSession, SessionView, Snapshot},
+    snapshot::{DomainView, MissingSession, RoutineView, SessionView, Snapshot},
 };
 use crate::{
     agent::{self, Agent, Homes, Launch, acp, claude},
@@ -178,6 +178,12 @@ impl Map {
                 self.store.remove_host(&name)?;
             }
             Request::SetAgents { agents } => self.store.set_named_agents(&acp::clean(agents)?)?,
+            Request::SaveRoutine { routine } => drop(self.store.save_routine(routine, now())?),
+            Request::RemoveRoutine { routine } => self.store.remove_routine(routine)?,
+            Request::PauseRoutine { routine, paused } => {
+                self.store.pause_routine(routine, paused, now())?;
+            }
+            Request::RunRoutine { routine } => self.store.ask_routine(routine, now())?,
         }
         self.snapshot()
     }
@@ -234,6 +240,11 @@ impl Map {
     pub fn snapshot(&self) -> Result<Snapshot> {
         let waiting = self.started.iter().map(|started| started.key.clone()).collect();
         Snapshot::of(&self.store, &self.sessions, &self.replaced, waiting)
+    }
+
+    /// ADE's own records, for running routines.
+    pub(crate) fn store(&self) -> &Store {
+        &self.store
     }
 
     /// A session known at the last refresh.

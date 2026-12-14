@@ -283,6 +283,38 @@ impl Panes {
         Ok(wire::write(&mut *keeper.lock(), kind, body)?)
     }
 
+    /// Forgets the pane and leaves its process to its keeper, as when ADE
+    /// quits: the keeper stops it once it is done.
+    pub fn release(&self, pane: PaneId) {
+        self.open.lock().remove(&pane);
+    }
+
+    /// Whether this ADE still holds the pane: a tab that found its keeper
+    /// again holds it as a pane of its own.
+    #[must_use]
+    pub fn holds(&self, pane: PaneId) -> bool {
+        self.open.lock().contains_key(&pane)
+    }
+
+    /// Whether the keeper named `name` still runs: this ADE holds it, or a
+    /// keeper process serves its socket.
+    #[must_use]
+    pub fn keeps(&self, name: &str) -> bool {
+        if self.open.lock().values().any(|pane| pane.name == name) {
+            return true;
+        }
+        let socket = self.socket(name);
+        let Ok(mut system) = System::new() else { return false };
+        let words = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always);
+        system.refresh_processes_specifics(ProcessesToUpdate::All, true, words);
+        socket.exists()
+            && system.processes().values().any(|process| {
+                let line = process.cmd();
+                line.get(1).is_some_and(|flag| flag == keep::FLAG)
+                    && line.get(2).is_some_and(|at| Path::new(at) == socket)
+            })
+    }
+
     /// Stops the pane's process and forgets the pane. Telling its keeper can
     /// wait on the socket, so that happens on a thread of its own.
     pub fn close(&self, pane: PaneId) {

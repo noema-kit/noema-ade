@@ -30,6 +30,15 @@ interface Parts {
   "web-address": HTMLInputElement;
   "web-form": HTMLFormElement;
   "web-frame": HTMLIFrameElement;
+  "routine-name": HTMLInputElement;
+  "routine-folder": HTMLInputElement;
+  "routine-minute": HTMLInputElement;
+  "routine-time": HTMLInputElement;
+  "routine-cron": HTMLInputElement;
+  "routine-prompt": HTMLTextAreaElement;
+  "routine-domain": HTMLSelectElement;
+  "routine-repeat": HTMLSelectElement;
+  "routine-day": HTMLSelectElement;
   "starter-domain": HTMLSelectElement;
   "starter-host": HTMLSelectElement;
   "usage-agent": HTMLSelectElement;

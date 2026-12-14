@@ -30,9 +30,9 @@ use serde_json::json;
 /// side panel, up to the 4 MiB it opens, written as JSON, is the most.
 const BODY_LIMIT: usize = 10 << 20;
 
-/// Serves the interface in `ui` and answers its requests until stopped. Port 0
-/// takes any free port.
-pub fn run(ade: Ade, ui: &Path, port: u16) -> Result<()> {
+/// Serves the interface in `ui` and answers its requests until stopped, and
+/// runs the routines meanwhile. Port 0 takes any free port.
+pub fn run(ade: Arc<Ade>, ui: &Path, port: u16) -> Result<()> {
     ensure!(
         ui.join("index.html").is_file(),
         "No interface in {}: build it with scripts/ui.sh",
@@ -42,6 +42,7 @@ pub fn run(ade: Ade, ui: &Path, port: u16) -> Result<()> {
         TcpListener::bind(("127.0.0.1", port)).with_context(|| format!("Listen on port {port}"))?;
     let port = listener.local_addr()?.port();
     println!("Serving the map at http://127.0.0.1:{port}");
+    ade.schedule();
     let selftest = env::var("NOEMA_ADE_SELFTEST")
         .ok()
         .map(|mode| if mode == "perf" { PERF } else { SELFTEST });
@@ -59,7 +60,7 @@ pub fn run(ade: Ade, ui: &Path, port: u16) -> Result<()> {
 }
 
 struct Server {
-    ade: Ade,
+    ade: Arc<Ade>,
     ui: PathBuf,
     port: u16,
     /// What starts the page's self-test, if it runs one.

@@ -98,6 +98,44 @@ export interface Snapshot {
   hosts: Host[];
   /** The agents named in Settings. */
   agents: Named[];
+  /** The routines, by name. */
+  routines: Routine[];
+}
+
+/** A prompt ADE gives an agent on a schedule; each run is a new session in its domain. */
+export interface Routine {
+  /** 0 for one not yet saved. */
+  id: number;
+  name: string;
+  agent: Agent;
+  /** For an agent named in Settings, its name. */
+  acp?: string | null;
+  domain: DomainId;
+  folder: string;
+  prompt: string;
+  /** Five fields of cron in local time, or empty to run only when asked. */
+  schedule: string;
+  paused: boolean;
+  /** When it next runs on its schedule, in Unix seconds. */
+  next?: number | null;
+  /** Its latest runs, the latest first. */
+  runs?: Run[];
+}
+
+export type Outcome = "running" | "asks" | "done" | "failed" | "skipped" | "left";
+
+/** One run of a routine, or a time it was due and did not run. Times are Unix seconds. */
+export interface Run {
+  id: number;
+  due: number;
+  started: number;
+  ended?: number;
+  session?: SessionKey;
+  /** The keeper that runs its agent, while that runs or waits. */
+  keeper?: string;
+  outcome: Outcome;
+  /** Why it was skipped or failed, or the start of the agent's last reply. */
+  note?: string;
 }
 
 /** A machine reached over SSH: one the person's `ssh` config names, or one added in ADE. */

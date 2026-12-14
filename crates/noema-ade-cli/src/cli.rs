@@ -82,6 +82,9 @@ pub enum Command {
     /// Edit and inspect domains.
     #[command(subcommand)]
     Domain(DomainCommand),
+    /// Give an agent a prompt on a schedule: each run is a new session.
+    #[command(subcommand)]
+    Routine(RoutineCommand),
     /// Serve the interface to a browser on this machine.
     Serve {
         /// Port to listen on, or 0 for any free one.
@@ -91,6 +94,45 @@ pub enum Command {
         #[arg(long, default_value = "ui/dist", value_name = "DIR")]
         ui: PathBuf,
     },
+}
+
+#[derive(Subcommand)]
+pub enum RoutineCommand {
+    /// List the routines, when each runs next and how its last run went.
+    List,
+    /// Add a routine.
+    Add {
+        name: String,
+        /// The domain each run's session joins.
+        #[arg(long, value_name = "DOMAIN")]
+        domain: String,
+        /// The folder the agent works in.
+        #[arg(long, value_name = "PATH")]
+        folder: String,
+        /// What the agent is told.
+        #[arg(long, value_name = "TEXT")]
+        prompt: String,
+        /// When it runs: five fields of cron in local time, such as
+        /// "15 0 * * *". Without one it runs only when asked.
+        #[arg(long, value_name = "CRON", default_value = "")]
+        schedule: String,
+        /// claude, codex, antigravity, or the name of an agent in Settings.
+        #[arg(long, default_value = "claude")]
+        agent: String,
+        /// Add it paused.
+        #[arg(long)]
+        paused: bool,
+    },
+    /// Show a routine and its latest runs.
+    Show { routine: String },
+    /// Run a routine now. ADE starts it within a minute while it is open.
+    Run { routine: String },
+    /// Stop running a routine on its schedule.
+    Pause { routine: String },
+    /// Run a paused routine on its schedule again, from now.
+    Resume { routine: String },
+    /// Remove a routine and its runs. Their sessions stay with their agents.
+    Remove { routine: String },
 }
 
 #[derive(Subcommand)]

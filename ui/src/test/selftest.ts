@@ -1838,7 +1838,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
   ["the list's parts move by a drag and from their menu, and one taken out comes back", async () => {
     const order = () => all("#list-body .part").filter((node) => !node.hidden).map((node) => node.dataset.part).join();
     const rightClick = (node: Element) => node.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 200 }));
-    expect(order() === "open,hosts,tree", `the parts were ${order()}`);
+    expect(order() === "open,hosts,tree,scheduled", `the parts were ${order()}`);
     // Domains' heading, dragged to above Hosts, shows where it would land and lands there.
     const [from, hosts] = [centre(one(".fold", $("tree-head"))), $("hosts-head").getBoundingClientRect()];
     pointer(one(".fold", $("tree-head")), "pointerdown", from);
@@ -1846,7 +1846,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     pointer(document.body, "pointermove", [from[0], hosts.top]);
     expect(one('.part[data-part="hosts"]').classList.contains("before") && one('.part[data-part="tree"]').classList.contains("moving"), "the drag showed no place to land");
     pointer(document.body, "pointerup", [from[0], hosts.top]);
-    expect(order() === "open,tree,hosts" && !document.querySelector(".part.before, .part.moving"), `after the drag the parts were ${order()}`);
+    expect(order() === "open,tree,hosts,scheduled" && !document.querySelector(".part.before, .part.moving"), `after the drag the parts were ${order()}`);
     const top = (id: "tree" | "host-list") => $(id).getBoundingClientRect().top;
     // It glides to its place.
     await until("the domains above the hosts", () => top("tree") < top("host-list"));
@@ -1859,19 +1859,19 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
 
     // The heading's menu moves the part too, and takes it out.
     rightClick($("hosts-head"));
-    expect(offered().startsWith("Move up,") && offered().endsWith("Open,Domains,Hosts,Reset"), `the menu offered ${offered()}`);
+    expect(offered().startsWith("Move up,") && offered().endsWith("Open,Domains,Hosts,Scheduled,Reset"), `the menu offered ${offered()}`);
     choose("Move up");
-    expect(order() === "open,hosts,tree", `after the menu the parts were ${order()}`);
+    expect(order() === "open,hosts,tree,scheduled", `after the menu the parts were ${order()}`);
     // The button on the heading opens the same menu.
     one(".more", $("hosts-head")).click();
-    expect(offered().includes("Move down") && offered().endsWith("Open,Hosts,Domains"), `the heading's button offered ${offered()}`);
+    expect(offered().includes("Move down") && offered().endsWith("Open,Hosts,Domains,Scheduled"), `the heading's button offered ${offered()}`);
     choose("Hosts");
-    expect(order() === "open,tree" && !$("parts-hidden").hidden && $("parts-hidden").textContent === "1 hidden", `with Hosts taken out the parts were ${order()}`);
+    expect(order() === "open,tree,scheduled" && !$("parts-hidden").hidden && $("parts-hidden").textContent === "1 hidden", `with Hosts taken out the parts were ${order()}`);
     // It comes back from the line that says one is out.
     $("parts-hidden").click();
     expect(one('.side-menu .item[aria-checked="false"] .label').textContent === "Hosts", "the menu did not show Hosts as taken out");
     choose("Hosts");
-    expect(order() === "open,hosts,tree" && $("parts-hidden").hidden, `with Hosts back the parts were ${order()}`);
+    expect(order() === "open,hosts,tree,scheduled" && $("parts-hidden").hidden, `with Hosts back the parts were ${order()}`);
   }],
   ["the monitor reads a host over ssh, and comes back to this machine", async () => {
     one('[data-host="lab"] [title="Monitor"]', $("host-list")).click();
@@ -2772,6 +2772,51 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     one('#agents-table [aria-label="Delete"]').click();
     await until("the agent gone", () => !all("#agents-table li").length);
     $("close-settings").click();
+  }],
+  ["a routine made in its sheet runs now as a chat in its domain, waits for the person, and its run opens in a tab where it waits", async () => {
+    const before = panes.length;
+    const folder = state.snapshot.sessions.find((session) => session.title === "Alpha")!.folder!;
+    await clickDomain("Memory");
+    $("add-routine").click();
+    await until("the routine's sheet", () => !$("routine").hidden && $("routine-domain").value === String(domain("Memory")!.id));
+    $("routine-name").value = "Journal";
+    $("routine-folder").value = folder;
+    $("routine-prompt").value = "Review the day";
+    $("routine-repeat").value = "weekdays";
+    $("routine-repeat").dispatchEvent(new Event("change"));
+    expect(!$("routine-time").hidden && $("routine-day").hidden && $("routine-cron").hidden, "weekdays did not ask for a time alone");
+    $("routine-time").value = "00:15";
+    (one("#routine-sheet") as HTMLFormElement).requestSubmit();
+    await until("the routine in the list", () => $("routine").hidden && row("routine-list", "Journal"));
+    const kept = state.snapshot.routines.find((routine) => routine.name === "Journal")!;
+    expect(kept.schedule === "15 0 * * 1-5" && kept.next && !kept.runs?.length, `the routine was kept as ${JSON.stringify(kept)}`);
+
+    // Run now starts its agent as a chat in no tab. Its session joins the domain, and the run waits for the person.
+    one('[aria-label="Run now"]', row("routine-list", "Journal")!).click();
+    const last = async () => (await snapshot()).routines.find((routine) => routine.name === "Journal")?.runs?.[0];
+    await until("the run to wait for the person", async () => (await last())?.outcome === "asks", 20000);
+    const ran = (await last())!;
+    expect(ran.keeper && ran.session && panes.length === before, `the run was ${JSON.stringify(ran)}`);
+    window.dispatchEvent(new Event("focus"));
+    await until("the run's mark in the list", () => row("routine-list", "Journal")?.querySelector(".dot.blocked"));
+    expect(domain("Memory")!.sessions.some((key) => key.id === ran.session!.id), "the run's session did not join Memory");
+
+    // Opened from the sheet, the run takes a tab, whose chat runs its agent from the keeper, the question waiting.
+    row("routine-list", "Journal")!.click();
+    await until("the run in the sheet", () => document.querySelector("#routine-runs .run.asks"));
+    one("#routine-runs .run.asks").click();
+    const chat = await until("the chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
+    await until("its question", () => asked(chat)?.textContent!.startsWith("Which word should I add to notes.txt?"));
+    const pane = newest();
+    expect(pane.key === `${ran.session!.agent}/${ran.session!.id}` && pane.runs === "chat", "the tab did not run the run's session");
+    one(".close", pane.tab).click();
+    await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+
+    // Deleted from its menu, it goes, and its session stays.
+    row("routine-list", "Journal")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 200 }));
+    choose("Delete");
+    await until("the routine gone", () => !row("routine-list", "Journal") && !state.snapshot.routines.length);
+    expect(domain("Memory")!.sessions.some((key) => key.id === ran.session!.id), "the run's session left Memory with its routine");
   }],
 ];
 

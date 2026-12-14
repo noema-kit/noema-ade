@@ -33,6 +33,7 @@ export const ACTIONS: Action[] = [
   { id: "zoom_out", label: "Zoom out", group: "Window", key: "mod+Minus" },
   { id: "zoom_reset", label: "Actual size", group: "Window", key: "mod+Digit0" },
   { id: "new_session", label: "New session", group: "Sessions", key: "mod+KeyN" },
+  { id: "new_routine", label: "New routine", group: "Sessions", key: "alt+mod+KeyN" },
   { id: "needs_you", label: "Next session that needs you", group: "Sessions", key: "alt+mod+KeyA" },
   { id: "face", label: "Chat or terminal", group: "Sessions", key: "shift+mod+KeyJ" },
   { id: "new_shell", label: "New shell", group: "Terminal", key: "mod+KeyT" },
