@@ -344,7 +344,6 @@ input:not([type="checkbox"]):focus-visible, select:focus-visible { outline: none
 #list h3 .fold svg { width: 13px; height: 13px; stroke-width: 1.6; transition: transform 120ms; }
 #list h3.folded .fold svg { transform: rotate(-90deg); }
 #list h3 .fold span { flex: 1; }
-#list h3 .fold small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 #list h3 > button:not(.fold) { width: 24px; height: 24px; opacity: 0; }
 #list h3:hover > button, #list h3 > button:focus-visible { opacity: 1; }
 #list h3 > button:not(.fold) svg { width: 15px; height: 15px; }
@@ -484,7 +483,7 @@ footer.actions { margin: 0; padding: 10px 16px; border-top: 1px solid var(--line
 
 .actions button:hover { border-color: var(--accent-line); background: var(--raised); }
 .actions .primary { border-color: var(--primary-line); background: var(--primary-fill); color: var(--primary-ink); font-weight: 600; }
-.actions .primary:hover { filter: brightness(1.08); }
+.actions .primary:hover { border-color: var(--primary-line); background: var(--primary-fill); filter: brightness(1.08); }
 .actions .primary:disabled { opacity: 0.4; cursor: default; }
 .actions .danger { margin-left: auto; color: var(--danger); }
 .actions .danger:hover { border-color: var(--danger); background: var(--danger-wash); }

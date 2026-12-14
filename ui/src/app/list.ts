@@ -206,14 +206,13 @@ export function renderList() {
   $("tree").replaceChildren(...rows);
   revealing.clear();
   if (held) $("tree").querySelector<HTMLElement>(`[data-path="${held}"]`)?.focus();
-  // A folded part keeps its heading, with how much it holds.
-  for (const [section, list, count] of [["open", "open-list", open.length], ["hosts", "host-list", hosts], ["tree", "tree", domains.length], ["scheduled", "routine-list", routines]] as const) {
+  // A folded part keeps its heading.
+  for (const [section, list] of [["open", "open-list"], ["hosts", "host-list"], ["tree", "tree"], ["scheduled", "routine-list"]] as const) {
     const folded = state.folded.has(section);
     const head = partNodes[section].querySelector(".fold")!;
     $(list).hidden = folded;
     head.setAttribute("aria-expanded", String(!folded));
     head.parentElement!.classList.toggle("folded", folded);
-    head.querySelector("small")!.textContent = folded && count ? String(count) : "";
   }
   $("open-head").hidden = !open.length;
   $("hosts-head").hidden = !hosts && !!state.query.trim();
