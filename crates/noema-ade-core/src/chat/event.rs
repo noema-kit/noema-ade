@@ -59,6 +59,9 @@ pub enum Row {
     },
     /// The agent's list of what it is to do, told whole.
     Tasks { tasks: Vec<Task> },
+    /// A limit of the person's plan reached, and when it resets, in
+    /// milliseconds since 1970, where the agent says.
+    Limit { text: String, resets: Option<u64> },
 }
 
 impl Step {
@@ -109,8 +112,6 @@ pub enum Noted {
     Failed,
     /// Another app runs the session, so this one cannot go on until it lets go.
     Elsewhere,
-    /// The agent nears a limit of the person's plan, or reached it.
-    Limit,
     /// The files were put back as they were before a message; the text names them.
     Restored,
 }

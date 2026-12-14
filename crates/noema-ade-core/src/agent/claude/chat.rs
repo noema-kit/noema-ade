@@ -230,14 +230,16 @@ impl Decoder {
             other => other.replace('_', " "),
         };
         let mut text = format!("Reached your {window} limit");
-        if let Some(at) = info["resetsAt"].as_i64().and_then(|at| DateTime::from_timestamp(at, 0)) {
+        let resets = info["resetsAt"].as_i64().and_then(|at| DateTime::from_timestamp(at, 0));
+        if let Some(at) = resets {
             let at = at.with_timezone(&Local);
             let soon = at - Local::now() < TimeDelta::hours(20);
             text += &at
                 .format(if soon { " · resets %-I:%M %p" } else { " · resets %a %-I:%M %p" })
                 .to_string();
         }
-        item(line["uuid"].as_str(), line, Row::Note { note: Noted::Limit, text }).map(Event::Item)
+        let resets = resets.and_then(|at| u64::try_from(at.timestamp_millis()).ok());
+        item(line["uuid"].as_str(), line, Row::Limit { text, resets }).map(Event::Item)
     }
 
     /// The blocks of one of the agent's messages.
@@ -1288,6 +1290,7 @@ mod tests {
                 Row::Step(step) => step.tool.as_str(),
                 Row::Note { .. } => "note",
                 Row::Tasks { .. } => "tasks",
+                Row::Limit { .. } => "limit",
             })
             .collect();
         assert_eq!(kinds, ["you", "AskUserQuestion", "Read", "thought", "Edit", "Bash", "agent"]);
@@ -1807,7 +1810,8 @@ mod tests {
             ]
         );
         // A limit reached is noted once for each change of how the plan stands; one only neared is not.
-        let Row::Note { note: Noted::Limit, text } = &limit.row else { bail!("a limit note") };
+        let Row::Limit { text, resets } = &limit.row else { bail!("a limit note") };
+        assert!(resets.is_some());
         assert!(text.starts_with("Reached your five-hour limit · resets "), "{text}");
         let Some(step) = step_of(agent) else { bail!("the third row is a step") };
         assert_eq!((step.does, step.agent.as_deref()), (Does::Agent, Some("a295708b431651382")));

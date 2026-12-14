@@ -108,7 +108,7 @@ const EVERY = 1500; // Milliseconds between looks at a record that may have grow
 const EDGE = 240; // How near an end of the transcript counts as at it, in pixels.
 const PINNED = 16; // How far below the top of the view what was sent stands, in pixels.
 const FILLED = 12; // How many rows at the end are filled in at once, more than a screen holds.
-const NOTES = { compacted: "Earlier turns were summarised", stopped: "Stopped", failed: "The agent could not go on", elsewhere: "Open in another app", limit: "Reached a limit of your plan", restored: "Files put back" };
+const NOTES = { compacted: "Earlier turns were summarised", stopped: "Stopped", failed: "The agent could not go on", elsewhere: "Open in another app", restored: "Files put back" };
 /** A tool of the browser in Claude's desktop app, and its own name. */
 const BROWSER = /^mcp__(?:remote-devices__)?Claude_Browser__(\w+)$/;
 const SIGNS: Record<Kind, string> = { thought: "thought", read: "file", edit: "edit", run: "shell", search: "search", fetch: "outside", agent: "diff", other: "more" };
@@ -341,6 +341,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
   const since = new Map<string, number>(); // When each piece of background work was first told, by its ID.
   let finished: (ChatJob & { took: number })[] = []; // Background work that ended while other work still ran.
   let ticking = 0; // The timer that keeps the times of background work current.
+  let lifting = 0; // The timer that takes word of a limit away as it resets.
   let restoring: string | null = null; // The row whose files are to be put back, once the person says so.
   const fetched = new Set<string>(); // The sub-agents whose own records were asked for.
   const versions = new Map<string, number>(); // How often each row was told, so a row is drawn again only once it changed.
@@ -876,7 +877,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     const lastTasks = listed && (working || !finished(listed)) ? listed : undefined;
     const lastSaid = order.findLastIndex((id) => { const item = items.get(id)!; return item.row === "said" && item.by === "you"; });
     const pinned = working && lastTasks && order.indexOf(lastTasks) > lastSaid ? (items.get(lastTasks) as ChatItem & { row: "tasks" }) : undefined;
-    const all = order.map((id) => items.get(id)!).filter((item) => !item.within && (item.row !== "tasks" || (item.id === lastTasks && !pinned)) && !(item.row === "note" && item.note === "limit"));
+    const all = order.map((id) => items.get(id)!).filter((item): item is Exclude<ChatItem, { row: "limit" }> => !item.within && (item.row !== "tasks" || (item.id === lastTasks && !pinned)) && item.row !== "limit");
     // The reply still being written colours no code and draws no diagram until it ends: the last row while the agent works,
     // so an earlier reply, as the one before what was just sent, stays drawn.
     const last = all.at(-1);
@@ -1333,10 +1334,11 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     return el("div", { className: "queued" }, el("span", { className: "text", textContent: message.text }), count, button("", lent.icon("send"), "Send now", () => send(out()[0])), button("", lent.icon("edit"), "Edit", edit), button("", lent.icon("trash"), "Drop", drop));
   }
 
-  /** The latest word of a limit of the person's plan, if there is one. */
+  /** The latest word of a limit of the person's plan, until it resets. */
   function lastLimit() {
-    const id = order.findLast((id) => { const item = items.get(id)!; return item.row === "note" && item.note === "limit"; });
-    return id === undefined ? undefined : items.get(id);
+    const id = order.findLast((id) => items.get(id)!.row === "limit");
+    const limit = id === undefined ? undefined : (items.get(id) as ChatItem & { row: "limit" });
+    return limit && !(limit.resets && limit.resets <= Date.now()) ? limit : undefined;
   }
 
   /** The work the agent runs in the background, as Claude's desktop app lists it: each with how long it has run and a way to stop it, and what has finished. */
@@ -1362,7 +1364,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
    */
   function drawList() {
     const limit = lastLimit();
-    const reached = limit?.row === "note" ? el("div", { className: "reached", textContent: limit.text || NOTES.limit }) : null;
+    const reached = limit ? el("div", { className: "reached", textContent: limit.text }) : null;
     listed.replaceChildren(...(reached ? [reached] : []), ...(jobs.length ? [background()] : []));
   }
 
@@ -1412,6 +1414,9 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     // The task list, background work, word of a limit and what waits are made
     // again only when one of them changed, not as each row streams in.
     const limit = lastLimit();
+    // Word of a limit goes as it resets.
+    clearTimeout(lifting);
+    if (limit?.resets) lifting = window.setTimeout(drawFoot, limit.resets - Date.now());
     const shows = JSON.stringify([limit && version(limit.id), jobs, queue.map((message) => [message.text, message.pictures.length])]);
     if (shows !== footShows) {
       footShows = shows;

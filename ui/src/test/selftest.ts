@@ -1978,6 +1978,11 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     expect(rows() === kept && bar.textContent!.includes("Open in another app"), `the chat run elsewhere showed ${rows()}`);
     one(".retry", bar).click();
     expect(!foot.classList.contains("elsewhere"), "Retry left the chat run elsewhere");
+    // Word of a limit reached stands on the composer, not a row, and goes as the limit resets.
+    pane.chat!.tell([{ event: "item", id: "limit", row: "limit", text: "Reached your five-hour limit", resets: Date.now() + 1500 }]);
+    await until("word of the limit", () => one(".foot", pane.chat!.node).querySelector(".reached")?.textContent === "Reached your five-hour limit");
+    expect(rows() === kept, "word of a limit became a row");
+    await until("the limit reset", () => !one(".foot", pane.chat!.node).querySelector(".reached"));
     $("changes-close").click();
     $("files-close").click();
     one(".close", pane.tab).click();

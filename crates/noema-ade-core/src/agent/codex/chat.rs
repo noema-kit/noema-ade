@@ -1432,6 +1432,7 @@ mod tests {
                 Row::Step(step) => step.tool.as_str(),
                 Row::Note { .. } => "note",
                 Row::Tasks { .. } => "tasks",
+                Row::Limit { .. } => "limit",
             })
             .collect();
         assert_eq!(kinds, ["you", "commandExecution", "apply_patch", "commandExecution", "agent"]);

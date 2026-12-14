@@ -384,8 +384,9 @@ export type ChatItem = { id: string; within?: string; at?: number } & (
   | { row: "said"; by: "you" | "agent"; text: string; pictures?: number }
   | { row: "thought"; text: string; took: number | null }
   | ({ row: "step" } & ChatStep)
-  | { row: "note"; note: "compacted" | "stopped" | "failed" | "elsewhere" | "limit" | "restored"; text?: string }
+  | { row: "note"; note: "compacted" | "stopped" | "failed" | "elsewhere" | "restored"; text?: string }
   | { row: "tasks"; tasks: { text: string; state: ChatState }[] }
+  | { row: "limit"; text: string; resets: number | null } // `resets` is in milliseconds since 1970.
 );
 
 /** Something the agent waits for the person to answer: leave to use a tool, questions with choices, or a plan to approve. */
