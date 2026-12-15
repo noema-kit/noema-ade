@@ -136,6 +136,12 @@ export async function run() {
     showList(true);
   }, 4);
 
+  // A turn's stirring mark, moved by the page's frames, costs a frame nothing.
+  const column = long.chat!.node.querySelector<HTMLElement>(".column")!;
+  const mark = column.appendChild(Object.assign(document.createElement("div"), { className: "activity", innerHTML: '<span class="stir"><i></i><i></i><i></i></span><span class="doing">Working</span>' }));
+  await time("a second with a mark turning", () => sleep(1000), 3);
+  mark.remove();
+
   // Reading back through the long chat, a screen at a time, and down again.
   const scroll = long.chat!.node.querySelector<HTMLElement>(".scroll")!;
   await time("scroll a long chat a screen", (round) => {

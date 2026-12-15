@@ -29,6 +29,7 @@ import { look, watch } from "./settings/theme";
 import { setupUsage } from "./settings/usage";
 import { $, composing, keep, kept, targetOf } from "./shared/dom";
 import { label as labelKeys } from "./shared/keys";
+import { steadyMotion } from "./shared/motion";
 import "./shared/tip";
 import type { FilesReply, HostsReply, Target } from "./shared/types";
 import { openTarget, restoreSide, setupSide } from "./side/side";
@@ -162,6 +163,7 @@ setupHosts({
   tell: toast,
   icon,
 });
+steadyMotion();
 setupSide({
   files: (command, args) => send<FilesReply>("files", { command, args }),
   toast,

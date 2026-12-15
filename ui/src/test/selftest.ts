@@ -2099,6 +2099,33 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     one(".close", pane.tab).click();
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
+  ["a turn's mark keeps turning as the agent goes from thinking to work", async () => {
+    one('[aria-label="Read as a chat"]', leaf("Alpha")).click();
+    const chat = await until("the chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
+    const pane = newest();
+    const box = one("textarea", chat) as HTMLTextAreaElement;
+    await until("the agent", () => pane.runs === "chat" && pane.id !== null && !box.disabled);
+    // What the agent does changes under one mark, whose animation goes on rather than starting over.
+    tell(chat, "Think it over");
+    const mark = await until("the agent thinking", () => (chat.querySelector(".activity .doing")?.textContent === "Thinking" ? chat.querySelector(".activity") : null));
+    // Its animation is paused and set by the page's frames, which WebKit shows where it may leave a running one unshown.
+    const turning = mark!.querySelector(".stir")!.getAnimations()[0];
+    await until("the mark moved by the page's frames", () => turning?.playState === "paused");
+    const from = Number(turning.currentTime);
+    await sleep(300);
+    expect(Number(turning.currentTime) - from > 200, `the mark moved ${Number(turning.currentTime) - from} ms in 300 ms`);
+    // Taken out and put back, even as itself, the mark's animation would start over.
+    let moved = 0;
+    const watch = new MutationObserver((changes) => (moved += changes.filter((change) => [...change.removedNodes].includes(mark!)).length));
+    watch.observe(mark!.parentElement!, { childList: true });
+    await until("the agent reading", () => chat.querySelector(".activity .doing")?.textContent === "Reading notes.txt…");
+    watch.disconnect();
+    expect(chat.querySelector(".activity") === mark, "the mark was made again as the agent went from thinking to work");
+    expect(moved === 0, `the mark was taken out and put back ${moved} times as the agent worked`);
+    await until("the turn ended", () => !chat.querySelector(".activity"));
+    one(".close", pane.tab).click();
+    await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+  }],
   ["a chat carried beside another pane keeps its place, and its diagram keeps its size", async () => {
     await clickDomain("Memory");
     $("add-existing").click();

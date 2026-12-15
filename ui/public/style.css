@@ -888,8 +888,10 @@ body:not(.listed) .group.corner .strip { padding-left: calc(var(--lights) + var(
 /* Chinese and Latin set together: the system's CJK faces after the interface's, a space's room between the scripts where the engine gives it, and strict breaking. */
 .chat .column, .chat .composer textarea { font-family: var(--font-ui), "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif; text-autospace: normal; line-break: strict; }
 .chat .column > * { content-visibility: auto; contain-intrinsic-size: auto 48px; }
-/* A reply being written is always laid out, and its blocks, each drawn once it has ended, stand as one reply's. */
-.chat .column > .reply.writing { content-visibility: visible; }
+/* A reply being written is always laid out, and its blocks, each drawn once it has ended, stand as one reply's. What moves,
+   the turn's mark and work still running, is always drawn too: WebKit may skip a row whose content is `auto`, and its animation
+   then stands still until something else draws the chat. */
+.chat .column > .reply.writing, .chat .column > .activity, .chat .column > .work.running { content-visibility: visible; }
 .chat .reply.writing > .part + .part { margin-top: 0.6em; }
 .chat .reply.writing > .part + .part > .markdown > h1:first-child, .chat .reply.writing > .part + .part > .markdown > h2:first-child, .chat .reply.writing > .part + .part > .markdown > h3:first-child, .chat .reply.writing > .part + .part > .markdown > h4:first-child { margin-top: 0.5em; }
 

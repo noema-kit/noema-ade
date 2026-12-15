@@ -90,6 +90,19 @@ wrapped() {
     say '{"type":"result","subtype":"success","is_error":false,"duration_ms":1}'
 }
 
+# Told to think it over, it thinks, then reads a file, then answers, a pause
+# between each, as a turn that changes what it is doing.
+mused() {
+    case "$1" in *'Think it over'*) ;; *) return 1 ;; esac
+    say '{"type":"assistant","message":{"id":"msg_muse'"$turns"'","content":[{"type":"thinking","thinking":"Which file holds it?"}]}}'
+    sleep 1
+    say '{"type":"assistant","message":{"id":"msg_look'"$turns"'","content":[{"type":"tool_use","id":"toolu_look'"$turns"'","name":"Read","input":{"file_path":"notes.txt"}}]}}'
+    sleep 1
+    say '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_look'"$turns"'","content":"a note"}]}}'
+    say '{"type":"assistant","message":{"id":"msg_said'"$turns"'","content":[{"type":"text","text":"Thought it over."}]}}'
+    say '{"type":"result","subtype":"success","is_error":false,"duration_ms":1}'
+}
+
 # What it does first when told of a plan.
 planned() {
     say '{"type":"assistant","message":{"id":"msg_plan'"$turns"'","content":[{"type":"tool_use","id":"toolu_plan'"$turns"'","name":"TodoWrite","input":{"todos":[{"content":"Read the notes","status":"completed"},{"content":"Add a word","status":"in_progress"},{"content":"Run the tests","status":"pending"}]}},{"type":"text","text":"Then run this:\n\n```bash\ncd repo && echo ran-beside\n```"}]}}'
@@ -107,6 +120,7 @@ while IFS= read -r told; do
     case "$told" in *plan*) plan=1 ;; *) plan= ;; esac
     previewed "$told" && continue
     wrapped "$told" && continue
+    mused "$told" && continue
     if [ -n "${NOEMA_ADE_REACHED-}" ] && [ -n "$session" ]; then
         mkdir -p "$CLAUDE_CONFIG_DIR/projects/host"
         cat "$(dirname "$0")/claude-record.jsonl" >> "$CLAUDE_CONFIG_DIR/projects/host/$session.jsonl"

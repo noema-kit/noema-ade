@@ -643,8 +643,8 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
   }
 
   /** The turn under way, as Claude's desktop app shows it: a stirring mark, what the agent does, and how long the turn has taken. */
-  function activity(now: string) {
-    return el("div", { className: "activity" }, el("span", { className: "stir" }, el("i"), el("i"), el("i")), el("span", { className: "doing", textContent: now }), el("span", { className: "since", textContent: lasted(Date.now() - began) }));
+  function activity() {
+    return el("div", { className: "activity" }, el("span", { className: "stir" }, el("i"), el("i"), el("i")), el("span", { className: "doing" }), el("span", { className: "since", textContent: lasted(Date.now() - began) }));
   }
 
   /**
@@ -959,14 +959,17 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       const answers = !held && !elsewhere;
       put(`next:${next.id}`, `${version(next.id)}:${answers}:${closed.has(next.id)}`, () => nextStep(next, answers));
     }
-    if (working && !asks.length) {
-      const now = doing();
-      put("working", now, () => activity(now));
-    } else if (!working && jobs.length) {
+    // One mark stands for the whole turn, and only its words change, so its animation never starts over.
+    const stirring = (now: string) => {
+      put("activity", "", activity);
+      const words = made.get("activity")!.node.querySelector(".doing")!;
+      if (words.textContent !== now) words.textContent = now;
+    };
+    if (working && !asks.length) stirring(doing());
+    else if (!working && jobs.length) {
       // A turn may end while work it started goes on; the agent takes up its results when it ends.
       const agents = jobs.every((job) => job.does === "agent");
-      const now = `Waiting for ${jobs.length} ${agents ? "sub-agent" : "background task"}${jobs.length === 1 ? "" : "s"}`;
-      put("waiting", now, () => activity(now));
+      stirring(`Waiting for ${jobs.length} ${agents ? "sub-agent" : "background task"}${jobs.length === 1 ? "" : "s"}`);
     }
     if (said) put("said", said, () => el("div", { className: "notice failed" }, el("span", { textContent: said })));
     // A chat with nothing said yet says whom it speaks to, where, and how to begin.
