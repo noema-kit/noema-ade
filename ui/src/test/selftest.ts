@@ -2786,6 +2786,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the server's page", () => frame.src === `http://localhost:${site}/`, 20000);
     const server = panes.find((open) => open.name === "site");
     expect(Boolean(server?.away && !server.tab.isConnected && state.active === pane), "the server's shell took a tab or the keys");
+    expect(!titles("open-list").includes("site"), "the open list held the server's shell");
     menu = await listed();
     expect(menu.rows === `site✓■,localhost:${port},Stop all servers,Edit launch.json`, `the Servers menu read ${menu.rows} with the server running`);
     away();

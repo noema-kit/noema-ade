@@ -190,9 +190,13 @@ export async function serverIn(name: string, folder: string, ended = false) {
   return named.find((_, at) => theirs[at] === real) ?? null;
 }
 
-/** Runs `command` in a new shell named `name` in `folder`, in the background from the start, as Run in background leaves one. */
+/**
+ * Runs `command` in a new shell named `name` in `folder`, in the background
+ * from the start, as Run in background leaves one. It is a server's shell,
+ * which the open list leaves out until it takes a tab.
+ */
 export async function runAway(name: string, folder: string, command: string) {
-  const pane = Object.assign(addPane(name, folder, null), { shell: true, name, away: true });
+  const pane = Object.assign(addPane(name, folder, null), { shell: true, name, away: true, server: true });
   pane.node.remove();
   const reply = await launch(pane, "shell", { folder });
   if (!reply || pane.id === null) return null;
@@ -475,7 +479,8 @@ function untab(pane: Pane) {
 
 /**
  * Takes a shell's tab away and leaves it running in the background, also
- * once ADE quits, until it ends or is shown again. The open list keeps it.
+ * once ADE quits, until it ends or is shown again. The open list keeps it,
+ * unless it is a server's.
  */
 export function sendAway(pane: Pane) {
   if (!panes.includes(pane) || !canSendAway(pane)) return;

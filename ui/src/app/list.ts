@@ -189,6 +189,8 @@ export function renderList() {
   const { domains } = state.snapshot;
   for (const pane of panes) pane.dots = [];
   const open = panes.flatMap((pane) => {
+    // A server's shell is Web's to show and stop, and is listed only once it takes a tab or has ended.
+    if (pane.server && pane.away && !pane.ended) return [];
     const session: Listed = sessionByKey(pane.key) ?? { title: paneName(pane), folder: pane.folder, domains: [] };
     return matches(session, state.query) ? [sessionNode(session, pane, 0)] : [];
   });

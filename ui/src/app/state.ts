@@ -28,6 +28,7 @@ export interface Pane {
   name?: string; // What a shell was renamed to.
   host?: string; // The host it runs on, over SSH. This machine when none.
   away?: boolean; // Whether it runs in the background, with no tab.
+  server?: boolean; // Whether Web started it to run a server, so the open list leaves it out while it has no tab.
   elsewhere?: boolean; // Whether another ADE runs it, so this one only shows it until that one lets go.
   node: HTMLElement; // Its body, which shows while its tab is in front.
   face: Face; // What fills its body.

@@ -81,6 +81,10 @@ pub enum OpenPane {
         /// Whether it runs in the background, with no tab, until it ends.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         background: bool,
+        /// Whether Web started it to run a server, so the open list leaves
+        /// it out while it has no tab.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        server: bool,
     },
 }
 
@@ -480,6 +484,7 @@ mod tests {
                 host: None,
                 keeper: Some("19a-3".into()),
                 background: true,
+                server: true,
             },
             OpenPane::Shell {
                 folder: "~".into(),
@@ -487,6 +492,7 @@ mod tests {
                 host: Some("lab".into()),
                 keeper: None,
                 background: false,
+                server: false,
             },
         ];
         // Two tabs beside a pane kept before ADE had tabs.

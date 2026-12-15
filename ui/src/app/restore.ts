@@ -44,7 +44,7 @@ export function remember() {
     const item =
       session && !(pane.shell && chat.runs !== "chat")
         ? { kind: "session", session: refOf(session), ...(chat.reads && { chat: true }), ...((chat.runs === "chat" || (chat.elsewhere && chat.reads)) && { driven: true }), ...(draft && { draft }), ...(pane.shell && { shell: true }) }
-        : { kind: "shell", folder: pane.folder, name: pane.name ?? null, ...(pane.host && { host: pane.host }), ...(pane.away && { background: true }) };
+        : { kind: "shell", folder: pane.folder, name: pane.name ?? null, ...(pane.host && { host: pane.host }), ...(pane.away && { background: true }), ...(pane.server && { server: true }) };
     return { ...item, keeper: pane.keeper };
   });
   // A group keeps the tabs that can open again, and goes when none can.
@@ -80,7 +80,7 @@ export async function reopen() {
       const host = item.host ?? undefined;
       // One in the background runs on, tabless, unless it has ended.
       if (item.background && !item.keeper) return null;
-      const pane = Object.assign(addPane(item.name ?? host ?? "Shell", item.folder, null, undefined, host), { shell: true, name: item.name ?? undefined, away: item.background, keeper: item.keeper ?? null });
+      const pane = Object.assign(addPane(item.name ?? host ?? "Shell", item.folder, null, undefined, host), { shell: true, name: item.name ?? undefined, away: item.background, server: item.server, keeper: item.keeper ?? null });
       if (pane.away) pane.node.remove();
       return { pane, command: "shell", args: { folder: item.folder, keeper: item.keeper, host, kept_only: item.background } };
     }
