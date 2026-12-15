@@ -35,7 +35,7 @@
 //! refuses one leaves that setting as it was.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
 };
 
@@ -154,6 +154,10 @@ struct Decoder {
     /// The calls of the task tools whose result is still to come, which name
     /// a new task's ID or tell the whole list.
     listing: HashMap<String, Listing>,
+    /// The tasks done before the person's last message, which the list no
+    /// longer shows: each message starts a list of its own, as the plan of
+    /// Claude's desktop app does, though the agent keeps its tasks.
+    retired: HashSet<String>,
 }
 
 /// What the result of a call of a task tool tells.
@@ -340,6 +344,10 @@ impl Decoder {
                 self::typed(&said).or_else(|| (pictures > 0).then(|| (By::You, String::new())));
             said.map(|(by, text)| Row::Said { by, text, pictures })
         };
+        if matches!(row, Some(Row::Said { by: By::You, .. })) {
+            let done = self.tasks.iter().filter(|(_, task)| task.state == State::Done);
+            self.retired.extend(done.map(|(id, _)| id.clone()));
+        }
         events.extend(row.and_then(|row| item(line["uuid"].as_str(), line, row)).map(Event::Item));
         events
     }
@@ -383,6 +391,8 @@ impl Decoder {
                 let task = &mut self.tasks[at].1;
                 if !input["status"].is_null() {
                     task.state = task_state(&input["status"]);
+                    // A task taken up again shows again.
+                    self.retired.remove(&id);
                 }
                 if let Some(subject) = input["subject"].as_str() {
                     subject.clone_into(&mut task.text);
@@ -405,6 +415,7 @@ impl Decoder {
                         )
                     };
                     self.tasks = items.iter().enumerate().map(task).collect();
+                    self.retired.clear();
                 }
                 let mut set = |nth: Option<u64>, to: State| {
                     let at = nth.and_then(|nth| usize::try_from(nth).ok()?.checked_sub(1));
@@ -465,9 +476,11 @@ impl Decoder {
         Some(Event::Item(ended))
     }
 
-    /// The task list as it stands.
+    /// The task list as it stands, without the tasks done before the
+    /// person's last message.
     fn task_row(&self) -> Row {
-        Row::Tasks { tasks: self.tasks.iter().map(|(_, task)| task.clone()).collect() }
+        let shown = self.tasks.iter().filter(|(id, _)| !self.retired.contains(id));
+        Row::Tasks { tasks: shown.map(|(_, task)| task.clone()).collect() }
     }
 
     /// Marks the tasks in hand done, as the end of a turn in Claude's desktop
@@ -1951,6 +1964,54 @@ mod tests {
         );
         // The answers stand for what the tool said of them.
         assert_eq!((step.title.as_str(), step.output.as_str()), ("Which features?", ""));
+    }
+
+    #[test]
+    fn each_message_starts_a_task_list_without_the_tasks_done_before() {
+        let create = |n: u32, subject: &str| {
+            [
+                format!(
+                    r#"{{"type":"assistant","uuid":"c{n}","message":{{"id":"mc{n}","content":[{{"type":"tool_use","id":"tc{n}","name":"TaskCreate","input":{{"subject":"{subject}"}}}}]}}}}"#
+                ),
+                format!(
+                    r#"{{"type":"user","uuid":"r{n}","message":{{"role":"user","content":[{{"type":"tool_result","tool_use_id":"tc{n}","content":"Task #{n} created"}}]}},"toolUseResult":{{"task":{{"id":"{n}","subject":"{subject}"}}}}}}"#
+                ),
+            ]
+        };
+        let update = |n: u32, status: &str| {
+            format!(
+                r#"{{"type":"assistant","uuid":"x{n}{status}","message":{{"id":"mx{n}{status}","content":[{{"type":"tool_use","id":"tx{n}{status}","name":"TaskUpdate","input":{{"taskId":"{n}","status":"{status}"}}}}]}}}}"#
+            )
+        };
+        let message = r#"{"type":"user","uuid":"p2","message":{"role":"user","content":"Now the next thing"}}"#;
+        let mut decoder = Decoder::default();
+        let mut read = |lines: Vec<String>| -> Vec<(String, State)> {
+            let events: Vec<Event> = lines.iter().flat_map(|line| decoder.read(line)).collect();
+            let rows = rows(&events);
+            let found = rows.iter().rev().find_map(|item| match &item.row {
+                Row::Tasks { tasks } => {
+                    Some(tasks.iter().map(|task| (task.text.clone(), task.state)).collect())
+                }
+                _ => None,
+            });
+            found.unwrap_or_default()
+        };
+        let mut first: Vec<String> = create(1, "Alpha").into();
+        first.extend(create(2, "Beta"));
+        first.push(update(1, "completed"));
+        assert_eq!(
+            read(first),
+            [("Alpha".to_owned(), State::Done), ("Beta".to_owned(), State::Pending)]
+        );
+        // The next message leaves the done task behind, but not the one still to do.
+        let mut next = vec![message.to_owned()];
+        next.extend(create(3, "Gamma"));
+        assert_eq!(
+            read(next),
+            [("Beta".to_owned(), State::Pending), ("Gamma".to_owned(), State::Pending)]
+        );
+        // A task taken up again shows again.
+        assert_eq!(read(vec![update(1, "in_progress")])[0], ("Alpha".to_owned(), State::Running));
     }
 
     #[test]
