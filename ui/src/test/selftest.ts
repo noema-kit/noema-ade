@@ -2017,7 +2017,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("its request", () => asked(chat)?.textContent!.startsWith("Allow Edit · notes.txt?"));
     expect(answers(chat) === "Allow,Allow edits this session,Deny", `the request offered ${answers(chat)}`);
     answer(chat, "Allow");
-    await until("the turn's end", () => !asked(chat) && mood() !== "blocked" && all(".reply", chat).at(-1)?.textContent!.startsWith("I appended"));
+    await until("the turn's end", () => !asked(chat) && mood() !== "blocked" && all(".reply", chat).at(-1)?.textContent!.startsWith("I appended") && one(".go", chat).title === "Send");
     const did = all(".sum .did", chat).at(-1)!.textContent;
     expect(did === "Read notes.txt · thought 1s · edited notes.txt · ran 1 command", `the agent's work was told as "${did}"`);
     // The question stands in the transcript with its answer, not among the work.
@@ -2776,7 +2776,8 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
     one('[aria-label="Read as a chat"]', leaf("Appending Text And Viewing File")).click();
     const again = await until("the chat again", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
-    await until("what was said", () => all(".reply", again).length === 1 && one(".go", again).title === "Send");
+    // The reply streams in as it is replayed, so its last words mark the replay's end.
+    await until("the whole replay", () => all(".reply", again).length === 1 && one(".go", again).title === "Send" && one(".reply", again).textContent!.endsWith("."));
     const told = `${all(".you", again).map((said) => said.textContent)} | ${one(".reply", again).textContent!.slice(-18)}`;
     expect(told === "Append alpha | followed by alpha.", `the replay read as "${told}"`);
     one(".close", newest().tab).click();
