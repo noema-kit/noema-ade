@@ -2141,6 +2141,8 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     // A file written new counts every line it holds as added.
     const written = await until("the file it wrote", () => [...chat.querySelectorAll<HTMLElement>(".changed")].find((card) => card.querySelector(".name")?.textContent === "sketch.md"));
     expect(one(".counts", written).textContent === "+3", `the new file was counted as "${written.textContent}"`);
+    // A scratch file written outside the session's folder is not one of its changes.
+    expect(![...chat.querySelectorAll(".changed .name")].some((name) => name.textContent === "noema-ade-scratch.py"), "the card listed a scratch file outside the session's folder");
     const next = await until("the recap", () => chat.querySelector<HTMLElement>(".next"));
     expect(one(".recap", next).textContent === "The design is drawn; nothing is built." && one(".asking", next).textContent === "Build it?", `the recap showed "${next.textContent}"`);
     one(".reply.primary", next).click();

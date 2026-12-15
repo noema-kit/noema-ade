@@ -99,6 +99,8 @@ drew() {
     say '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_draw'"$turns"'","content":[{"type":"text","text":"Drawn in the chat."}]}]}}'
     say '{"type":"assistant","message":{"id":"msg_write'"$turns"'","content":[{"type":"tool_use","id":"toolu_write'"$turns"'","name":"Write","input":{"file_path":"sketch.md","content":"One\nTwo\nThree\n"}}]}}'
     say '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_write'"$turns"'","content":"File created successfully at: sketch.md"}]}}'
+    say '{"type":"assistant","message":{"id":"msg_scratch'"$turns"'","content":[{"type":"tool_use","id":"toolu_scratch'"$turns"'","name":"Write","input":{"file_path":"/tmp/noema-ade-scratch.py","content":"print(1)\n"}}]}}'
+    say '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_scratch'"$turns"'","content":"File created successfully at: /tmp/noema-ade-scratch.py"}]}}'
     say '{"type":"assistant","message":{"id":"msg_said'"$turns"'","content":[{"type":"text","text":"Drawn."}]}}'
     say '{"type":"assistant","message":{"id":"msg_recap'"$turns"'","content":[{"type":"tool_use","id":"toolu_recap'"$turns"'","name":"mcp__ade__recap","input":{"recap":"The design is drawn; nothing is built.","ask":"Build it?","replies":["Build it","Change it"]}}]}}'
     say '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_recap'"$turns"'","content":[{"type":"text","text":"Shown in the chat, under your answer."}]}]}}'

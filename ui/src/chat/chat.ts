@@ -8,7 +8,7 @@ import { button, type Child, el } from "../shared/dom";
 import { menu, menuItem } from "../shared/menu";
 import type { Links } from "../markdown/markdown";
 import { counts } from "../side/panel";
-import { nameOf, relative, shortPath, slash } from "../shared/path";
+import { inside, nameOf, relative, shortPath, slash } from "../shared/path";
 import type { ChatAnswer, ChatAsk, ChatEvent, ChatItem, ChatJob, ChatReply, ChatStep, Picture, Plan } from "../shared/types";
 
 /** What a chat needs of the page. */
@@ -805,11 +805,19 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     return line;
   }
 
-  /** The edits a turn made that took, by the file each changed, in the order they were first made. */
+  /**
+   * Whether `path` is one of the session's own files: in its folder, or given
+   * from there. A scratch file elsewhere is not. macOS's `/tmp`, `/var` and
+   * `/etc` are its `/private` ones, and a path may be told either way.
+   */
+  const plain = (path: string) => shortPath(path).replace(/^\/private(?=\/(?:tmp|var|etc)\/)/, "");
+  const ours = (path: string) => !home || !/^[/~]/.test(path) || inside(plain(path), plain(home));
+
+  /** The edits a turn made that took to the session's own files, by the file each changed, in the order they were first made. */
   function editsOf(turn: ChatItem[]) {
     const files = new Map<string, Step[]>();
     for (const step of turn.filter(isStep)) {
-      if (step.does !== "edit" || step.state !== "done" || !step.path) continue;
+      if (step.does !== "edit" || step.state !== "done" || !step.path || !ours(step.path)) continue;
       files.set(step.path, [...(files.get(step.path) ?? []), step]);
     }
     return files;
