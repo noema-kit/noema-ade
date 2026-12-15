@@ -8,6 +8,7 @@
 mod cli;
 mod commands;
 mod find;
+mod page;
 mod print;
 pub mod tools;
 
@@ -26,6 +27,9 @@ pub fn run(store: Option<&Path>, command: Command, json: bool) -> Result<()> {
     match command {
         tool @ (Command::Context
         | Command::Show(_)
+        | Command::Page(_)
+        | Command::Visual(_)
+        | Command::Recap(_)
         | Command::Preview(_)
         | Command::Pane(_)
         | Command::Session(_)) => {

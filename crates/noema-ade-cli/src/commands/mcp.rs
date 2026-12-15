@@ -20,7 +20,7 @@ use clap::{CommandFactory, Parser};
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
 
-use noema_ade_core::control;
+use noema_ade_core::{control, files};
 
 use crate::{
     Cli,
@@ -142,6 +142,11 @@ fn counts(arg: &clap::Arg) -> bool {
         .any(|number| kind == *number)
 }
 
+/// Whether `arg` takes a value each time it is given.
+fn many(arg: &clap::Arg) -> bool {
+    matches!(arg.get_action(), clap::ArgAction::Append)
+}
+
 /// Every tool, described by its command.
 fn list() -> Vec<Value> {
     TOOLS
@@ -178,7 +183,11 @@ fn property(arg: &clap::Arg) -> Value {
     } else {
         "string"
     };
-    let mut property = json!({ "type": kind });
+    let mut property = if many(arg) {
+        json!({ "type": "array", "items": { "type": kind } })
+    } else {
+        json!({ "type": kind })
+    };
     if let Some(help) = arg.get_help() {
         property["description"] = json!(help.to_string());
     }
@@ -197,7 +206,15 @@ fn called(store: Option<&Path>, pane: Option<&str>, params: &Value) -> Value {
         Ok(answer) => (tools::text(answer), false),
         Err(error) => (format!("{error:#}"), true),
     };
-    json!({ "content": [{ "type": "text", "text": text.trim_end() }], "isError": failed })
+    let mut content = vec![json!({ "type": "text", "text": text.trim_end() })];
+    // A screenshot goes as a picture the agent sees, not only as its file.
+    let picture = result.as_ref().ok().and_then(|answer| answer["picture"].as_str());
+    if let Some(bytes) = picture.and_then(|path| std::fs::read(path).ok()) {
+        content.push(
+            json!({ "type": "image", "data": files::base64(&bytes), "mimeType": "image/png" }),
+        );
+    }
+    json!({ "content": content, "isError": failed })
 }
 
 fn run_tool(store: Option<&Path>, pane: Option<&str>, params: &Value) -> Result<Value> {
@@ -237,11 +254,20 @@ fn command_line(
             .with_context(|| format!("No argument `{key}`"))?;
         // An option goes with its value as one word, so a value led by `-` stays a value.
         let long = arg.get_long().unwrap_or(key);
+        let text = |value: &Value| match value {
+            Value::String(text) => Ok(text.clone()),
+            Value::Bool(_) | Value::Number(_) => Ok(value.to_string()),
+            _ => bail!("`{key}` takes one value"),
+        };
         let value = match value {
             Value::Null => continue,
-            Value::String(text) => text.clone(),
-            Value::Bool(_) | Value::Number(_) => value.to_string(),
-            _ => bail!("`{key}` takes one value"),
+            Value::Array(values) if many(arg) => {
+                for value in values {
+                    line.push(format!("--{long}={}", text(value)?));
+                }
+                continue;
+            }
+            value => text(value)?,
         };
         if arg.is_positional() {
             placed.push((arg.get_index().unwrap_or_default(), value));
@@ -287,6 +313,7 @@ mod tests {
             wait["inputSchema"]["properties"]["timeout"],
             json!({ "type": "integer", "description": "The longest to wait, in seconds", "default": 120 })
         );
+        assert_eq!(tool("recap")["inputSchema"]["properties"]["replies"]["type"], "array");
         assert_eq!(tool("pane_send")["annotations"]["readOnlyHint"], false);
         assert_eq!(tool("session_read")["annotations"]["readOnlyHint"], true);
     }
@@ -315,6 +342,19 @@ mod tests {
             bail!("pane wait")
         };
         assert_eq!(wait.text.as_deref(), Some("-x"));
+        let words = ["recap"];
+        let Value::Object(given) = json!({ "recap": "Done", "replies": ["Ship it", "-n"] }) else {
+            bail!("an object")
+        };
+        let line = command_line(&words, &command(&words)?, &given)?;
+        let Some(crate::Command::Recap(recap)) = Cli::try_parse_from(line)?.command else {
+            bail!("recap")
+        };
+        assert_eq!(
+            (recap.recap.as_str(), recap.replies),
+            ("Done", vec!["Ship it".to_owned(), "-n".to_owned()])
+        );
+        let words = ["pane", "send"];
         let Value::Object(wrong) = json!({ "colour": "red" }) else { bail!("an object") };
         assert!(command_line(&words, &command(&words)?, &wrong).is_err());
         Ok(())

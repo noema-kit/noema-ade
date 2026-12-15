@@ -90,6 +90,20 @@ wrapped() {
     say '{"type":"result","subtype":"success","is_error":false,"duration_ms":1}'
 }
 
+# Told to draw, it ends the turn with ADE's own tools: a visual, with a
+# script and a handler that must not run, then a recap whose replies answer.
+drew() {
+    case "$1" in *'Draw it'*) ;; *) return 1 ;; esac
+    code='<svg viewBox=\"0 0 120 40\" onload=\"alert(1)\"><rect width=\"120\" height=\"40\" fill=\"var(--accent)\"/><text x=\"8\" y=\"24\">Two views</text></svg><script>alert(2)</script><img src=\"https://example.com/x.png\">'
+    say '{"type":"assistant","message":{"id":"msg_draw'"$turns"'","content":[{"type":"tool_use","id":"toolu_draw'"$turns"'","name":"mcp__ade__visual","input":{"title":"two_views","code":"'"$code"'"}}]}}'
+    say '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_draw'"$turns"'","content":[{"type":"text","text":"Drawn in the chat."}]}]}}'
+    say '{"type":"assistant","message":{"id":"msg_said'"$turns"'","content":[{"type":"text","text":"Drawn."}]}}'
+    say '{"type":"assistant","message":{"id":"msg_recap'"$turns"'","content":[{"type":"tool_use","id":"toolu_recap'"$turns"'","name":"mcp__ade__recap","input":{"recap":"The design is drawn; nothing is built.","ask":"Build it?","replies":["Build it","Change it"]}}]}}'
+    say '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_recap'"$turns"'","content":[{"type":"text","text":"Shown in the chat, under your answer."}]}]}}'
+    say '{"type":"assistant","message":{"id":"msg_end'"$turns"'","content":[{"type":"text","text":"Over to you."}]}}'
+    say '{"type":"result","subtype":"success","is_error":false,"duration_ms":1}'
+}
+
 # Told to think it over, it thinks, then reads a file, then answers, a pause
 # between each, as a turn that changes what it is doing.
 mused() {
@@ -120,6 +134,7 @@ while IFS= read -r told; do
     case "$told" in *plan*) plan=1 ;; *) plan= ;; esac
     previewed "$told" && continue
     wrapped "$told" && continue
+    drew "$told" && continue
     mused "$told" && continue
     if [ -n "${NOEMA_ADE_REACHED-}" ] && [ -n "$session" ]; then
         mkdir -p "$CLAUDE_CONFIG_DIR/projects/host"

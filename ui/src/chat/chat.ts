@@ -188,6 +188,11 @@ function between(old: string[], now: string[]) {
   const kept = (lines: string[]) => lines.map((line) => ` ${line}`);
   return [...kept(old.slice(0, head)), ...old.slice(head, old.length - tail).map((line) => `-${line}`), ...now.slice(head, now.length - tail).map((line) => `+${line}`), ...kept(old.slice(old.length - tail))];
 }
+/** What a visual starts from: the chat's type and colours, and the names Claude's desktop app gives its own. */
+const VISUAL = `:host { display: block; color: var(--ink); font: 13.5px/1.5 var(--font, system-ui); --border-strong: var(--line); --border: var(--line); --color-text-primary: var(--ink); --color-text-secondary: var(--muted); --color-background-primary: var(--surface); --color-background-secondary: var(--raised); }
+* { box-sizing: border-box; }
+svg { max-width: 100%; height: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }`;
 /** A paragraph that is only bold text, as Codex heads each part of a thought's summary. */
 const HEADING = /^\*\*(.+)\*\*$/;
 
@@ -200,11 +205,41 @@ function musing(text: string) {
 
 /** A step that asked the person questions, which stands in the transcript on its own rather than among the work. */
 const isQuestion = (item: ChatItem) => item.row === "step" && !!item.asked?.length;
-/** The next-step box Claude's desktop app shows as a turn ends: what is now true, what it asks, and buttons that answer. */
-const isNext = (item: ChatItem) => item.row === "step" && item.tool === "mcp__ccd_turn__wrap_up";
-const isWork = (item: ChatItem): item is Work => (item.row === "step" && !isQuestion(item) && !isNext(item)) || item.row === "thought";
 /** What the buttons of the desktop app's own actions say, sent as a reply here, where the app does not run them. */
 const ACTIONS: Record<string, string> = { commit: "Commit", create_pr: "Create a pull request", merge: "Merge", fix_ci: "Fix CI", address_comments: "Address the comments", resolve_conflicts: "Resolve the conflicts", verify: "Verify", archive: "Archive", new_session: "New session" };
+/** A call of one of ADE's tools that the chat draws, by the tool's name, with what it was given. */
+type Called = { tool: string; given: Record<string, unknown> };
+const called = new WeakMap<ChatItem, Called | null>();
+/**
+ * The call a step makes of ADE's own `recap` or `visual`, whichever agent made
+ * it: Claude Code and Codex name it `mcp__ade__…`, Antigravity calls it through
+ * `call_mcp_tool`. Claude's desktop app has its own of each, read the same way.
+ */
+function callOf(item: ChatItem): Called | null {
+  if (item.row !== "step") return null;
+  if (called.has(item)) return called.get(item)!;
+  let found: Called | null = null;
+  try {
+    const input = JSON.parse(item.input || "null") as Record<string, unknown> | null;
+    const own = /^mcp__ade__(\w+)$/.exec(item.tool)?.[1];
+    if (input && own) found = { tool: own, given: input };
+    else if (input?.ServerName === "ade" && typeof input.ToolName === "string") found = { tool: input.ToolName, given: (input.Arguments ?? {}) as Record<string, unknown> };
+    else if (input && item.tool === "mcp__ccd_turn__wrap_up") {
+      const actions = Array.isArray(input.actions) ? (input.actions as { label?: string; action?: string }[]) : [];
+      found = { tool: "recap", given: { ...input, replies: actions.flatMap((act) => act.label || ACTIONS[act.action ?? ""] || []) } };
+    } else if (input && item.tool === "mcp__visualize__show_widget") found = { tool: "visual", given: { title: input.title, code: input.widget_code } };
+  } catch {
+    // An input still being written is not a call yet.
+  }
+  // A call is read again only once the step changes, which replaces the item.
+  called.set(item, found);
+  return found;
+}
+/** The box a turn ends with: what is now true, what it asks, and buttons that answer. */
+const isNext = (item: ChatItem) => callOf(item)?.tool === "recap";
+/** A visual the agent drew, which stands in the transcript on its own. */
+const isVisual = (item: ChatItem): item is Step => callOf(item)?.tool === "visual";
+const isWork = (item: ChatItem): item is Work => (item.row === "step" && !isQuestion(item) && !isNext(item) && !isVisual(item)) || item.row === "thought";
 
 /** A reply being written, as far as it shows: its node, the block still growing, how much of its text is out, and where the blocks drawn for good end. */
 interface Stream {
@@ -731,15 +766,10 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
    * answer it as a reply. Closed, it shows no more.
    */
   function nextStep(step: Step, answers: boolean) {
-    let given: { recap?: string; ask?: string; actions?: { label?: string; action?: string }[] };
-    try {
-      given = JSON.parse(step.input);
-    } catch {
-      return null;
-    }
+    const given = (callOf(step)?.given ?? {}) as { recap?: string; ask?: string; replies?: string[] };
     if (!given.recap || closed.has(step.id)) return null;
     const close = button("close", lent.icon("close"), "Close", () => (closed.add(step.id), draw()));
-    const labels = answers && given.ask ? (given.actions ?? []).flatMap((act) => act.label || ACTIONS[act.action ?? ""] || []) : [];
+    const labels = answers && given.ask && Array.isArray(given.replies) ? given.replies.filter((label) => typeof label === "string" && label) : [];
     const replies = labels.map((label, at) => button(at ? "reply" : "reply primary", label, label, () => send({ text: label, pictures: [] })));
     return el(
       "div",
@@ -803,6 +833,29 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       if (picture.src) enlarge(picture.src);
     });
     return picture;
+  }
+
+  /**
+   * A visual the agent drew, as HTML or SVG in a shadow root of its own, so
+   * its styles stay in it while the chat's colours reach it. Nothing in it
+   * runs or reaches out: scripts, frames, handlers and outside addresses are
+   * taken out first.
+   */
+  function visual(step: Step) {
+    const { title, code } = callOf(step)!.given;
+    if (typeof code !== "string" || !code.trim()) return null;
+    const drawn = el("div", { className: "visual" });
+    if (typeof title === "string") drawn.setAttribute("aria-label", title.replaceAll("_", " "));
+    const made = document.createElement("template");
+    made.innerHTML = code;
+    // An SVG `set` or `animate` could turn a link into script, so they go with the rest.
+    for (const node of made.content.querySelectorAll("script, iframe, frame, object, embed, link, meta, base, form, set, animate")) node.remove();
+    for (const node of made.content.querySelectorAll("*"))
+      for (const { name, value } of [...node.attributes])
+        if (name.startsWith("on") || (/^(?:src|href|xlink:href|action|formaction|srcset)$/.test(name) && !/^(?:#|data:image\/)/i.test(value.trim()))) node.removeAttribute(name);
+    const root = drawn.attachShadow({ mode: "open" });
+    root.append(el("style", { textContent: VISUAL }), made.content);
+    return drawn;
   }
 
   /** A picture over the whole window, sidebar too, until a click or Escape puts it away. */
@@ -923,6 +976,11 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
         endRun();
         const open = asks.some((ask) => ask.step === item.id);
         put(item.id, `${version(item.id)}:${open}`, () => (open ? null : questioned(item as Step)));
+        continue;
+      }
+      if (isVisual(item)) {
+        endRun();
+        put(item.id, `${version(item.id)}`, () => visual(item));
         continue;
       }
       if (isWork(item)) {

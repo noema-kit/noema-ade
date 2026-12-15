@@ -130,10 +130,13 @@ impl Sessions for Claude {
 
 /// What gives Claude Code ADE's tools, beside the person's own servers, in a
 /// chat or a terminal. They and ADE's program are ADE's own, so they run
-/// without asking.
+/// without asking, and they are loaded at the start rather than left for
+/// the agent to find by searching, which it seldom does for tools it has not
+/// heard of.
 fn with_tools() -> Vec<String> {
     let Some((command, args)) = control::server() else { return Vec::new() };
-    let servers = json!({ "mcpServers": { control::SERVER: { "type": "stdio", "command": command, "args": args } } });
+    let server = json!({ "type": "stdio", "command": command, "args": args, "alwaysLoad": true });
+    let servers = json!({ "mcpServers": { control::SERVER: server } });
     let commands = control::COMMANDS.map(|word| format!("Bash({} {word}:*)", control::PROGRAM));
     let allowed = format!("--allowedTools=mcp__{},{}", control::SERVER, commands.join(","));
     vec!["--mcp-config".into(), servers.to_string(), allowed]
@@ -445,7 +448,8 @@ mod tests {
         };
         let args = Claude.for_pane(launch, true).args;
         assert_eq!(&args[..2], ["--resume", FIRST]);
-        assert!(args.iter().any(|arg| arg == "--mcp-config"));
+        let config = args.iter().position(|arg| arg == "--mcp-config").map(|at| &args[at + 1]);
+        assert!(config.is_some_and(|config| config.contains(r#""alwaysLoad":true"#)));
         // Only the tools' commands, never all of `noema-ade`.
         let allowed = args.iter().find_map(|arg| arg.strip_prefix("--allowedTools="));
         assert!(allowed.is_some_and(|allowed| {

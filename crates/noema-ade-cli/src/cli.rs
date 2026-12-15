@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 use noema_ade_core::map::import;
 
-use crate::tools::{PaneCommand, PreviewCommand, SessionCommand, Show};
+use crate::tools::{Page, PaneCommand, PreviewCommand, Recap, SessionCommand, Show, Visual};
 
 #[derive(Parser)]
 #[command(
@@ -31,6 +31,9 @@ pub enum Command {
     /// names, and whether the person is looking at it.
     Context,
     Show(Show),
+    Page(Page),
+    Visual(Visual),
+    Recap(Recap),
     /// Run, stop and read the servers a folder's `.claude/launch.json` names.
     #[command(subcommand)]
     Preview(PreviewCommand),

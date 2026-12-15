@@ -2099,7 +2099,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     one(".close", pane.tab).click();
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
-  ["a turn's mark keeps turning as the agent goes from thinking to work", async () => {
+  ["a turn's mark keeps turning as the agent goes from thinking to work, a visual an agent draws with ADE's tools stands in the chat with nothing in it run, and its recap's buttons answer", async () => {
     one('[aria-label="Read as a chat"]', leaf("Alpha")).click();
     const chat = await until("the chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
     const pane = newest();
@@ -2123,6 +2123,15 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     expect(chat.querySelector(".activity") === mark, "the mark was made again as the agent went from thinking to work");
     expect(moved === 0, `the mark was taken out and put back ${moved} times as the agent worked`);
     await until("the turn ended", () => !chat.querySelector(".activity"));
+    tell(chat, "Draw it");
+    const drawn = await until("the visual", () => chat.querySelector<HTMLElement>(".visual")?.shadowRoot?.querySelector("svg") && chat.querySelector<HTMLElement>(".visual"));
+    const root = drawn.shadowRoot!;
+    expect(drawn.getAttribute("aria-label") === "two views" && root.querySelector("text")?.textContent === "Two views", `the visual showed "${root.textContent}"`);
+    expect(!root.querySelector("script") && !root.querySelector("svg")!.hasAttribute("onload") && !root.querySelector("img")!.hasAttribute("src"), "the visual kept a script, a handler or an outside address");
+    const next = await until("the recap", () => chat.querySelector<HTMLElement>(".next"));
+    expect(one(".recap", next).textContent === "The design is drawn; nothing is built." && one(".asking", next).textContent === "Build it?", `the recap showed "${next.textContent}"`);
+    one(".reply.primary", next).click();
+    await until("the reply sent", () => [...chat.querySelectorAll(".you")].some((you) => you.textContent?.includes("Build it")));
     one(".close", pane.tab).click();
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],

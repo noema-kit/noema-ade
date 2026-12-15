@@ -59,7 +59,8 @@ pub(crate) const PROGRAM: &str = "noema-ade";
 pub const SERVER: &str = "ade";
 /// The commands of `noema-ade` that are ADE's tools, and its guide to them:
 /// the only ones a chat's agent runs without asking.
-pub const COMMANDS: [&str; 6] = ["context", "show", "preview", "pane", "session", "guide"];
+pub const COMMANDS: [&str; 9] =
+    ["context", "show", "page", "visual", "recap", "preview", "pane", "session", "guide"];
 /// The skill that teaches an agent the tools, written beside the store.
 const SKILL: &str = include_str!("../../../skills/noema-ade/SKILL.md");
 

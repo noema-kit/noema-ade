@@ -8,13 +8,18 @@ How an agent, or a person, asks things of the running ADE from a pane: one set o
 | --- | --- | --- |
 | `context` | `noema-ade context` | The caller's pane: what it runs, its folder and session, whether the person is looking at it, the ports it serves and the servers its folder names |
 | `show` | `noema-ade show PATH[:LINE[:COLUMN]]`, `--changes`, `--url ADDRESS`, `--focus` | Shows a file, the changes or a page served on this Mac in the side panel, and tells which sections it took the place of |
+| `page` | `noema-ade page URL`, `--text` | Draws a page served on this Mac in a headless Chrome of its own, which opens no window: a 1280×800 screenshot, saved under the system's temporary folder and sent over MCP as a picture, or the page's text |
+| `visual` | `noema-ade visual CODE`, `--title` | Nothing in the window: the chat draws the call itself, its HTML or SVG in a shadow root, without scripts, handlers, frames or outside addresses |
+| `recap` | `noema-ade recap RECAP`, `--ask`, `--reply …` | Nothing in the window: the chat draws the call as the box a turn ends with, its replies as buttons that send them |
 | `preview_list`, `preview_start`, `preview_stop`, `preview_logs` | `noema-ade preview list`, `start NAME`, `stop NAME`, `logs NAME` | The servers the caller's `.claude/launch.json` names, as Web runs them: each in a shell of its own in the background, known by its name and folder however the folder is spelt (`~`, a link), so another folder's server of the same name is a different one |
 | `pane_list`, `pane_read`, `pane_send`, `pane_wait` | `noema-ade pane list`, `read`, `send`, `wait` | The open panes: list them, read one's last lines, type a line into a shell, and wait for a shell's prompt or for text |
 | `session_list`, `session_read` | `noema-ade session list`, `read ID` | Sessions of every agent, and what was said in a session's last turns |
 
 `noema-ade-cli/src/tools.rs` defines each tool once, as a `clap` command. `noema-ade mcp` describes each tool by its command's arguments, its JSON schema made from them, and turns a call back into a command line that `clap` parses, so the two never disagree. Every answer is JSON whose `text` is what a person or an agent reads; `--json` prints the whole answer.
 
-The session tools read the store and the agents' records in the calling process, so they work with ADE closed. The others act on the window.
+The session tools and `page` work in the calling process, so they work with ADE closed. `visual` and `recap` are drawn from the call as each agent records it, `mcp__ade__…` for Claude Code and Codex and `call_mcp_tool` for Antigravity, so they need nothing kept; the chat reads Claude's desktop app's `show_widget` and `wrap_up` the same way. The others act on the window.
+
+Claude Code is told to load ADE's tools at the start (`alwaysLoad`) rather than leave them behind its tool search, where an agent seldom looks for tools it has not heard of.
 
 ## Teaching agents the tools
 
