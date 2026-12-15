@@ -189,6 +189,7 @@ printf '{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"
 mkdir -p "$work/topics/os/kernel" "$work/topics/os/linux" "$work/topics/memory" "$work/topics/.hidden"
 
 cp -R scripts/stand-ins/chat "$work/chat"
+: > "$work/chat/modelless"
 cat > "$work/agent" <<'EOF'
 #!/bin/sh
 # Asked to speak lines of JSON, it is the stand-in for a chat's agent.

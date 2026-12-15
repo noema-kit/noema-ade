@@ -97,6 +97,7 @@ export interface TermPane extends Pane {
   reads?: boolean; // Whether the chat shows in place of the terminal.
   handing?: boolean; // Whether its terminal, turned to while the chat's agent worked, takes the session once that agent is done.
   early?: ChatEvent[]; // What its chat's agent told before the chat was there to take it.
+  modelless?: boolean; // Whether its chat's Antigravity opened a session without models, which starts it afresh for the next message.
   draft?: string; // What was typed in its chat when ADE last stopped.
   wanted?: Record<string, string>; // What a fork's agent is to run with: what the chat it came from ran with.
   begun?: object; // How its new session was started, which starts it again in the other face until the agent stores it.

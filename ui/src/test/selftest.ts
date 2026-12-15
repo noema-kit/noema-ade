@@ -2619,11 +2619,14 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     one(".close", pane.tab).click();
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
-  ["an Antigravity chat runs agy over ACP: it tells its options, asks by file and command, takes the ID agy chose, and once it ends its transcript tells the turn", async () => {
+  ["an Antigravity chat runs agy over ACP: a new agy takes the message one without models could not, it tells its options, asks by file and command, takes the ID agy chose, and once it ends its transcript tells the turn", async () => {
     $("show-settings").click();
     one('#settings-nav [data-page="general"]').click();
     one('#face-choice [data-value="chat"]').click();
     $("close-settings").click();
+    // This agy cannot reach its models at first.
+    const work = state.snapshot.sessions.find((session) => session.title === "Alpha")!.folder!;
+    await files("write", { path: `${work}/chat/modelless`, text: "once", force: true });
     key("n", { metaKey: true });
     await until("the folder box", () => !$("starter").hidden && $("starter-folder").value);
     [...$("starter-agent").children].find((option) => option.textContent === "Antigravity")!.click();
@@ -2631,12 +2634,15 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     $("starter").requestSubmit();
     const chat = await until("the new chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
     const pane = newest();
-    // ADE opens it in Auto mode.
+    await until("a session without models", () => pane.modelless === true);
+    const first = pane.id;
+
+    // What is sent then goes to a new agy, which has its models. ADE opens it in Auto mode.
+    tell(chat, "Append alpha");
+    await until("a new agy", () => pane.id !== null && pane.id !== first);
     await until("what agy runs with", () => runsWith(chat) === "Gemini 4 Neon,High,Auto");
     await until("the ID agy chose", () => pane.key === "antigravity/6b4c3a20-0000-4000-8000-00000000000c");
     expect(!all(".you [aria-label]", chat).length, "Antigravity offered something it cannot do");
-
-    tell(chat, "Append alpha");
     await until("its edit", () => asked(chat)?.textContent!.startsWith("Allow Edit · notes.txt?"));
     answer(chat, "Allow");
     await until("its command", () => asked(chat)?.textContent!.startsWith("Allow Run · cat notes.txt?"));

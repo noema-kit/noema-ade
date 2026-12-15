@@ -250,7 +250,10 @@ function hear(pane: TermPane, events: NonNullable<PaneReply["events"]>) {
   else (pane.early ??= []).push(...events);
   for (const event of events) {
     // What the agent says of itself is no work.
-    if (event.event === "facts") continue;
+    if (event.event === "facts") {
+      if (event.settings && pane.agent === "antigravity") pane.modelless = !event.settings.some((setting) => setting.name === "model");
+      continue;
+    }
     if (event.event === "ask") pane.status.take(`state=blocked:kind=${event.ask === "question" ? "question" : "permission"}`);
     else if (event.event === "settled") pane.status.take("state=working");
     else if (event.event === "turn") {
@@ -286,6 +289,13 @@ export async function listen(pane: TermPane) {
 
 /** Tells a chat's agent what was typed, with the pictures attached, starting the agent if the tab runs none. */
 async function say(pane: TermPane, text: string, pictures: Picture[]) {
+  // An Antigravity that could not load its models may have lost its tools too, so a new one starts.
+  if (pane.modelless && pane.id !== null) {
+    const id = pane.id;
+    pane.modelless = false;
+    letGo(pane);
+    await paneCall("close", { pane: id }).catch(() => {});
+  }
   if (!(await converse(pane))) return pane.chat?.set({ live: false, held: pane.runs === "terminal", said: "The agent did not start." });
   pane.status.take("state=working");
   tick();

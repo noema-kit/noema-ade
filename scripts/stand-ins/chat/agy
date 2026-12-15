@@ -6,6 +6,10 @@
 # while it waits, it ends the prompt there. Each turn it plays it also adds to
 # the conversation's transcript, as `agy` does, from `agy-record.jsonl`.
 #
+# While the file `modelless` beside it holds anything, it opens its next
+# session without models, as `agy` does when it cannot reach them, and empties
+# the file.
+#
 # Run as `agy named`, it stands in for an agent named in ADE's Settings
 # instead: nothing lists its sessions, and loading one replays what was said,
 # or fails where nothing was.
@@ -74,7 +78,13 @@ while IFS= read -r told; do
         *'"method":"session/new"'*)
             session=6b4c3a20-0000-4000-8000-00000000000c
             if [ -n "$named" ]; then session=ses_named1; else "$here/../conversation" "$session" "$folder" Hello; fi
-            answer "$told" "$(result 4)"
+            # As `agy` does when it cannot reach its models, it opens one session with its modes alone.
+            if [ -s "$here/modelless" ]; then
+                : > "$here/modelless"
+                answer "$told" '{"sessionId":"'"$session"'","configOptions":[{"id":"mode","name":"Mode","category":"mode","type":"select","currentValue":"default","options":[{"value":"default","name":"Default"},{"value":"auto","name":"Auto"}]}]}'
+            else
+                answer "$told" "$(result 4)"
+            fi
             ;;
         *'"method":"session/resume"'* | *'"method":"session/load"'*)
             session=$(field "$told" sessionId)
