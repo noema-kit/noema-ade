@@ -219,8 +219,8 @@ fn run_tool(store: Option<&Path>, pane: Option<&str>, params: &Value) -> Result<
 }
 
 /// The command line that runs the tool `words` with the arguments given:
-/// its options first, then `--`, so no value is read as an option, then the
-/// values that go by place, in their order.
+/// its options first, each as `--name=value`, then `--`, so no value is read
+/// as an option, then the values that go by place, in their order.
 fn command_line(
     words: &[&str],
     command: &clap::Command,
@@ -235,6 +235,8 @@ fn command_line(
             .iter()
             .find(|arg| arg.get_id().as_str() == key)
             .with_context(|| format!("No argument `{key}`"))?;
+        // An option goes with its value as one word, so a value led by `-` stays a value.
+        let long = arg.get_long().unwrap_or(key);
         let value = match value {
             Value::Null => continue,
             Value::String(text) => text.clone(),
@@ -245,10 +247,10 @@ fn command_line(
             placed.push((arg.get_index().unwrap_or_default(), value));
         } else if !arg.get_action().takes_values() {
             if value == "true" {
-                line.push(format!("--{}", arg.get_long().unwrap_or(key)));
+                line.push(format!("--{long}"));
             }
         } else {
-            line.extend([format!("--{}", arg.get_long().unwrap_or(key)), value]);
+            line.push(format!("--{long}={value}"));
         }
     }
     placed.sort_by_key(|(at, _)| *at);
@@ -301,6 +303,18 @@ mod tests {
             bail!("pane send")
         };
         assert_eq!((send.pane.as_str(), send.text.as_str(), send.no_return), ("site", "-rf", true));
+        // An option's value led by `-` stays its value.
+        let words = ["pane", "wait"];
+        let Value::Object(given) = json!({ "pane": "site", "text": "-x" }) else {
+            bail!("an object")
+        };
+        let line = command_line(&words, &command(&words)?, &given)?;
+        let Some(crate::Command::Pane(tools::PaneCommand::Wait(wait))) =
+            Cli::try_parse_from(line)?.command
+        else {
+            bail!("pane wait")
+        };
+        assert_eq!(wait.text.as_deref(), Some("-x"));
         let Value::Object(wrong) = json!({ "colour": "red" }) else { bail!("an object") };
         assert!(command_line(&words, &command(&words)?, &wrong).is_err());
         Ok(())
