@@ -805,13 +805,13 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     return picture;
   }
 
-  /** A picture over the chat, whole, until a click or Escape puts it away. */
+  /** A picture over the whole window, sidebar too, until a click or Escape puts it away. */
   function enlarge(src: string) {
     const shown = el("div", { className: "enlarged", tabIndex: -1 }, el("img", { src, alt: "Picture" }));
     const away = () => shown.remove();
     shown.addEventListener("click", away);
     shown.addEventListener("keydown", (event) => event.key === "Escape" && (event.stopPropagation(), away()));
-    node.append(shown);
+    document.body.append(shown);
     shown.focus();
   }
 

@@ -1064,8 +1064,8 @@ body:not(.listed) .group.corner .strip { padding-left: calc(var(--lights) + var(
 .chat .shots.whole { flex-wrap: wrap; margin-left: 0; }
 .chat .shots.whole img { height: auto; max-width: min(100%, 360px); max-height: 240px; object-fit: contain; border-radius: 8px; }
 .chat .you .pictures img { cursor: zoom-in; }
-.chat .enlarged { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 32px; background: color-mix(in srgb, var(--surface) 86%, transparent); backdrop-filter: blur(6px); cursor: zoom-out; outline: none; animation: appear 120ms ease-out; }
-.chat .enlarged img { max-width: 100%; max-height: 100%; border: 1px solid var(--edge); border-radius: 10px; box-shadow: var(--lift-shade); }
+.enlarged { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 32px; background: color-mix(in srgb, var(--surface) 86%, transparent); backdrop-filter: blur(6px); cursor: zoom-out; outline: none; animation: appear 120ms ease-out; }
+.enlarged img { max-width: 100%; max-height: 100%; border: 1px solid var(--edge); border-radius: 10px; box-shadow: var(--lift-shade); }
 .chat .work .failed { flex: none; }
 .chat .work .failed::before { margin-right: 7px; color: var(--quiet); content: "·"; }
 .chat .steps { display: flex; flex-direction: column; margin: 2px 0 6px 6px; padding-left: 12px; border-left: 1px solid var(--line); }
