@@ -280,7 +280,11 @@ export function setupSide(given: SideLent) {
   setupWeb({
     served: () => shared.lent.served(),
     outside: (address) => shared.lent.outside(address),
-    root: async () => (await shared.lent.context())?.root ?? null,
+    // A session's folder may be told as `~/…`, which a file's path never is.
+    root: async () => {
+      const root = (await shared.lent.context())?.root;
+      return root ? ((await shared.lent.files("real", { paths: [root] }).catch(() => null))?.paths?.[0] ?? root) : null;
+    },
     read: async (path) => (await shared.lent.files("read", { path }).catch(() => null))?.file?.text ?? null,
     start: (name, folder, command) => shared.lent.start(name, folder, command),
     servedBy: (pane) => shared.lent.servedBy(pane),
