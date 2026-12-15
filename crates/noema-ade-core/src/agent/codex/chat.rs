@@ -1009,8 +1009,12 @@ impl Live {
                 self.turn = None;
                 self.asks.clear();
             }
+            // An ask settled without the person, as Codex's own reviewer does, is withdrawn.
             Some("serverRequest/resolved") => {
-                self.asks.remove(&request_id(&frame["params"]["requestId"]));
+                let id = request_id(&frame["params"]["requestId"]);
+                if self.asks.remove(&id).is_some() {
+                    events.push(Event::Settled { id });
+                }
             }
             Some("error") if frame["params"]["willRetry"] != true => {
                 self.said.keep(&word(&frame["params"]["error"], "message"));
@@ -1808,6 +1812,15 @@ mod tests {
             ),
             "{told:?}"
         );
+
+        // An ask Codex's own reviewer settles is withdrawn.
+        let ask = json!({ "method": "item/commandExecution/requestApproval", "id": 11, "params": { "itemId": "z", "command": "curl localhost" } });
+        let resolved = json!({ "method": "serverRequest/resolved", "params": { "requestId": 11 } });
+        let (told, _) = held.take(&format!("{ask}\n"));
+        assert!(told.iter().any(|event| matches!(event, Event::Ask(ask) if ask.id == "11")));
+        let (told, _) = held.take(&format!("{resolved}\n"));
+        assert_eq!(told, [Event::Settled { id: "11".into() }]);
+        assert!(held.answer("11", Answer::Allow).is_err());
 
         // One found again had its thread opened, though what it answered then was not kept,
         // and what it asked and had answered is asked no more.

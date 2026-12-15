@@ -476,6 +476,15 @@ impl Live {
                 self.asks.insert(ask.id.clone(), (id.clone(), Asked::Leave(options)));
                 events.push(Event::Ask(ask));
             }
+            // An ask the agent takes back is withdrawn, and its request answered as cancelled.
+            Some("$/cancel_request") => {
+                let asked = request_id(&frame["params"]["requestId"]);
+                if let Some((request, _)) = self.asks.remove(&asked) {
+                    events.push(Event::Settled { id: asked });
+                    let error = json!({ "code": -32800, "message": "Request cancelled" });
+                    return line(&json!({ "jsonrpc": "2.0", "id": request, "error": error }));
+                }
+            }
             Some("elicitation/create") if !id.is_null() => {
                 return self.ask_form(id, &frame["params"], events);
             }
@@ -1244,6 +1253,17 @@ mod tests {
         let asked = json!({ "id": 7, "method": "session/request_permission", "params": { "toolCall": { "toolCallId": "c1", "kind": "execute", "title": "rm x", "rawInput": { "command": "rm x" } }, "options": [{ "optionId": "y", "kind": "allow_once", "name": "Allow" }, { "optionId": "n", "kind": "reject_once", "name": "Deny" }] } });
         let (events, _) = live.take(&line(&asked));
         assert!(events.iter().any(|event| matches!(event, Event::Ask(Ask { about: About::Allow { tool, what, always: None }, .. }) if tool == "Run" && what == "rm x")));
+        // One the agent takes back is withdrawn, and its request answered as cancelled.
+        let options = json!([{ "optionId": "y", "kind": "allow_once", "name": "Allow" }]);
+        let taken_back = json!({ "id": 9, "method": "session/request_permission", "params": { "toolCall": { "toolCallId": "c3", "kind": "execute", "title": "ls", "rawInput": { "command": "ls" } }, "options": options } });
+        live.take(&line(&taken_back));
+        let (events, back) = live
+            .take(&line(&json!({ "method": "$/cancel_request", "params": { "requestId": 9 } })));
+        assert!(events.contains(&Event::Settled { id: "9".into() }), "{events:?}");
+        assert_eq!(
+            (frames(&back)?[0]["id"].as_i64(), frames(&back)?[0]["error"]["code"].as_i64()),
+            (Some(9), Some(-32800))
+        );
         let stopped = frames(&live.stop())?;
         assert_eq!(
             stopped[0],

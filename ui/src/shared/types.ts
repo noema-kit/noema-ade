@@ -408,7 +408,7 @@ export interface ChatQuestion {
 export type ChatAnswer = { answer: "allow" | "always" } | { answer: "deny"; note: string } | { answer: "choices"; choices: string[][] };
 
 /** What a chat shows next. A record tells rows; the others come from an agent as it works. */
-export type ChatEvent = ({ event: "item" } & ChatItem) | { event: "more"; id: string; text: string } | ({ event: "ask" } & ChatAsk) | { event: "turn"; failed: boolean } | ({ event: "facts" } & ChatFacts);
+export type ChatEvent = ({ event: "item" } & ChatItem) | { event: "more"; id: string; text: string } | ({ event: "ask" } & ChatAsk) | { event: "settled"; id: string } | { event: "turn"; failed: boolean } | ({ event: "facts" } & ChatFacts);
 
 /** A picture in a message: its media type and its bytes in base64. */
 export interface Picture {

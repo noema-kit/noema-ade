@@ -1104,6 +1104,10 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       working = true;
       if (event.event === "ask") {
         asks.push(event);
+      } else if (event.event === "settled") {
+        // The agent settled it itself, so the person no longer answers it.
+        const settled = asks.findIndex((ask) => ask.id === event.id);
+        if (settled >= 0) asks.splice(settled, 1);
       } else if (event.event === "more") {
         const item = items.get(event.id);
         if (item && (item.row === "said" || item.row === "thought")) {
@@ -1134,7 +1138,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     if (!working && queue.length) return send(queue.shift()!);
     if (!atEnd) jump.classList.add("fresh");
     // An ask or a turn's end shows with the rows it follows; text as it streams waits for the frame.
-    if (events.some((event) => event.event === "ask" || event.event === "turn")) draw();
+    if (events.some((event) => event.event === "ask" || event.event === "settled" || event.event === "turn")) draw();
     else soon();
     drawFoot();
   }

@@ -252,6 +252,7 @@ function hear(pane: TermPane, events: NonNullable<PaneReply["events"]>) {
     // What the agent says of itself is no work.
     if (event.event === "facts") continue;
     if (event.event === "ask") pane.status.take(`state=blocked:kind=${event.ask === "question" ? "question" : "permission"}`);
+    else if (event.event === "settled") pane.status.take("state=working");
     else if (event.event === "turn") {
       pane.status.take(`state=${event.failed ? "error" : "done"}`);
       pane.fresh = !seen(pane);

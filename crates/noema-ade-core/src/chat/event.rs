@@ -14,6 +14,9 @@ pub enum Event {
     More { id: String, text: String },
     /// The agent waits for the person.
     Ask(Ask),
+    /// The agent no longer waits on the ask `id`: it settled it itself, as a
+    /// reviewer of its own allowed it, or took it back.
+    Settled { id: String },
     /// A turn ended.
     Turn(Turn),
     /// What the agent says of itself, as far as that is new.

@@ -14,6 +14,7 @@ An agent's record, and what it says when it runs without a terminal, are read in
   - or the agent's task list, told whole.
 - `More` adds text to a row being written.
 - `Ask` is something the agent waits to be answered.
+- `Settled` withdraws an ask the agent settled without the person: Codex's own reviewer allowed it (`serverRequest/resolved`), or Claude Code (`control_cancel_request`) or an ACP agent (`$/cancel_request`) took it back.
 - `Turn` is a turn's end.
 - `Facts` is what the agent says of itself: its commands, what a person may change of it, each setting told whole with its choices and the value in use, how full its context is, and what it runs in the background.
 

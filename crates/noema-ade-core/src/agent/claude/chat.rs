@@ -833,6 +833,13 @@ impl Driver for Live {
                         serde_json::json!({ "type": "control_response", "response": error });
                     back += &crate::chat::line(&refusal);
                 }
+                // An ask the agent takes back is withdrawn.
+                Ok(frame) if frame["type"] == "control_cancel_request" => {
+                    let id = frame["request_id"].as_str().unwrap_or_default().to_owned();
+                    if self.asks.remove(&id).is_some() {
+                        events.push(Event::Settled { id });
+                    }
+                }
                 // A turn that ends leaves nothing asked.
                 Ok(frame) if frame["type"] == "result" => {
                     self.asks.clear();
@@ -1409,6 +1416,15 @@ mod tests {
             bail!("one ask")
         };
         assert!(live.answer(&ask.id, Answer::Allow).is_ok());
+        // One the agent takes back is withdrawn, and answered no more.
+        let mut live = Live::default();
+        let [ask] = &asks(&live.found(&(printed[..=last].join("\n") + "\n")))[..] else {
+            bail!("one ask")
+        };
+        let cancel = serde_json::json!({ "type": "control_cancel_request", "request_id": ask.id });
+        let told = take(&mut live, &format!("{cancel}\n"));
+        assert_eq!(told, [Event::Settled { id: ask.id.clone() }]);
+        assert!(live.answer(&ask.id, Answer::Allow).is_err());
         Ok(())
     }
 
