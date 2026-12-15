@@ -1923,7 +1923,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     one('[aria-label="Read as a chat"]', leaf("Alpha")).click();
     const chat = await until("the chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden]) .column"));
     const rows = () => [...chat.children].map((row) => row.className.split(" ")[0]).join();
-    await until("the turn", () => rows() === "you,work,reply,turn");
+    await until("the turn", () => rows() === "you,work,reply,changed,turn");
     const pane = newest();
     await until("its agent, started as the chat showed", () => pane.runs === "chat" && pane.id !== null && pane.body.hidden);
     expect(one(".you", chat).textContent === "Change the second line of the note.", "the chat did not show what was typed");
@@ -1933,7 +1933,17 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     const did = one(".sum .did", chat).textContent;
     expect(did === "Thought 2s · read notes.md · edited notes.md · ran 1 command", `the work was told as "${did}"`);
     expect(one(".sum .counts", chat).textContent === "+1−1", `the work's lines were counted as ${one(".sum .counts", chat).textContent}`);
-    expect(one(".turn", chat).textContent === "10s1 file changed+1−1", `the turn ended as "${one(".turn", chat).textContent}"`);
+    // The files it changed are a card above the line that ends it, which tells how long it took.
+    const card = one(".changed", chat);
+    expect(one(".name", card).textContent === "notes.md" && one(".counts", card).textContent === "+1−1", `the changed files read "${card.textContent}"`);
+    expect(one(".turn", chat).textContent === "10s", `the turn ended as "${one(".turn", chat).textContent}"`);
+    // The last turn's files can be put back from the card, once the person says so there.
+    await until("its Undo", () => card.isConnected && card.querySelector(".undo"));
+    one(".undo", card).click();
+    const whole = chat.closest<HTMLElement>(".chat")!;
+    await until("putting back asked", () => asked(whole)?.textContent!.startsWith("Put back the files the agent changed since this message?"));
+    answer(whole, "Cancel");
+    await until("putting back left", () => !asked(whole));
 
     // The line unfolds to its steps, and a step to what it was given and answered.
     one(".sum", chat).click();
@@ -1968,7 +1978,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     const [agent, id] = pane.key!.split("/");
     const { events } = await send<ChatReply>("chat", { command: "read", args: { session: { agent, id } } });
     pane.chat!.tell([{ event: "item", id: "earlier", row: "said", by: "agent", text: "Said before" }, ...events, { event: "turn", failed: false }]);
-    await until("the earlier turn above the last", () => chat.firstElementChild?.textContent === "Said before" && rows() === "reply,you,work,reply,turn");
+    await until("the earlier turn above the last", () => chat.firstElementChild?.textContent === "Said before" && rows() === "reply,you,work,reply,changed,turn");
     // A reply's diagram stays drawn while the agent takes the next turn, or works on after it.
     pane.chat!.tell([{ event: "item", id: "drawn", row: "said", by: "agent", text: "```mermaid\nflowchart LR\n  A --> B\n```" }, { event: "turn", failed: false }]);
     const diagram = await until("the reply's diagram", () => chat.querySelector(".diagram svg"), 15000);
@@ -2128,6 +2138,9 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     const root = drawn.shadowRoot!;
     expect(drawn.getAttribute("aria-label") === "two views" && root.querySelector("text")?.textContent === "Two views", `the visual showed "${root.textContent}"`);
     expect(!root.querySelector("script") && !root.querySelector("svg")!.hasAttribute("onload") && !root.querySelector("img")!.hasAttribute("src"), "the visual kept a script, a handler or an outside address");
+    // A file written new counts every line it holds as added.
+    const written = await until("the file it wrote", () => [...chat.querySelectorAll<HTMLElement>(".changed")].find((card) => card.querySelector(".name")?.textContent === "sketch.md"));
+    expect(one(".counts", written).textContent === "+3", `the new file was counted as "${written.textContent}"`);
     const next = await until("the recap", () => chat.querySelector<HTMLElement>(".next"));
     expect(one(".recap", next).textContent === "The design is drawn; nothing is built." && one(".asking", next).textContent === "Build it?", `the recap showed "${next.textContent}"`);
     one(".reply.primary", next).click();

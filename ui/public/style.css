@@ -1036,7 +1036,17 @@ body:not(.listed) .group.corner .strip { padding-left: calc(var(--lights) + var(
 .chat .next .reply:hover { background: var(--line); }
 .chat .next .reply.primary { background: var(--accent); color: var(--on-accent); }
 .chat .next .reply.primary:hover { background: var(--accent); filter: brightness(1.08); }
-/* How long a turn took and what it changed, under its last answer. */
+/* The files a turn changed, as a card above the line that ends it: a row each, or a count over them, and Undo at the right. */
+.chat .changed { display: flex; flex-direction: column; padding: 4px 0; border: 1px solid var(--edge); border-radius: 14px; background: var(--surface); }
+.chat .changed .file { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 8px 0 16px; }
+.chat .changed .file.head { border-bottom: 1px solid var(--line); margin-bottom: 4px; padding-bottom: 4px; }
+.chat .changed .file > svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+.chat .changed .name, .chat .changed .count { overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.chat .changed a.name:hover, .chat .changed a.count:hover { text-decoration: underline; cursor: pointer; }
+.chat .changed .counts { display: flex; gap: 6px; font-variant-numeric: tabular-nums; }
+.chat .changed .undo { width: auto; min-height: 0; margin: 0 0 0 auto; padding: 5px 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; }
+.chat .changed .undo:hover { background: var(--field); color: var(--ink); }
+/* How long a turn took, under its last answer. */
 .chat .turn { display: flex; align-items: center; gap: 8px; margin-top: -6px; color: var(--quiet); font-size: 12px; font-variant-numeric: tabular-nums; }
 .chat .turn > :is(span, a) + span::before, .chat .turn > :is(span, a) + a::before { margin-right: 8px; content: "·"; }
 .chat .turn.answered { min-height: 24px; } /* As tall before its buttons are made as after. */

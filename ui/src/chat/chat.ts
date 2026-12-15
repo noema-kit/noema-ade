@@ -154,9 +154,9 @@ function lasted(ms: number) {
   return minutes < 60 ? `${minutes}m ${seconds % 60}s` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
-/** The lines an edit added and took away. */
+/** The lines the edits among `steps` added and took away, a file written whole counted from what it was given. */
 function changed(steps: Step[]) {
-  const lines = steps.flatMap((step) => step.hunks ?? []).flatMap((hunk) => hunk.lines);
+  const lines = steps.filter((step) => step.does === "edit" && step.state !== "failed").flatMap(proposed);
   return { added: lines.filter((line) => line.startsWith("+")).length, removed: lines.filter((line) => line.startsWith("-")).length };
 }
 
@@ -787,18 +787,9 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
   function ending(turn: ChatItem[], far: boolean) {
     const times = turn.flatMap((item) => (item.at === undefined ? [] : [item.at + ((isWork(item) && item.took) || 0)]));
     const took = times.length > 1 ? Math.max(...times) - times[0] : 0;
-    const edits = turn.filter(isStep).filter((step) => step.does === "edit" && step.state === "done");
-    const files = new Set(edits.map((step) => step.path)).size;
     const reply = turn.findLast((item) => item.row === "said" && item.by === "agent");
-    if (!took && !files && !reply) return null;
+    if (!took && !reply) return null;
     const line = el("div", { className: "turn" }, took ? el("span", { textContent: lasted(took) }) : null);
-    if (files) {
-      const { added, removed } = changed(edits);
-      const { changes } = lent;
-      const link = el("a", changes ? { title: "Show in Changes" } : {}, files === 1 ? "1 file changed" : `${files} files changed`, counts(added, removed));
-      if (changes) link.addEventListener("click", changes);
-      line.append(link);
-    }
     if (!reply) return line;
     // A fork holds the conversation through this answer: up to what the person
     // said next, as the record holds it when asked, or else the whole of it.
@@ -812,6 +803,42 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       if (lent.fork) line.append(button("copy", lent.icon("fork"), "Fork from here", forkHere));
     }, far);
     return line;
+  }
+
+  /** The edits a turn made that took, by the file each changed, in the order they were first made. */
+  function editsOf(turn: ChatItem[]) {
+    const files = new Map<string, Step[]>();
+    for (const step of turn.filter(isStep)) {
+      if (step.does !== "edit" || step.state !== "done" || !step.path) continue;
+      files.set(step.path, [...(files.get(step.path) ?? []), step]);
+    }
+    return files;
+  }
+
+  /**
+   * The files a turn changed, as Claude's desktop app lists them as a turn
+   * ends: each with the lines added and taken away, opened by a click, and,
+   * on the last turn, Undo, which asks before putting them back as they were
+   * before the message that began it. Several files go under a line that
+   * counts them, which shows them in Changes.
+   */
+  function changedFiles(files: Map<string, Step[]>, undo: string | null) {
+    const { open, changes } = lent;
+    const undoing = undo && lent.restore ? button("undo", "Undo", "Put these files back as they were", () => ((restoring = undo), drawFoot())) : null;
+    const rows = [...files].map(([path, steps]) => {
+      const { added, removed } = changed(steps);
+      const name = el(open ? "a" : "span", { className: "name", textContent: nameOf(path), title: path });
+      if (open) name.addEventListener("click", () => open(path, null));
+      return el("div", { className: "file" }, lent.icon("file"), name, counts(added, removed));
+    });
+    if (rows.length === 1) {
+      rows[0].append(undoing ?? "");
+      return el("div", { className: "changed" }, ...rows);
+    }
+    const all = changed([...files.values()].flat());
+    const head = el(changes ? "a" : "span", { className: "count", textContent: `${rows.length} files changed`, title: changes ? "Show in Changes" : "" });
+    if (changes) head.addEventListener("click", changes);
+    return el("div", { className: "changed" }, el("div", { className: "file head" }, head, counts(all.added, all.removed), undoing ?? ""), ...rows);
   }
 
   /**
@@ -957,10 +984,18 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       const open = last && (working || turn.at(-1)?.row !== "said" || turn.some((item) => isStep(item) && item.state === "running" && !isNext(item)));
       const of = turn;
       turn = [];
-      if (open) return;
+      // A transcript that opens with the person's message ends an empty turn first.
+      if (open || !of.length) return;
       // The latest box asks and answers; an earlier one keeps only what it said was true.
       const next = of.findLast(isNext) as Step | undefined;
-      if (of.length > 1) put(`turn:${of[0].id}`, of.map((item) => `${item.id}:${version(item.id)}`).join(), () => ending(of, far && !made.has(`turn:${of[0].id}`)));
+      const versions = of.map((item) => `${item.id}:${version(item.id)}`).join();
+      // The files it changed stand above the line that ends it; the last turn's can be put back.
+      const files = editsOf(of);
+      const first = of[0];
+      const begun = first.row === "said" && first.by === "you" && !faint.has(first.id) && !first.id.startsWith("typed:") ? first.id : null;
+      const undo = last && !working ? begun : null;
+      if (files.size) put(`files:${first.id}`, `${versions}:${undo}`, () => changedFiles(files, undo));
+      if (of.length > 1) put(`turn:${first.id}`, versions, () => ending(of, far && !made.has(`turn:${first.id}`)));
       // The latest stands last, under the task list, as in Claude's desktop app.
       if (next && last) latest = next;
       else if (next) put(`next:${next.id}`, `${version(next.id)}:false:${closed.has(next.id)}`, () => nextStep(next, false));
