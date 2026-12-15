@@ -92,6 +92,9 @@ pub struct SessionView {
     pub acp: Option<String>,
     /// The domains this session belongs to directly.
     pub domains: Vec<DomainId>,
+    /// The routine whose run started it, by name, if one did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub routine: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -126,6 +129,7 @@ impl Snapshot {
         for (domain, session) in store.assignments()? {
             domains_of.entry(session).or_default().push(domain);
         }
+        let mut routine_of = store.routine_sessions()?;
         let sessions = listed
             .iter()
             .map(|session| SessionView {
@@ -136,6 +140,7 @@ impl Snapshot {
                 host: session.host.clone(),
                 acp: session.acp.clone(),
                 domains: domains_of.remove(&session.key).unwrap_or_default(),
+                routine: routine_of.remove(&session.key),
             })
             .collect();
         // Whatever is left was assigned but is no longer listed by its agent.

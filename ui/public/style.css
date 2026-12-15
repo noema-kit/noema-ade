@@ -387,6 +387,8 @@ input:not([type="checkbox"]):focus-visible, select:focus-visible { outline: none
 .said { min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .said mark { border-radius: 2px; background: var(--accent-wash); color: var(--ink); box-shadow: 0 0 0 1px var(--accent-line); }
 .session .said { grid-column: 1 / -1; margin-top: 3px; }
+.node .scheduled { display: grid; flex: none; place-items: center; color: var(--quiet); }
+.node .scheduled svg { width: 13px; height: 13px; }
 .node .meta { flex: none; min-width: 20px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 .node .mark, .node .kind { display: grid; flex: none; place-items: center; width: 14px; height: 18px; color: var(--muted); }
 .node .kind { width: 18px; }

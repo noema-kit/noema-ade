@@ -51,7 +51,10 @@ function sessionNode(session: Listed, pane: Pane | undefined, depth: number, dom
   const tools = el("span", { className: "tools" });
   // In the tree, an empty place where a domain's arrow would be keeps it in line with its sibling domains.
   const slot = domain === undefined ? null : el("span", { className: "mark" });
-  const row = node("leaf", depth, slot, kind, title, meta, tools);
+  // A session a routine started is marked so, with the routine's name.
+  const routine = (session as Session).routine;
+  const scheduled = routine ? el("span", { className: "scheduled", title: `Run by ${routine}` }, icon("clock")) : null;
+  const row = node("leaf", depth, slot, kind, title, scheduled, meta, tools);
   // A row of the open list always has its pane, and a row of the tree a session its agent lists.
   const listed = session as Session;
   if (domain === undefined) tools.append(button("close", icon("close"), "Stop and close", () => stopPane(pane!)));

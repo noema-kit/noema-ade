@@ -2988,6 +2988,11 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     window.dispatchEvent(new Event("focus"));
     await until("the run's mark in the list", () => row("routine-list", "Journal")?.querySelector(".dot.blocked"));
     expect(domain("Memory")!.sessions.some((key) => key.id === ran.session!.id), "the run's session did not join Memory");
+    // In its domain, the run's session is marked as the routine's.
+    await until("the run's session marked in the tree", () => {
+      unfoldTree();
+      return state.snapshot.sessions.find((session) => session.id === ran.session!.id)?.routine === "Journal" && all(".leaf .scheduled", $("tree")).some((mark) => mark.title === "Run by Journal");
+    });
 
     // Opened from the sheet, the run takes a tab, whose chat runs its agent from the keeper, the question waiting.
     row("routine-list", "Journal")!.click();

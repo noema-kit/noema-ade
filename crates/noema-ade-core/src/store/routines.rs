@@ -1,5 +1,7 @@
 //! Routines, and the record of their runs.
 
+use std::collections::HashMap;
+
 use anyhow::{Context, Result, ensure};
 use rusqlite::{OptionalExtension, Row};
 
@@ -175,6 +177,21 @@ impl Store {
         Ok(runs)
     }
 
+    /// The sessions routines' runs started, each with its routine's name.
+    pub fn routine_sessions(&self) -> Result<HashMap<SessionKey, String>> {
+        let mut statement = self.connection.prepare(
+            "SELECT run.agent, run.session, routine.name FROM run JOIN routine ON routine.id = run.routine
+             WHERE run.agent IS NOT NULL AND run.session IS NOT NULL",
+        )?;
+        let mut rows = statement.query([])?;
+        let mut sessions = HashMap::new();
+        while let Some(row) = rows.next()? {
+            let agent: String = row.get(0)?;
+            sessions.insert(SessionKey { agent: agent.parse()?, id: row.get(1)? }, row.get(2)?);
+        }
+        Ok(sessions)
+    }
+
     /// The routine `id`, if it is kept, and whether it has a run going.
     pub fn routine_going(&self, id: i64) -> Result<Option<bool>> {
         let going: Option<bool> = self
@@ -293,6 +310,9 @@ mod tests {
         assert!(store.going_runs()?.is_empty());
         assert_eq!(store.routine_going(id)?, Some(false));
         assert_eq!(store.routine_going(id + 1)?, None);
+        // Its session is known as the routine's, by the ID the agent chose.
+        let thread = SessionKey { agent: Agent::Codex, id: "thread".into() };
+        assert_eq!(store.routine_sessions()?, HashMap::from([(thread, "Journal".to_owned())]));
         Ok(())
     }
 
