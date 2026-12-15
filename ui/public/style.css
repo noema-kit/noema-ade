@@ -1290,10 +1290,26 @@ body.side-wide #side-edge { display: none; }
 .web-form { flex: 1; min-width: 0; }
 .web-form input { width: 100%; height: 28px; padding: 0 12px; border: 1px solid var(--line); border-radius: 14px; outline: none; background: var(--field); color: var(--ink); font: 12.5px var(--font-ui); }
 .web-form input:focus { border-color: var(--accent-line); }
-#web-served { display: flex; flex-wrap: wrap; gap: 6px; }
-#web-served .port { height: 24px; padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; background: none; color: var(--muted); font: 12px var(--font-mono); }
-#web-served .port:hover { background: var(--field); color: var(--ink); }
-#web-served .port.on { border-color: var(--accent-line); background: var(--accent-wash); color: var(--ink); }
+/* The bar's buttons sit close, as in a browser, and Back and Forward fade when there is nowhere to go. */
+#web-section .section-head { gap: 1px; }
+#web-section .section-head .tool:disabled { opacity: 0.35; pointer-events: none; }
+#web-section .web-form { margin: 0 4px; }
+#web-servers.starting svg { animation: starting 1s ease-in-out infinite alternate; }
+/* While a page comes, a line runs along the foot of the bar. */
+.web-loading { position: relative; flex: none; height: 2px; margin-top: -2px; overflow: hidden; }
+.web-loading::after { position: absolute; inset: 0 auto 0 0; width: 30%; background: var(--accent); content: ""; animation: web-loading 1.1s ease-in-out infinite; }
+.web-loading[hidden] { display: none; }
+@keyframes web-loading { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+/* The page fills the stage, or stands at the viewport chosen, centred on the panel's ground and scaled to fit. */
+.web-stage { position: relative; display: flex; flex: 1; min-height: 0; overflow: hidden; }
+.web-stage[hidden] { display: none; }
+.web-stage.sized { align-items: center; justify-content: center; background: var(--well); }
+.web-stage.sized #web-frame { flex: none; border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); transform-origin: center; }
+/* A server's row in the Servers menu ends with a button that runs it, or, running, stops it. */
+.side-menu .item .state { display: grid; flex: none; place-items: center; width: 24px; height: 24px; margin-right: -4px; padding: 0; border: 0; border-radius: 6px; background: var(--field); color: var(--ink); }
+.side-menu .item .state svg { width: 12px; height: 12px; }
+.side-menu .item .state.on { background: var(--danger); color: var(--surface); }
+.side-menu .item .state:hover { filter: brightness(0.94); }
 /* A page draws its own colours; one that draws none takes the panel's, and the frame shows once the page has come, so nothing flashes white. */
 /* The servers the launch file names, as Claude's desktop app lists them: a card of rows, each run by its button. */
 .presets { width: min(400px, 100%); margin: 16px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; list-style: none; text-align: left; }
@@ -1305,7 +1321,7 @@ body.side-wide #side-edge { display: none; }
 .preset .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preset .port { color: var(--muted); font: 12px var(--font-mono); }
 #side .preset .tool { background: var(--field); color: var(--ink); }
-.preset.starting .tool svg, #web-served .port.starting { animation: starting 1s ease-in-out infinite alternate; }
+.preset.starting .tool svg { animation: starting 1s ease-in-out infinite alternate; }
 @keyframes starting { to { opacity: 0.3; } }
 #web-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--surface); color-scheme: inherit; }
 #web-frame:not(.loaded) { visibility: hidden; }

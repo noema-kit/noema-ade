@@ -192,14 +192,23 @@
     </section>
     <section id="web-section" class="side-section" aria-label="Web" hidden>
       <header class="section-head" data-tauri-drag-region>
-        <form id="web-form" class="web-form">
-          <input id="web-address" placeholder="localhost:5173" aria-label="Address" autocomplete="off" spellcheck="false">
-        </form>
+        <button id="web-back" class="tool" type="button" title="Back" aria-label="Back" disabled>
+          <svg viewBox="0 0 16 16"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>
+        </button>
+        <button id="web-forward" class="tool" type="button" title="Forward" aria-label="Forward" disabled>
+          <svg viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
+        </button>
         <button id="web-again" class="tool" type="button" title="Reload" aria-label="Reload">
           <svg viewBox="0 0 16 16"><path d="M12.8 6.2A5 5 0 1 0 13 9.5M13 3v3.5H9.5"/></svg>
         </button>
-        <button id="web-outside" class="tool" type="button" title="Open in the browser" aria-label="Open in the browser">
-          <svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5L8 8M11.5 9.5v3c0 .6-.4 1-1 1h-7c-.6 0-1-.4-1-1v-7c0-.6.4-1 1-1h3"/></svg>
+        <form id="web-form" class="web-form">
+          <input id="web-address" placeholder="Address" aria-label="Address" autocomplete="off" spellcheck="false">
+        </form>
+        <button id="web-servers" class="tool" type="button" title="Servers" aria-label="Servers">
+          <svg viewBox="0 0 16 16"><path d="M3 3h10v4H3zM3 9h10v4H3zM5.5 5h.01M5.5 11h.01"/></svg>
+        </button>
+        <button id="web-more" class="tool" type="button" title="More" aria-label="More">
+          <svg class="dots" viewBox="0 0 16 16"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01"/></svg>
         </button>
         <button id="web-wide" class="tool" type="button" title="Fill the window" aria-label="Fill the window">
           <svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/></svg>
@@ -208,12 +217,14 @@
           <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
       </header>
-      <div id="web-served" class="section-bar served" hidden></div>
-      <iframe id="web-frame" title="Page" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads" hidden></iframe>
+      <div id="web-loading" class="web-loading" hidden></div>
+      <div id="web-stage" class="web-stage" hidden>
+        <iframe id="web-frame" title="Page" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"></iframe>
+      </div>
       <div id="web-empty" class="side-empty">
         <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c1.6 1.6 2.2 3.4 2.2 5.5S9.6 11.9 8 13.5C6.4 11.9 5.8 10.1 5.8 8S6.4 4.1 8 2.5z"/></svg>
-        <p class="lead">No page served here</p>
-        <p>Type an address, or click one in a chat.</p>
+        <p class="lead">No page open</p>
+        <p>Run a server, or type an address.</p>
         <ul id="web-presets" class="presets" aria-label="Servers to run" hidden></ul>
       </div>
     </section>

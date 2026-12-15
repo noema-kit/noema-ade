@@ -136,6 +136,24 @@ export async function run() {
     showList(true);
   }, 4);
 
+  // Web beside the long chat, and its Servers menu, which asks the core whether each server runs.
+  const web = () => document.querySelector<HTMLElement>('.window-tools [aria-label="Web"]')!;
+  await time("open and close Web", async () => {
+    web().click();
+    await until("Web", () => !document.getElementById("web-section")!.hidden);
+    await painted();
+    web().click();
+  }, 3);
+  web().click();
+  await until("Web", () => !document.getElementById("web-section")!.hidden);
+  await time("open the Servers menu", async () => {
+    document.getElementById("web-servers")!.click();
+    await until("the menu", () => document.querySelector(".side-menu"));
+    await painted();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  }, 3);
+  web().click();
+
   // A turn's stirring mark, moved by the page's frames, costs a frame nothing.
   const column = long.chat!.node.querySelector<HTMLElement>(".column")!;
   const mark = column.appendChild(Object.assign(document.createElement("div"), { className: "activity", innerHTML: '<span class="stir"><i></i><i></i><i></i></span><span class="doing">Working</span>' }));

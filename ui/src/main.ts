@@ -10,7 +10,7 @@ import { agentMark, AGENTS, icon, type ICONS } from "./app/icons";
 import { arrangeParts, partsFrom } from "./app/list";
 import { tick } from "./app/moods";
 import { answerCalls } from "./app/control";
-import { contextOf, openSession, openShell, runAway, serverIn, showPane } from "./app/panes";
+import { closePane, contextOf, openSession, openShell, runAway, serverIn, showPane } from "./app/panes";
 import { paneCall, send, showOutside, tauri } from "./app/requests";
 import { findStrays, reopen } from "./app/restore";
 import { paneName, readable } from "./app/sessions";
@@ -180,6 +180,16 @@ setupSide({
   async start(name, folder, command) {
     const running = await serverIn(name, folder);
     return running ? running.id : ((await runAway(name, folder, command))?.id ?? null);
+  },
+  running: async (name, folder) => Boolean(await serverIn(name, folder)),
+  async stop(name, folder) {
+    const shell = await serverIn(name, folder);
+    if (shell) closePane(shell);
+  },
+  async logs(name, folder) {
+    const shell = (await serverIn(name, folder)) ?? (await serverIn(name, folder, true));
+    if (shell) showPane(shell);
+    else toast(`${name} has not run here`);
   },
   // Notes on the changes go to the active session's chat, unless its terminal runs it.
   say(text) {

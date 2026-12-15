@@ -2752,20 +2752,48 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     typeIn(pane.term.textarea!, `python3 -c 'import http.server as h, socketserver as s; d=s.TCPServer(("127.0.0.1", 0), h.SimpleHTTPRequestHandler); print("serving", d.server_address[1], flush=True); d.serve_forever()'\r`);
     const port = (await until("the server's port", () => /serving (\d+)/.exec(screenText(0))))[1];
     one('.window-tools [aria-label="Web"]').click();
-    await until("its page", () => ($("web-frame") as HTMLIFrameElement).src === `http://localhost:${port}/`);
-    const chips = all("#web-served .port").map((chip) => chip.textContent).join();
-    expect(chips === `site,localhost:${port}` && !$("web-frame").hidden && $("web-address").value === `localhost:${port}`, `Web showed ${chips} at ${$("web-address").value}`);
-    // Another address on this Mac shows there too, as typed.
+    const frame = $("web-frame") as HTMLIFrameElement;
+    await until("its page", () => frame.src === `http://localhost:${port}/`);
+    expect(!$("web-stage").hidden && $("web-address").value === `localhost:${port}`, `Web showed ${$("web-address").value}`);
+    // The Servers menu lists the launch file's servers, each to run, then the other ports the pane serves, the one shown checked.
+    const listed = async () => {
+      $("web-servers").click();
+      const box = await until("the Servers menu", () => document.querySelector<HTMLElement>(".side-menu"));
+      return { box, rows: all(".item", box).map((item) => `${one(".label", item).textContent}${item.getAttribute("aria-checked") === "true" ? "✓" : ""}${item.querySelector(".state.on") ? "■" : ""}`).join() };
+    };
+    const away = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    let menu = await listed();
+    expect(menu.rows === `site,localhost:${port}✓,Edit launch.json`, `the Servers menu read ${menu.rows}`);
+    away();
+    // Another address on this Mac shows there too, as typed, and Back and Forward walk the pages shown.
     $("web-address").value = `127.0.0.1:${port}/README`;
     $("web-form").requestSubmit();
-    await until("the address typed", () => ($("web-frame") as HTMLIFrameElement).src === `http://127.0.0.1:${port}/README`);
-    // The server named runs from Web in a shell of its own in the background, and its page shows once it is served.
-    all("#web-served .port").find((chip) => chip.textContent === "site")!.click();
-    await until("the server's page", () => ($("web-frame") as HTMLIFrameElement).src === `http://localhost:${site}/`, 20000);
+    await until("the address typed", () => frame.src === `http://127.0.0.1:${port}/README`);
+    $("web-back").click();
+    await until("the page before", () => frame.src === `http://localhost:${port}/` && !$("web-forward").disabled);
+    $("web-forward").click();
+    await until("the page after", () => frame.src === `http://127.0.0.1:${port}/README` && $("web-forward").disabled);
+    // A viewport draws the page at a phone's size, scaled to the panel.
+    $("web-more").click();
+    all(".side-menu .item").find((item) => item.textContent?.includes("Phone"))!.click();
+    expect($("web-stage").classList.contains("sized") && frame.style.width === "390px", "the page was not drawn at a phone's size");
+    $("web-more").click();
+    all(".side-menu .item").find((item) => item.textContent?.includes("Responsive"))!.click();
+    // The server named runs from the menu in a shell of its own in the background, and its page shows once it is served.
+    await until("the menu gone", () => !document.querySelector(".side-menu"));
+    menu = await listed();
+    all(".item", menu.box).find((item) => one(".label", item).textContent === "site")!.click();
+    await until("the server's page", () => frame.src === `http://localhost:${site}/`, 20000);
     const server = panes.find((open) => open.name === "site");
     expect(Boolean(server?.away && !server.tab.isConnected && state.active === pane), "the server's shell took a tab or the keys");
-    all(".node", $("open-list")).find((node) => one(".title", node).textContent === "site")!.click();
-    await until("the server's tab", () => server!.tab.isConnected);
+    menu = await listed();
+    expect(menu.rows === `site✓■,localhost:${port},Stop all servers,Edit launch.json`, `the Servers menu read ${menu.rows} with the server running`);
+    away();
+    // Its logs are its shell, which takes a tab.
+    await until("the menu gone", () => !document.querySelector(".side-menu"));
+    $("web-more").click();
+    all(".side-menu .item").find((item) => item.textContent?.includes("Server logs"))!.click();
+    await until("the server's tab", () => server!.tab.isConnected && titles("open-list").includes("site"));
     one(".close", server!.tab).click();
     one('[aria-label="Close Web"]').click();
     one(".close", pane.tab).click();

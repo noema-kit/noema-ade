@@ -30,6 +30,8 @@ interface Parts {
   "web-address": HTMLInputElement;
   "web-form": HTMLFormElement;
   "web-frame": HTMLIFrameElement;
+  "web-back": HTMLButtonElement;
+  "web-forward": HTMLButtonElement;
   "routine-name": HTMLInputElement;
   "routine-folder": HTMLInputElement;
   "routine-minute": HTMLInputElement;

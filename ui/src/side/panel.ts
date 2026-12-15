@@ -30,6 +30,12 @@ export interface SideLent {
   start(name: string, folder: string, command: string): Promise<number | null>;
   /** The ports a pane serves. */
   servedBy(pane: number): Promise<number[]>;
+  /** Whether the server `name` of `folder` runs in its shell. */
+  running(name: string, folder: string): Promise<boolean>;
+  /** Stops the server `name` of `folder`, closing its shell. */
+  stop(name: string, folder: string): Promise<void>;
+  /** Brings the shell the server `name` of `folder` runs or ran in into view. */
+  logs(name: string, folder: string): Promise<void>;
 }
 
 /** What the panel follows: the folder a pane works in, and for an agent's pane, its session. */

@@ -288,6 +288,11 @@ export function setupSide(given: SideLent) {
     read: async (path) => (await shared.lent.files("read", { path }).catch(() => null))?.file?.text ?? null,
     start: (name, folder, command) => shared.lent.start(name, folder, command),
     servedBy: (pane) => shared.lent.servedBy(pane),
+    running: (name, folder) => shared.lent.running(name, folder),
+    stop: (name, folder) => shared.lent.stop(name, folder),
+    logs: (name, folder) => shared.lent.logs(name, folder),
+    edit: (path) => openTarget(path),
+    tell: (text) => shared.lent.toast(text),
     icon: (name) => shared.lent.icon(name),
   });
   onChanges(filesChanged);
