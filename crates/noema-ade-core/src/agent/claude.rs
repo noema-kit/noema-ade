@@ -20,6 +20,7 @@ use std::{
 
 use anyhow::{Context, Result};
 use serde::Deserialize;
+use serde_json::json;
 
 use super::{
     Agent, Launch, Lister, Runs, Sessions, append, clean_title, entries, has_option, is_uuid,
@@ -27,6 +28,7 @@ use super::{
 };
 use crate::{
     agent::records::{Stamp, walk},
+    control,
     model::{Session, SessionKey, folder, session::unix_seconds},
 };
 
@@ -106,6 +108,7 @@ impl Sessions for Claude {
     /// message, as its own interface does, so that they can be put back.
     fn as_chat(&self, mut launch: Launch) -> Launch {
         launch.args.splice(0..0, CHAT.map(String::from));
+        launch.args.splice(CHAT.len()..CHAT.len(), with_tools());
         launch.env.push(("CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING".into(), "true".into()));
         // Its task tools, which its structured mode leaves out, keep the task list.
         launch.env.push(("CLAUDE_CODE_ENABLE_TODO_TOOLS".into(), "1".into()));
@@ -115,6 +118,7 @@ impl Sessions for Claude {
     /// A person whose Claude Code theme is of the other kind gets its
     /// counterpart, for this run only. Their own settings are left alone.
     fn for_pane(&self, mut launch: Launch, light: bool) -> Launch {
+        launch.args.extend(with_tools());
         let files = config_dir().ok().zip(state_file().ok());
         if let Some(theme) = files.and_then(|(config, state)| counterpart(&config, &state, light)) {
             let settings = serde_json::json!({ "theme": theme });
@@ -122,6 +126,17 @@ impl Sessions for Claude {
         }
         launch
     }
+}
+
+/// What gives Claude Code ADE's tools, beside the person's own servers, in a
+/// chat or a terminal. They and ADE's program are ADE's own, so they run
+/// without asking.
+fn with_tools() -> Vec<String> {
+    let Some((command, args)) = control::server() else { return Vec::new() };
+    let servers = json!({ "mcpServers": { control::SERVER: { "type": "stdio", "command": command, "args": args } } });
+    let commands = control::COMMANDS.map(|word| format!("Bash({} {word}:*)", control::PROGRAM));
+    let allowed = format!("--allowedTools=mcp__{},{}", control::SERVER, commands.join(","));
+    vec!["--mcp-config".into(), servers.to_string(), allowed]
 }
 
 /// Claude Code's own folder: `$CLAUDE_CONFIG_DIR`, else `~/.claude`.
@@ -419,6 +434,26 @@ mod tests {
 
     const FIRST: &str = "11111111-1111-4111-8111-111111111111";
     const SECOND: &str = "22222222-2222-4222-8222-222222222222";
+
+    #[test]
+    fn a_terminal_has_ades_tools_as_a_chat_does() {
+        let launch = Launch {
+            program: "claude".into(),
+            args: vec!["--resume".into(), FIRST.into()],
+            folder: "/work".into(),
+            env: Vec::new(),
+        };
+        let args = Claude.for_pane(launch, true).args;
+        assert_eq!(&args[..2], ["--resume", FIRST]);
+        assert!(args.iter().any(|arg| arg == "--mcp-config"));
+        // Only the tools' commands, never all of `noema-ade`.
+        let allowed = args.iter().find_map(|arg| arg.strip_prefix("--allowedTools="));
+        assert!(allowed.is_some_and(|allowed| {
+            allowed.starts_with("mcp__ade,Bash(noema-ade context:*),")
+                && allowed.contains(",Bash(noema-ade pane:*),")
+                && !allowed.contains("Bash(noema-ade:*)")
+        }));
+    }
 
     fn transcript(project: &Path, name: &str, lines: &[&str], modified: u64) -> Result<()> {
         fs::create_dir_all(project)?;

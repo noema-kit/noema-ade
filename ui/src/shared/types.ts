@@ -350,6 +350,8 @@ export interface FilesReply {
   more?: number;
   /** The folder or file chosen in the system's panel, unless the person cancelled. */
   chosen?: string;
+  /** Each path asked about as the system names it, with `~` and links followed. */
+  paths?: string[];
 }
 
 /** A stretch of an edit: where it starts before and after, and its lines, each led by a space, `-` or `+`. */

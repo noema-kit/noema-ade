@@ -34,6 +34,9 @@ export async function send<Reply = unknown>(route: string, request: unknown): Pr
 }
 
 export const paneCall = (command: string, args: object) => send<PaneReply>("pane", { command, args });
+
+/** Each path as the system names it, with `~` and links followed, so two spellings of one folder compare equal; as given where that fails. */
+export const realPaths = async (paths: string[]) => (await send<FilesReply>("files", { command: "real", args: { paths } }).catch(() => null))?.paths ?? paths;
 /** Shows a file or a folder in the Finder, or opens an address in the browser. */
 export const showOutside = (path: string) => send("files", { command: "outside", args: { path } }).catch(complain);
 

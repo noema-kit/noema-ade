@@ -27,7 +27,7 @@ pub fn list(map: &Map, unassigned: bool, query: Option<&str>) -> Result<()> {
         .iter()
         .filter(|session| !unassigned || session.domains.is_empty())
         .filter(|session| matches(session));
-    print::sessions(&snapshot, shown, |_| None);
+    print!("{}", print::sessions(&snapshot, shown, |_| None));
     Ok(())
 }
 
@@ -38,10 +38,11 @@ pub fn search(map: &Map, text: &str) -> Result<()> {
     let hits = Texts::default().find(map.homes(), text)?;
     let hits: HashMap<_, _> = hits.iter().map(|hit| (&hit.key, hit)).collect();
     let shown = snapshot.sessions.iter().filter(|session| hits.contains_key(&session.key));
-    print::sessions(&snapshot, shown, |session| {
+    let text = print::sessions(&snapshot, shown, |session| {
         let hit = hits.get(&session.key)?;
         Some(format!("{}× {}[{}]{}", hit.count, hit.before, hit.found, hit.after))
     });
+    print!("{text}");
     Ok(())
 }
 

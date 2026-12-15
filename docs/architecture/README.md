@@ -17,6 +17,7 @@ How ADE is built. [Design](../design/README.md) says what it does.
 | [Usage](usage.md) | Tokens from the agents' records, and plan limits |
 | [Search](search.md) | What was said in each session |
 | [Monitor](monitor.md) | What the machine is doing |
+| [Tools](tools.md) | What agents ask of the running ADE, as `noema-ade` commands and an MCP server |
 
 ## Crates
 
@@ -37,7 +38,7 @@ flowchart LR
 | Part | Role |
 | --- | --- |
 | `noema-ade-core` | Everything ADE knows and does. No window, no arguments, no printing. |
-| `noema-ade-cli` | The commands, what they print, and a local server that gives the interface to a browser. The commands are in `src/commands/`: `sessions`, `domains`, `routines`, `usage`, `monitor` and `serve`, the local server. At the crate's root, `cli.rs` holds the arguments, `find.rs` finds the domain or session a person named, and `print.rs` what the commands print. |
+| `noema-ade-cli` | The commands, what they print, and a local server that gives the interface to a browser. The commands are in `src/commands/`: `sessions`, `domains`, `routines`, `usage`, `monitor`, `serve`, the local server, and `mcp`, the tools' MCP server. At the crate's root, `cli.rs` holds the arguments, `tools.rs` the [tools](tools.md) agents use, `find.rs` finds the domain or session a person named, and `print.rs` what the commands print. |
 | `noema-ade` | The Tauri window. Given a command, it hands it to the CLI library, so one program is both the app and the command-line tool. Its `notify` tells macOS, under ADE's own name, of an agent that waits or finished while the window was away; a page in a browser uses the web's notifications instead. |
 | `ui/` | HTML, CSS and TypeScript with no framework, which Vite builds into `ui/dist`. [Interface files](#interface-files) lists them. |
 
@@ -58,6 +59,7 @@ flowchart LR
 | `files`, `files::git`, `files::written`, `files::target` | Folders, files to read and save, every file's name and where text occurs, a repository's changes against a base, its worktrees, the files a session's agent wrote, and what other programs ask the window to show. |
 | `system`, `system::monitor`, `system::processes`, `system::fonts` | This machine. `system::monitor` and `system::processes` hold what the machine is doing: processors, memory, graphics, disks and network, every process, and what each pane's processes add up to. `system::fonts` holds the installed typefaces, read once: which share one width, and which draw prompt icons. |
 | `host`, `host::ssh`, `host::config`, `host::record`, `host::monitor`, `host::secret` | The machines reached over SSH: the hosts of the person's `ssh` config and those added in ADE, the commands that open a shell or run an agent there, scripts asked of a host in the background, and a host's readings for the Monitor. `host::ssh` runs `ssh`, `host::config` reads the person's `ssh` config, `host::record` reads a Claude Code record on a host, `host::monitor` takes a host's readings, and `host::secret` keeps its password. |
+| `control` | The socket a pane's `noema-ade` reaches the running ADE through, and the calls it holds for the page, as [Tools](tools.md) tells. |
 | `ade`, `ade::routines` | One running ADE: the map behind a lock, the panes, the usage as last read, and the machine's readings. `ade::routines` runs the routines that are due and follows each run. |
 
 ## Interface files
@@ -67,7 +69,7 @@ flowchart LR
 | Folder | Holds |
 | --- | --- |
 | `main.ts` | The entry: sets every part up, reopens the last run, and lends the self-test and the screenshot script what they drive |
-| `app/` | The window as a whole. `state.ts` holds what several modules change, `requests.ts` the calls to the core and `snapshot.ts` draws each answer. `list.ts`, `rows.ts`, `search.ts`, `sessions.ts` and `moods.ts` make the session list, `panel.ts` the domain panel, `starter.ts` and `picker.ts` start and add sessions, `routines.ts` draws the routines and their sheet, and `domains.ts`, `views.ts` and `carry.ts` the map's gestures, the views and dragging. `panes.ts`, `tiling.ts` and `restore.ts` open, lay out and keep panes, `terminal.ts`, `redraw.ts`, `dress.ts`, `find.ts` and `links.ts` run their terminals, `chats.ts` their chats, and `shortcuts.ts` and `commands.ts` the keys and the command center. `icons.ts` and `toast.ts` draw icons and notices |
+| `app/` | The window as a whole. `state.ts` holds what several modules change, `requests.ts` the calls to the core and `snapshot.ts` draws each answer. `list.ts`, `rows.ts`, `search.ts`, `sessions.ts` and `moods.ts` make the session list, `panel.ts` the domain panel, `starter.ts` and `picker.ts` start and add sessions, `routines.ts` draws the routines and their sheet, and `domains.ts`, `views.ts` and `carry.ts` the map's gestures, the views and dragging. `panes.ts`, `tiling.ts` and `restore.ts` open, lay out and keep panes, `terminal.ts`, `redraw.ts`, `dress.ts`, `find.ts` and `links.ts` run their terminals, `chats.ts` their chats, `control.ts` answers what agents ask of the window, and `shortcuts.ts` and `commands.ts` the keys and the command center. `icons.ts` and `toast.ts` draw icons and notices |
 | `map/` | `map.ts` runs the map and hands its drawing to the theme's painter |
 | `chat/` | `chat.ts` and `compose.ts`: a session's chat and its composer |
 | `side/` | `side.ts` runs the side panel, with `changes.ts`, `browse.ts` and `web.ts` for its sections, `editor.ts` its editor, `live.ts` its Markdown live preview, and `panel.ts` for what they share |
@@ -95,7 +97,7 @@ sequenceDiagram
     M-->>UI: Snapshot: domains, links, sessions, missing
 ```
 
-Every rule lives in the core: a refused link, a domain's count, which sessions are missing. The window and the server pass the same routes through unchanged, `map`, `pane`, `chat`, `files`, `usage`, `limits`, `search`, `monitor`, `hosts`, `fonts` and `schedule`, so the interface behaves the same in both. A snapshot equal to the one on screen is not drawn again. An agent whose records cannot be read, say mid-update, keeps the sessions last read, so the others stay listed and ADE still starts.
+Every rule lives in the core: a refused link, a domain's count, which sessions are missing. The window and the server pass the same routes through unchanged, `map`, `pane`, `chat`, `files`, `usage`, `limits`, `search`, `monitor`, `hosts`, `fonts`, `schedule` and `control`, so the interface behaves the same in both. A snapshot equal to the one on screen is not drawn again. An agent whose records cannot be read, say mid-update, keeps the sessions last read, so the others stay listed and ADE still starts.
 
 ## Local server
 

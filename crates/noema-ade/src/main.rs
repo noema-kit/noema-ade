@@ -18,6 +18,7 @@ use noema_ade_cli::Cli;
 use noema_ade_core::{
     Ade, Snapshot,
     chat::{Reply as ChatReply, Request as ChatRequest},
+    control::{Request as ControlRequest, Waiting},
     files::{self, Reply as FilesReply, Request as FilesRequest, Target},
     host::{Reply as HostReply, Request as HostRequest},
     map::Request as MapRequest,
@@ -62,6 +63,15 @@ async fn pane(ade: State<'_, Arc<Ade>>, request: PaneRequest) -> Result<PaneRepl
 #[tauri::command]
 async fn chat(ade: State<'_, Arc<Ade>>, request: ChatRequest) -> Result<ChatReply, String> {
     waiting(&ade, move |ade| ade.chat(request)).await
+}
+
+/// The calls other programs made of ADE, which the page answers.
+#[tauri::command]
+async fn control(
+    ade: State<'_, Arc<Ade>>,
+    request: ControlRequest,
+) -> Result<Vec<Waiting>, String> {
+    waiting(&ade, move |ade| Ok(ade.control(request))).await
 }
 
 #[tauri::command]
@@ -191,11 +201,15 @@ fn main() -> Result<()> {
     noema_ade_core::host::answer_if_asked();
     let cli = Cli::parse();
     if let Some(command) = cli.command {
-        return noema_ade_cli::run(cli.store.as_deref(), command);
+        return noema_ade_cli::run(cli.store.as_deref(), command, cli.json);
     }
 
     let ade = Ade::open(cli.store.as_deref())?;
     ade.schedule();
+    // Without calls the window still works, so a socket it cannot take is only told of.
+    if let Err(error) = ade.listen() {
+        eprintln!("{error:#}");
+    }
     // `scripts/selftest.sh` sets this, along with fixtures for everything the
     // app reads.
     let selftest = env::var("NOEMA_ADE_SELFTEST").ok();
@@ -238,6 +252,7 @@ fn main() -> Result<()> {
             map,
             pane,
             chat,
+            control,
             usage,
             limits,
             search,

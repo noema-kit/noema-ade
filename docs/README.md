@@ -24,5 +24,6 @@
   - [Usage](architecture/usage.md): tokens and plan limits
   - [Search](architecture/search.md): what was said
   - [Monitor](architecture/monitor.md): what the machine is doing
+  - [Tools](architecture/tools.md): `noema-ade` commands and the MCP server agents use
 - [Themes](themes.md): how to make a theme
 - [Development](development.md): building, testing and releasing

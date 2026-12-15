@@ -8,7 +8,8 @@ import { $ } from "../shared/dom";
 import { shared } from "../side/panel";
 import { closeMenu } from "../shared/menu";
 import { binding, makeComposer } from "../chat/compose";
-import { sideTiming } from "../side/side";
+import { sectionShown, sideTiming } from "../side/side";
+import { serverIn } from "../app/panes";
 import { EditorView } from "@codemirror/view";
 import type { ILink, Terminal } from "@xterm/xterm";
 import { mac } from "../shared/keys";
@@ -2740,6 +2741,64 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the server's tab", () => server!.tab.isConnected);
     one(".close", server!.tab).click();
     one('[aria-label="Close Web"]').click();
+    one(".close", pane.tab).click();
+    await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+  }],
+  ["`noema-ade` in a pane shows a file, waits to show one until the person comes back but drops the page of a server stopped meanwhile, and runs, reads and stops a server, telling what its page took the place of, and refuses a pane that is gone", async () => {
+    $("new-shell").click();
+    await until("a shell", () => panes.at(-1)?.id != null);
+    const pane = newest();
+    const term = pane.term;
+    const said = () => screenText(pane);
+    await until("the shell's prompt", () => said().includes("$"));
+    // The fixture repository, beside the store the pane's own `noema-ade` reaches ADE through.
+    const site = 20000 + Math.floor(Math.random() * 20000);
+    const launch = `{ "configurations": [{ "name": "docs", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "${site}", "--bind", "127.0.0.1"], "port": ${site} }] }`;
+    typeIn(term.textarea!, `cd "$(dirname "$NOEMA_ADE_STORE")/repo" && mkdir -p .claude && printf '%s' '${launch}' > .claude/launch.json && noema-ade context\r`);
+    await until("the pane's context", () => said().includes(`${pane.keeper} · shell`) && said().includes("docs (:"));
+    expect(said().includes("The person is looking at this pane."), `context said:\n${said()}`);
+
+    // A call from a pane that is gone does nothing, an unmet wait fails, and the guide prints the skill.
+    typeIn(term.textarea!, `clear; NOEMA_ADE_PANE=gone noema-ade context; noema-ade pane wait ${pane.keeper} --text "$(echo ab)cd" --timeout 1; echo "waited $?"; noema-ade guide | head -2\r`);
+    await until("their answers", () => said().includes("waited ") && said().includes("name: noema-ade"));
+    expect(said().replaceAll("\n", "").includes("Your pane gone isn't open in ADE's window, so nothing was done"), `a gone pane's call said:\n${said()}`);
+    expect(said().includes("waited 1"), `an unmet wait said:\n${said()}`);
+
+    typeIn(term.textarea!, "noema-ade show README.md:3\r");
+    await until("the file at its line", () => document.querySelector("#files-docs .doc:not([hidden]) .cm-editor") && sideEditor().state.doc.lineAt(sideEditor().state.selection.main.head).number === 3);
+    await until("its answer", () => said().includes("Shown in Files."));
+    while ($("files-tabs").querySelector(".tab")) one(".tab [aria-label=Close]", $("files-tabs")).click();
+    $("files-close").click();
+
+    // Asked while the person is on the map, it waits for them to come back to the pane; a page held of a server stopped since is dropped.
+    typeIn(term.textarea!, "sleep 1; noema-ade show notes.md && noema-ade preview start docs && noema-ade preview stop docs\r");
+    key("1", { ctrlKey: true, metaKey: true });
+    await until("the map", () => state.view === "map");
+    await until("its answers", () => said().includes("Files shows it once the person comes to this pane.") && said().includes("Stopped docs."), 30000);
+    expect(said().replaceAll("\n", "").includes(`docs serves http://localhost:${site}/, shown in Web once the person comes to this pane.`), `the held page was told as:\n${said()}`);
+    expect(!sectionShown("files"), "Files showed while the person was on the map");
+    key("2", { ctrlKey: true, metaKey: true });
+    await until("the file held", () => sectionShown("files") && document.querySelector("#files-tabs .tab.on .name")?.textContent === "notes.md");
+    expect(($("web-frame") as HTMLIFrameElement).src !== `http://localhost:${site}/`, "the stopped server's page was shown");
+    while ($("files-tabs").querySelector(".tab")) one(".tab [aria-label=Close]", $("files-tabs")).click();
+    $("files-close").click();
+
+    // The panes list names this one as the caller's, and a server named in the launch file runs, its page told as taking the place of the changes, prints and stops.
+    typeIn(term.textarea!, "clear; noema-ade show --changes && noema-ade pane list && noema-ade preview start docs\r");
+    await until("the list", () => said().replaceAll("\n", "").includes(`${pane.keeper} · shell`) && said().replaceAll("\n", "").includes("· you"));
+    await until("the server's page", () => ($("web-frame") as HTMLIFrameElement).src === `http://localhost:${site}/`, 30000);
+    await until("its answer", () => said().replaceAll("\n", "").includes(`docs serves http://localhost:${site}/, shown in Web, in place of Changes.`));
+    const server = panes.find((open) => open.name === "docs");
+    expect(Boolean(server?.away && state.active === pane), "the server's shell took a tab or the keys");
+    // The same folder reached through a link names the same server.
+    typeIn(term.textarea!, "ln -s \"$PWD\" ../linked\r");
+    const linked = (server?.folder ?? "").replace(/\/repo$/, "/linked");
+    await until("the server through the link", async () => (await serverIn("docs", linked)) === server);
+    typeIn(term.textarea!, "clear; noema-ade pane read docs --lines 5 && noema-ade preview stop docs\r");
+    await until("what it printed, then its stop", () => said().includes(`port ${site}`) && said().includes("Stopped docs."));
+    expect(!panes.includes(server!), "the server's shell stayed");
+    one('[aria-label="Close Web"]').click();
+    typeIn(term.textarea!, "rm -r .claude ../linked\r");
     one(".close", pane.tab).click();
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],

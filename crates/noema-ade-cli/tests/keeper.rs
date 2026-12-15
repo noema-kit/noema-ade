@@ -33,7 +33,7 @@ fn alive(pid: &str) -> Result<bool> {
 #[test]
 fn a_keeper_runs_on_when_deck_lets_go_and_is_found_again() -> Result<()> {
     let room = tempfile::tempdir()?;
-    let keep = room.path().join("keep");
+    let store = room.path().join("deck.db");
     let program = PathBuf::from(env!("CARGO_BIN_EXE_noema-ade-cli"));
     let working = "printf '\\033]7501;state=working\\007'";
     let script = format!("{working}; echo pid=$$.; read line; echo \"got $line\"; exec sleep 600");
@@ -44,7 +44,7 @@ fn a_keeper_runs_on_when_deck_lets_go_and_is_found_again() -> Result<()> {
         env: Vec::new(),
     };
 
-    let panes = Panes::new(keep.clone(), program.clone());
+    let panes = Panes::new(&store, program.clone());
     let (pane, keeper) = panes.open(&launch, None, 24, 80, Kind::Agent)?;
     let text = read_until(&panes, pane, ".")?;
     let pid =
@@ -54,7 +54,7 @@ fn a_keeper_runs_on_when_deck_lets_go_and_is_found_again() -> Result<()> {
     thread::sleep(Duration::from_millis(500));
     ensure!(alive(pid)?, "the program stopped with ADE");
 
-    let again = Panes::new(keep, program);
+    let again = Panes::new(&store, program);
     let (pane, kept) = again.attach(&keeper, 30, 100)?.here().context("the keeper was gone")?;
     ensure!(kept.contains("pid="), "{kept:?}");
     again.write(pane, b"back\n")?;
@@ -89,7 +89,7 @@ fn a_chats_agent_finishes_the_turn_deck_left_it_in_and_then_ends() -> Result<()>
             args: vec!["-c".into(), script],
             env: Vec::new(),
         };
-        let panes = Panes::new(room.path().join("keep"), program.clone());
+        let panes = Panes::new(&room.path().join("deck.db"), program.clone());
         let (pane, _) = panes.open(&launch, None, 24, 80, Kind::Chat)?;
         let text = read_until(&panes, pane, ".")?;
         let pid =

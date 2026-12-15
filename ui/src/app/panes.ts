@@ -20,13 +20,13 @@ import { agentMark, AGENTS, icon } from "./icons";
 import { followLink, pastePaths, textLinks } from "./links";
 import { moodOf, seen, tick } from "./moods";
 import { fitPane } from "./redraw";
-import { paneCall } from "./requests";
+import { paneCall, realPaths } from "./requests";
 import { rememberSoon } from "./restore";
 import { rename } from "./rows";
 import { chatFirst, paneName, readable, renamer, sessionMenu } from "./sessions";
 import { shortcut } from "./shortcuts";
 import { run } from "./snapshot";
-import { keyOf, type Pane, panes, refOf, sessionByKey, shown, state, type TermPane } from "./state";
+import { keyOf, type Pane, panes, refOf, sessionByKey, showHeld, shown, state, type TermPane } from "./state";
 import { catchLateText, follow, macKey, menuKey, scheme, terminalName, type, wheel } from "./terminal";
 import { arrange, groups, leafOf, markSides, place, reveal, unplace } from "./tiling";
 import { complain, toast } from "./toast";
@@ -89,6 +89,7 @@ export function activate(pane: Pane) {
   for (const group of all) group.box?.node.classList.toggle("active", group.tabs.includes(pane) && all.length > 1);
   if (changed) followPane(pane);
   markSides();
+  showHeld(pane);
 }
 
 /** Shows a section of the side panel for `pane`, or hides it when it already shows for that pane. */
@@ -175,6 +176,31 @@ export async function openShell(folder?: string | null, how: Direction | "tab" =
   if (!reply) return null;
   pane.folder = reply.folder ?? folder;
   follow(pane);
+  return pane;
+}
+
+/**
+ * The running shell of the server `name` from the launch file of `folder`, or with `ended` one that has ended:
+ * servers of other folders may share its name, and one folder has several spellings, as `~/site` or a link.
+ */
+export async function serverIn(name: string, folder: string, ended = false) {
+  const named = panes.filter((pane) => pane.shell && pane.name === name && (ended || (!pane.ended && pane.id !== null)));
+  if (!named.length) return null;
+  const [real, ...theirs] = await realPaths([folder, ...named.map((pane) => pane.folder ?? "")]);
+  return named.find((_, at) => theirs[at] === real) ?? null;
+}
+
+/** Runs `command` in a new shell named `name` in `folder`, in the background from the start, as Run in background leaves one. */
+export async function runAway(name: string, folder: string, command: string) {
+  const pane = Object.assign(addPane(name, folder, null), { shell: true, name, away: true });
+  pane.node.remove();
+  const reply = await launch(pane, "shell", { folder });
+  if (!reply || pane.id === null) return null;
+  pane.folder = reply.folder ?? folder;
+  follow(pane);
+  await paneCall("background", { pane: pane.id, on: true });
+  await paneCall("write", { pane: pane.id, data: `${command}\r` });
+  rememberSoon();
   return pane;
 }
 

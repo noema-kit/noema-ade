@@ -45,6 +45,7 @@ export interface Pane {
   unseen?: boolean; // Whether it printed out of sight.
   fresh?: boolean; // Whether it finished out of sight.
   told?: string; // How it was marked last, so news of it is told once.
+  shows?: Map<string, () => unknown>; // What its agent asked the side panel to show while the person looked elsewhere, by place, shown once they look at it.
 }
 
 /**
@@ -183,3 +184,11 @@ export const keyOf = (session: Partial<SessionKey>) => `${session.agent}/${sessi
 export const refOf = (session: SessionKey): SessionKey => ({ agent: session.agent, id: session.id });
 export const domainById = (id: DomainId | null) => state.snapshot.domains.find((domain) => domain.id === id);
 export const sessionByKey = (key?: string | null) => state.snapshot.sessions.find((session) => keyOf(session) === key);
+
+/** Shows what `pane`'s agent asked the side panel to show, once the person looks at the pane. */
+export function showHeld(pane: Pane | null) {
+  const shows = pane?.shows;
+  if (!pane || !shows?.size || state.view !== "shell" || state.active !== pane) return;
+  pane.shows = undefined;
+  for (const show of shows.values()) show();
+}

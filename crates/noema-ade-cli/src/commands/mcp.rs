@@ -1,0 +1,333 @@
+//! `noema-ade mcp`: ADE's tools served to an agent over the Model Context
+//! Protocol, as lines of JSON-RPC on standard input and output.
+//!
+//! Each tool is one of the commands in [`TOOLS`], named by its words joined
+//! with `_`: it is described by that command's text and arguments, and a call
+//! is parsed as the command line parses the command, then answered as the
+//! command answers. A call may wait, so each runs on a thread of its own, and
+//! the answers go out a line at a time.
+
+use std::{
+    any::TypeId,
+    io::{self, BufRead, Write},
+    path::Path,
+    sync::Arc,
+    thread,
+};
+
+use anyhow::{Context, Result, bail};
+use clap::{CommandFactory, Parser};
+use parking_lot::Mutex;
+use serde_json::{Map, Value, json};
+
+use noema_ade_core::control;
+
+use crate::{
+    Cli,
+    tools::{self, TOOLS},
+};
+
+/// The versions of the protocol spoken, newest first.
+const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
+/// The tools that change more than what the window shows.
+const ACTING: [&str; 3] = ["preview_start", "preview_stop", "pane_send"];
+
+type Out = Arc<Mutex<io::Stdout>>;
+
+/// Serves the tools until the agent closes standard input. Calls come from
+/// the pane `pane`, if the agent runs in one.
+pub fn run(store: Option<&Path>, pane: Option<&str>) -> Result<()> {
+    let out: Out = Arc::new(Mutex::new(io::stdout()));
+    let (store, pane) = (store.map(Path::to_path_buf), pane.map(str::to_owned));
+    for line in io::stdin().lock().lines() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let Ok(message) = serde_json::from_str::<Value>(&line) else {
+            fail(&out, &Value::Null, -32700, "Parse error");
+            continue;
+        };
+        // A notification, as `notifications/initialized` or a cancellation, wants no answer.
+        let Some(id) = message.get("id").cloned() else { continue };
+        let params = message.get("params").cloned().unwrap_or(Value::Null);
+        match message["method"].as_str().unwrap_or_default() {
+            "initialize" => answer(&out, &id, &initialize(store.as_deref(), &params)),
+            "ping" => answer(&out, &id, &json!({})),
+            "tools/list" => answer(&out, &id, &json!({ "tools": list() })),
+            "tools/call" => {
+                let (out, store, pane) = (Arc::clone(&out), store.clone(), pane.clone());
+                thread::spawn(move || {
+                    answer(&out, &id, &called(store.as_deref(), pane.as_deref(), &params));
+                });
+            }
+            method => fail(&out, &id, -32601, &format!("No method `{method}`")),
+        }
+    }
+    Ok(())
+}
+
+fn answer(out: &Out, id: &Value, result: &Value) {
+    send(out, &json!({ "jsonrpc": "2.0", "id": id, "result": result }));
+}
+
+fn fail(out: &Out, id: &Value, code: i32, message: &str) {
+    send(
+        out,
+        &json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }),
+    );
+}
+
+fn send(out: &Out, message: &Value) {
+    let mut out = out.lock();
+    let _ = writeln!(out, "{message}");
+    let _ = out.flush();
+}
+
+/// What the server tells of itself: its version, and, as its instructions,
+/// what the skill that teaches its tools is for and where it is.
+fn initialize(store: Option<&Path>, params: &Value) -> Value {
+    let asked = params["protocolVersion"].as_str().unwrap_or_default();
+    let version = VERSIONS.iter().find(|version| **version == asked).unwrap_or(&VERSIONS[0]);
+    json!({
+        "protocolVersion": version,
+        "capabilities": { "tools": {} },
+        "serverInfo": { "name": "noema-ade", "title": "Noema ADE", "version": env!("CARGO_PKG_VERSION") },
+        "instructions": instructions(store),
+    })
+}
+
+fn instructions(store: Option<&Path>) -> String {
+    match control::skill(store) {
+        // The skill's path first: an agent may be shown only the start.
+        Ok((path, about)) => {
+            format!("Read the skill {} before first use.\n\n{about}", path.display())
+        }
+        Err(error) => format!("{error:#}"),
+    }
+}
+
+/// The name of the tool `words` run.
+fn name(words: &[&str]) -> String {
+    words.join("_")
+}
+
+/// The command `words` run, among ADE's own.
+fn command(words: &[&str]) -> Result<clap::Command> {
+    let mut command = Cli::command();
+    command.build();
+    for word in words {
+        command = command
+            .find_subcommand(word)
+            .cloned()
+            .with_context(|| format!("No command `{word}`"))?;
+    }
+    Ok(command)
+}
+
+/// The arguments of `command` a tool takes: those of its own, as global ones,
+/// such as `--store`, are the caller's to choose.
+fn arguments(command: &clap::Command) -> impl Iterator<Item = &clap::Arg> {
+    command
+        .get_arguments()
+        .filter(|arg| !arg.is_global_set() && !matches!(arg.get_id().as_str(), "help" | "version"))
+}
+
+/// Whether `arg` takes a whole number.
+fn counts(arg: &clap::Arg) -> bool {
+    let kind = arg.get_value_parser().type_id();
+    [TypeId::of::<u64>(), TypeId::of::<usize>(), TypeId::of::<u32>()]
+        .iter()
+        .any(|number| kind == *number)
+}
+
+/// Every tool, described by its command.
+fn list() -> Vec<Value> {
+    TOOLS
+        .iter()
+        .filter_map(|words| {
+            let command = command(words).ok()?;
+            let (mut properties, mut required) = (Map::new(), Vec::new());
+            for arg in arguments(&command) {
+                let id = arg.get_id().as_str();
+                properties.insert(id.into(), property(arg));
+                if arg.is_required_set() {
+                    required.push(id);
+                }
+            }
+            let name = name(words);
+            let about = command.get_long_about().or(command.get_about()).map(ToString::to_string);
+            let acts = ACTING.contains(&name.as_str());
+            Some(json!({
+                "name": name,
+                "description": about.unwrap_or_default(),
+                "inputSchema": { "type": "object", "properties": properties, "required": required },
+                "annotations": { "readOnlyHint": !acts, "destructiveHint": name == "preview_stop", "openWorldHint": false },
+            }))
+        })
+        .collect()
+}
+
+/// The schema of an argument: its kind, its help and its default.
+fn property(arg: &clap::Arg) -> Value {
+    let kind = if !arg.get_action().takes_values() {
+        "boolean"
+    } else if counts(arg) {
+        "integer"
+    } else {
+        "string"
+    };
+    let mut property = json!({ "type": kind });
+    if let Some(help) = arg.get_help() {
+        property["description"] = json!(help.to_string());
+    }
+    if let [default] = arg.get_default_values() {
+        let default = default.to_string_lossy();
+        property["default"] =
+            if kind == "integer" { json!(default.parse::<u64>().ok()) } else { json!(default) };
+    }
+    property
+}
+
+/// Answers a call of a tool: what it gives, or why it could not.
+fn called(store: Option<&Path>, pane: Option<&str>, params: &Value) -> Value {
+    let result = run_tool(store, pane, params);
+    let (text, failed) = match &result {
+        Ok(answer) => (tools::text(answer), false),
+        Err(error) => (format!("{error:#}"), true),
+    };
+    json!({ "content": [{ "type": "text", "text": text.trim_end() }], "isError": failed })
+}
+
+fn run_tool(store: Option<&Path>, pane: Option<&str>, params: &Value) -> Result<Value> {
+    let asked = params["name"].as_str().unwrap_or_default();
+    let words = TOOLS
+        .iter()
+        .find(|words| name(words) == asked)
+        .with_context(|| format!("No tool `{asked}`"))?;
+    let given = match &params["arguments"] {
+        Value::Object(given) => given.clone(),
+        Value::Null => Map::new(),
+        _ => bail!("The arguments are not an object"),
+    };
+    let line = command_line(words, &command(words)?, &given)?;
+    let cli =
+        Cli::try_parse_from(line).map_err(|error| anyhow::anyhow!(error.render().to_string()))?;
+    let command = cli.command.context("No command")?;
+    tools::answer(store, pane, command)
+}
+
+/// The command line that runs the tool `words` with the arguments given:
+/// its options first, then `--`, so no value is read as an option, then the
+/// values that go by place, in their order.
+fn command_line(
+    words: &[&str],
+    command: &clap::Command,
+    given: &Map<String, Value>,
+) -> Result<Vec<String>> {
+    let mut line: Vec<String> =
+        ["noema-ade"].iter().chain(words).map(ToString::to_string).collect();
+    let mut placed = Vec::new();
+    let known: Vec<_> = arguments(command).collect();
+    for (key, value) in given {
+        let arg = known
+            .iter()
+            .find(|arg| arg.get_id().as_str() == key)
+            .with_context(|| format!("No argument `{key}`"))?;
+        let value = match value {
+            Value::Null => continue,
+            Value::String(text) => text.clone(),
+            Value::Bool(_) | Value::Number(_) => value.to_string(),
+            _ => bail!("`{key}` takes one value"),
+        };
+        if arg.is_positional() {
+            placed.push((arg.get_index().unwrap_or_default(), value));
+        } else if !arg.get_action().takes_values() {
+            if value == "true" {
+                line.push(format!("--{}", arg.get_long().unwrap_or(key)));
+            }
+        } else {
+            line.extend([format!("--{}", arg.get_long().unwrap_or(key)), value]);
+        }
+    }
+    placed.sort_by_key(|(at, _)| *at);
+    line.push("--".into());
+    line.extend(placed.into_iter().map(|(_, value)| value));
+    Ok(line)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tool(name: &str) -> Value {
+        list().into_iter().find(|tool| tool["name"] == name).unwrap_or_default()
+    }
+
+    #[test]
+    fn every_tool_is_described_by_its_command() {
+        assert_eq!(list().len(), TOOLS.len());
+        // A chat runs each without asking, as one of ADE's own commands.
+        assert!(TOOLS.iter().all(|words| control::COMMANDS.contains(&words[0])));
+        let show = tool("show");
+        assert!(
+            show["description"]
+                .as_str()
+                .is_some_and(|about| about.starts_with("Show a file at a line"))
+        );
+        assert_eq!(show["inputSchema"]["properties"]["focus"]["type"], "boolean");
+        assert_eq!(show["inputSchema"]["properties"]["path"]["type"], "string");
+        assert!(show["inputSchema"]["properties"].get("store").is_none());
+        let wait = tool("pane_wait");
+        assert_eq!(wait["inputSchema"]["required"], json!(["pane"]));
+        assert_eq!(
+            wait["inputSchema"]["properties"]["timeout"],
+            json!({ "type": "integer", "description": "The longest to wait, in seconds", "default": 120 })
+        );
+        assert_eq!(tool("pane_send")["annotations"]["readOnlyHint"], false);
+        assert_eq!(tool("session_read")["annotations"]["readOnlyHint"], true);
+    }
+
+    #[test]
+    fn a_call_reads_as_the_command_line_would_and_values_stay_values() -> Result<()> {
+        let words = ["pane", "send"];
+        let given = json!({ "pane": "site", "text": "-rf", "no_return": true });
+        let Value::Object(given) = given else { bail!("an object") };
+        let line = command_line(&words, &command(&words)?, &given)?;
+        assert_eq!(line, ["noema-ade", "pane", "send", "--no-return", "--", "site", "-rf"]);
+        let cli = Cli::try_parse_from(line)?;
+        let Some(crate::Command::Pane(tools::PaneCommand::Send(send))) = cli.command else {
+            bail!("pane send")
+        };
+        assert_eq!((send.pane.as_str(), send.text.as_str(), send.no_return), ("site", "-rf", true));
+        let Value::Object(wrong) = json!({ "colour": "red" }) else { bail!("an object") };
+        assert!(command_line(&words, &command(&words)?, &wrong).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn the_server_names_its_version_and_skill_and_refuses_what_it_does_not_know() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let store = dir.path().join("deck.db");
+        let known = initialize(Some(&store), &json!({ "protocolVersion": "2025-06-18" }));
+        assert_eq!(known["protocolVersion"], "2025-06-18");
+        // The instructions are where the skill is, then its description.
+        let skill = dir.path().join("skills/noema-ade/SKILL.md");
+        let told = known["instructions"].as_str().unwrap_or_default();
+        assert!(
+            told.starts_with(&format!("Read the skill {} before first use.", skill.display()))
+                && told.contains("\n\nWork inside Noema ADE"),
+            "{told}"
+        );
+        assert!(std::fs::read_to_string(&skill)?.starts_with("---\nname: noema-ade"));
+        assert_eq!(
+            initialize(Some(&store), &json!({ "protocolVersion": "1999-01-01" }))["protocolVersion"],
+            VERSIONS[0]
+        );
+        let failed = called(None, None, &json!({ "name": "launch_rockets", "arguments": {} }));
+        assert_eq!(failed["isError"], true);
+        assert_eq!(failed["content"][0]["text"], "No tool `launch_rockets`");
+        Ok(())
+    }
+}

@@ -44,7 +44,10 @@ pub(crate) use self::environment::{known as known_environment, login as login_en
 pub use self::keep::{Kind, run_if_asked as keep_if_asked};
 use self::output::Output;
 pub use self::request::{Fork, Reply, Request, Shell, Start, Stray};
-use crate::agent::{self, Launch};
+use crate::{
+    agent::{self, Launch},
+    control,
+};
 
 /// The command that runs the user's own shell in `folder`, as a new terminal
 /// tab would.
@@ -102,6 +105,8 @@ pub struct Panes {
     open: Mutex<HashMap<PaneId, Pane>>,
     /// The folder of the keepers' sockets.
     room: PathBuf,
+    /// The store of the ADE that opens them, which `noema-ade` in a pane uses too.
+    store: Option<PathBuf>,
     keeper: Keeper,
 }
 
@@ -130,15 +135,17 @@ struct Pane {
 }
 
 impl Panes {
-    /// Panes whose keepers listen in `room`, each run as `program`, which must
-    /// be one of ADE's own: they run as keepers when asked.
+    /// Panes of the ADE whose store is `store`, their keepers listening
+    /// beside it, each run as `program`, which must be one of ADE's own: they
+    /// run as keepers when asked.
     #[must_use]
-    pub fn new(room: PathBuf, program: PathBuf) -> Self {
-        Self::keeping(room, Keeper::Program(program))
+    pub fn new(store: &Path, program: PathBuf) -> Self {
+        let panes = Self::keeping(store.with_file_name("keep"), Keeper::Program(program));
+        Self { store: Some(store.to_path_buf()), ..panes }
     }
 
     fn keeping(room: PathBuf, keeper: Keeper) -> Self {
-        Self { last: AtomicU32::default(), open: Mutex::default(), room, keeper }
+        Self { last: AtomicU32::default(), open: Mutex::default(), room, store: None, keeper }
     }
 
     /// Runs `launch` on a new pseudoterminal, with `environment` instead of
@@ -152,7 +159,7 @@ impl Panes {
         cols: u16,
         kind: Kind,
     ) -> Result<(PaneId, String)> {
-        let command = command(launch, environment);
+        let mut command = command(launch, environment);
         // Missing, the program would be reported with every folder searched.
         ensure!(
             launch.program.contains('/') || on_path(&launch.program, command.get_env("PATH")),
@@ -168,6 +175,7 @@ impl Panes {
         let id = self.next();
         let started = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis();
         let name = format!("{started:x}-{}", id.0);
+        self.introduce(&mut command, &name);
         let socket = self.socket(&name);
         let stream = match &self.keeper {
             Keeper::Program(program) => start(program, &socket, kind, rows, cols, &command)?,
@@ -250,6 +258,29 @@ impl Panes {
 
     fn next(&self) -> PaneId {
         PaneId(self.last.fetch_add(1, Ordering::Relaxed) + 1)
+    }
+
+    /// Tells what a pane runs which pane it is, by its keeper's `name`, and
+    /// where ADE takes calls, and puts ADE's own program first on its `PATH`,
+    /// so `noema-ade` typed there, or run by an agent there, reaches this ADE.
+    fn introduce(&self, command: &mut CommandBuilder, name: &str) {
+        command.env(control::PANE, name);
+        command.env(control::SOCKET, self.room.join(control::NAME));
+        if let Some(store) = &self.store {
+            command.env(control::STORE, store);
+        }
+        if let Some(store) = self.room.parent() {
+            let mut path = vec![store.join(control::BIN)];
+            path.extend(command.get_env("PATH").map(env::split_paths).into_iter().flatten());
+            if let Ok(path) = env::join_paths(path) {
+                command.env("PATH", path);
+            }
+        }
+    }
+
+    /// The folder of the keepers' sockets.
+    pub(crate) fn room(&self) -> &Path {
+        &self.room
     }
 
     fn socket(&self, name: &str) -> PathBuf {

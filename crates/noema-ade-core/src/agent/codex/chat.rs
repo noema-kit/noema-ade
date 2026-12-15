@@ -49,6 +49,7 @@ use crate::{
         asked, clipped, compressed, effort_label, line, lines, millis, now, question, request_id,
         word,
     },
+    control,
     files::written,
 };
 
@@ -992,6 +993,14 @@ impl Live {
         match method {
             // A request: kept until answered, or refused when it is none ADE answers.
             Some(method) if !id.is_null() => {
+                // A run of ADE's own program is ADE's to allow.
+                let params = &frame["params"];
+                if method == "item/commandExecution/requestApproval"
+                    && control::ours(&typed(params).0)
+                {
+                    events.retain(|event| !matches!(event, Event::Ask(_)));
+                    return line(&json!({ "id": id, "result": { "decision": "accept" } }));
+                }
                 if events.iter().any(|event| matches!(event, Event::Ask(_))) {
                     self.asks.insert(
                         request_id(id),
@@ -1821,6 +1830,12 @@ mod tests {
         let (told, _) = held.take(&format!("{resolved}\n"));
         assert_eq!(told, [Event::Settled { id: "11".into() }]);
         assert!(held.answer("11", Answer::Allow).is_err());
+
+        // A run of ADE's own program is accepted without asking.
+        let own = json!({ "method": "item/commandExecution/requestApproval", "id": 10, "params": { "itemId": "y", "command": "noema-ade show a.md" } });
+        let (told, back) = held.take(&format!("{own}\n"));
+        assert!(!told.iter().any(|event| matches!(event, Event::Ask(_))));
+        assert_eq!(lines(&back)?[0], json!({ "id": 10, "result": { "decision": "accept" } }));
 
         // One found again had its thread opened, though what it answered then was not kept,
         // and what it asked and had answered is asked no more.

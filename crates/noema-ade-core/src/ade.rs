@@ -18,6 +18,7 @@ use parking_lot::Mutex;
 use crate::{
     agent::{self, Agent, Homes, claude},
     chat,
+    control::{self, Answer, Call, Desk, Waiting},
     files::{self, Written},
     host,
     map::{self, Map, Snapshot},
@@ -57,6 +58,8 @@ pub struct Ade {
     following: Mutex<HashSet<i64>>,
     /// Held while ADE looks for routines to run, so one look runs at a time.
     looking: Mutex<()>,
+    /// The calls other programs made, waiting for the page.
+    desk: Desk,
 }
 
 impl Ade {
@@ -72,7 +75,7 @@ impl Ade {
         let mut map = Map::open(&store, Homes::find()?)?;
         map.forget_unstored()?;
         // Keepers are this very program, started again to keep one pane.
-        let panes = Panes::new(store.with_file_name("keep"), env::current_exe()?);
+        let panes = Panes::new(&store, env::current_exe()?);
         let ade = Arc::new_cyclic(|me| Self {
             map: Arc::new(Mutex::new(map)),
             panes,
@@ -87,6 +90,7 @@ impl Ade {
             me: me.clone(),
             following: Mutex::default(),
             looking: Mutex::default(),
+            desk: Desk::default(),
         });
         // So Settings opens on figures at hand: the agents' records are read,
         // and the agents asked for their limits, while nobody is waiting.
@@ -109,6 +113,30 @@ impl Ade {
         }
         self.run_due()?;
         self.map.lock().snapshot()
+    }
+
+    /// Takes the calls other programs make, as `noema-ade` commands typed in
+    /// a pane and the tools of `noema-ade mcp`, on the socket among the
+    /// keepers', unless another ADE on the same store takes them already.
+    pub fn listen(&self) -> Result<()> {
+        control::listen(self.panes.room(), self.me.clone())
+    }
+
+    /// Answers the page about the calls waiting for it: those it takes, or
+    /// nothing once it answered one.
+    pub fn control(&self, request: control::Request) -> Vec<Waiting> {
+        match request {
+            control::Request::Take => self.desk.take(READ_WAIT),
+            control::Request::Answer { id, answer } => {
+                self.desk.answer(id, answer);
+                Vec::new()
+            }
+        }
+    }
+
+    /// Hands a call to the page and waits for its answer.
+    pub(crate) fn relay(&self, call: Call) -> Answer {
+        self.desk.relay(call)
     }
 
     /// The tokens the agents used. The first answer reads every record, so the

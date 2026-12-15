@@ -9,19 +9,40 @@ mod cli;
 mod commands;
 mod find;
 mod print;
+pub mod tools;
 
 use std::path::Path;
 
 use anyhow::Result;
-use noema_ade_core::{Ade, Map, files::Target};
+use noema_ade_core::{Ade, Map, control, files::Target};
 
 pub use self::cli::{Cli, Command, DomainCommand, RoutineCommand};
-use self::commands::{domains, monitor, routines, serve, sessions, usage};
+use self::commands::{domains, mcp, monitor, routines, serve, sessions, usage};
 
 /// Carries out one command against the store at `store`, or the per-user one.
-pub fn run(store: Option<&Path>, command: Command) -> Result<()> {
+/// A tool prints what it answers, as JSON where `json` asks.
+pub fn run(store: Option<&Path>, command: Command, json: bool) -> Result<()> {
     let map = || Map::at(store);
     match command {
+        tool @ (Command::Context
+        | Command::Show(_)
+        | Command::Preview(_)
+        | Command::Pane(_)
+        | Command::Session(_)) => {
+            let answer = tools::answer(store, control::pane().as_deref(), tool)?;
+            let text =
+                if json { serde_json::to_string_pretty(&answer)? } else { tools::text(&answer) };
+            println!("{}", text.trim_end());
+            // A wait that ran out fails, so `pane wait … && …` goes no further.
+            if answer["done"] == false {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
+        Command::Guide => {
+            print!("{}", control::guide());
+            Ok(())
+        }
         Command::Sessions { unassigned, query } => {
             sessions::list(&map()?, unassigned, query.as_deref())
         }
@@ -42,5 +63,6 @@ pub fn run(store: Option<&Path>, command: Command) -> Result<()> {
         Command::Domain(command) => domains::run(&mut map()?, command),
         Command::Routine(command) => routines::run(&mut map()?, command),
         Command::Serve { port, ui } => serve::run(Ade::open(store)?, &ui, port),
+        Command::Mcp { pane } => mcp::run(store, pane.or_else(control::pane).as_deref()),
     }
 }

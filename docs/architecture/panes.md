@@ -67,4 +67,4 @@ A shell on this Mac is looked at a moment after a line, a Control-C or a Control
 
 A desktop app starts without a terminal's `PATH`. ADE asks the login shell for its environment at startup, and again later if it did not answer in time, and runs every agent with it. A shell pane is a login shell, which makes that environment itself, so it starts from ADE's own, as in a terminal app: given what the profile already made, it would list every `PATH` folder twice, in another order.
 
-Every pane goes without the variables of whatever terminal started ADE, and has `TERM=xterm-256color`, `COLORTERM=truecolor` and `TERM_PROGRAM=NoemaADE`. A program missing from that `PATH` is named as such, rather than with every folder searched.
+Every pane goes without the variables of whatever terminal started ADE, and has `TERM=xterm-256color`, `COLORTERM=truecolor` and `TERM_PROGRAM=NoemaADE`, and `NOEMA_ADE_PANE`, `NOEMA_ADE_SOCKET`, `NOEMA_ADE_STORE` and `noema-ade` on its `PATH` for the [tools](tools.md). A program missing from that `PATH` is named as such, rather than with every folder searched.

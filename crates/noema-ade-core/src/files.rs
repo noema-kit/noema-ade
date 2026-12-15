@@ -84,6 +84,10 @@ pub enum Request {
     Names { folder: String },
     /// Where `text` occurs under `folder`, in either case.
     Grep { folder: String, text: String },
+    /// Each path as the system names it, with `~` and links followed, so
+    /// that two spellings of one folder compare equal; as given where
+    /// nothing is there.
+    Real { paths: Vec<String> },
     /// Opens a file or folder in its own app, as the Finder would. An app or
     /// a program is shown in its folder rather than run.
     Outside { path: String },
@@ -124,6 +128,8 @@ pub struct Reply {
     /// The folder or file chosen, unless the person cancelled.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chosen: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paths: Option<Vec<String>>,
 }
 
 /// When a file last changed, to the millisecond, and its length. A file that
@@ -245,6 +251,13 @@ pub fn handle(
         Request::Names { folder } => {
             let (names, more) = git::names(&from_label(&folder));
             (reply.names, reply.more) = (Some(names), Some(more));
+        }
+        Request::Real { paths } => {
+            let real = |path: &String| {
+                let path = from_label(path);
+                fs::canonicalize(&path).unwrap_or(path).display().to_string()
+            };
+            reply.paths = Some(paths.iter().map(real).collect());
         }
         Request::Grep { folder, text } => {
             let (matches, more) = git::grep(&from_label(&folder), &text)?;
@@ -430,6 +443,20 @@ mod tests {
             listing.entries.iter().map(|entry| (entry.name.as_str(), entry.dir)).collect();
         assert_eq!(names, [("Docs", true), ("src", true), ("A.md", false), ("b.txt", false)]);
         assert!(list(&base.join("gone")).missing);
+        Ok(())
+    }
+
+    #[test]
+    fn two_spellings_of_a_folder_name_one_real_path() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let real = fs::canonicalize(folder.path())?.join("site");
+        fs::create_dir(&real)?;
+        std::os::unix::fs::symlink(&real, folder.path().join("link"))?;
+        let paths = [folder.path().join("link"), real.clone(), folder.path().join("gone")]
+            .map(|path| path.display().to_string());
+        let reply = handle(Request::Real { paths: paths.to_vec() }, |_| Ok(Vec::new()))?;
+        let real = real.display().to_string();
+        assert_eq!(reply.paths, Some(vec![real.clone(), real, paths[2].clone()]));
         Ok(())
     }
 

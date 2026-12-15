@@ -1,17 +1,20 @@
 //! What the commands print.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    fmt::Write,
+};
 
 use chrono::{DateTime, Local};
 use noema_ade_core::{DomainId, Snapshot, map::SessionView};
 
-/// Prints one line per session: last activity, agent, ID, domains, folder and
+/// One line per session: last activity, agent, ID, domains, folder and
 /// title, and under it what `note` has to say of the session.
 pub fn sessions<'a>(
     snapshot: &Snapshot,
     shown: impl IntoIterator<Item = &'a SessionView>,
     note: impl Fn(&SessionView) -> Option<String>,
-) {
+) -> String {
     let names = names(snapshot);
     let rows: Vec<_> = shown
         .into_iter()
@@ -37,12 +40,15 @@ pub fn sessions<'a>(
     let width =
         |column: usize| rows.iter().map(|(row, _)| row[column].chars().count()).max().unwrap_or(0);
     let (agent, domains, folder) = (width(1), width(3), width(4));
+    let mut text = String::new();
     for ([updated, by, id, on, at, title], note) in &rows {
-        println!("{updated}  {by:agent$}  {id}  {on:domains$}  {at:folder$}  {title}");
+        let _ =
+            writeln!(text, "{updated}  {by:agent$}  {id}  {on:domains$}  {at:folder$}  {title}");
         if let Some(note) = note {
-            println!("    {note}");
+            let _ = writeln!(text, "    {note}");
         }
     }
+    text
 }
 
 /// Prints each root domain with its subdomains. A domain with several parent

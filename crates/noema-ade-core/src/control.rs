@@ -1,0 +1,444 @@
+//! What other programs ask of a running ADE: the `noema-ade` commands an
+//! agent or a person runs in a pane, and the tools `noema-ade mcp` gives an
+//! agent a chat runs.
+//!
+//! ADE listens on a socket among the keepers', in the folder only the user
+//! can open, so whoever may type into a pane may also call. Each call comes on
+//! a connection of its own as one line of JSON, naming the pane it comes from,
+//! the tool and its arguments, and is answered with one line. The tools act
+//! on the window, so the core hands each call to the page, which takes the
+//! calls waiting as it reads a pane's output and answers each by its number.
+//! A call no page takes in a few seconds is answered that no window is open.
+//!
+//! Every pane ADE opens names itself to what it runs by its keeper's name in
+//! [`PANE`], which outlives ADE as the keeper does, and the socket in
+//! [`SOCKET`]; its `PATH` starts with a folder holding `noema-ade`, ADE's own
+//! program, so a command typed there reaches this ADE.
+
+use std::{
+    collections::{HashMap, VecDeque},
+    env, fs,
+    io::{BufRead, BufReader, ErrorKind, Read, Write},
+    os::unix::{
+        fs::{DirBuilderExt, symlink},
+        net::{UnixListener, UnixStream},
+    },
+    path::{Path, PathBuf},
+    sync::{
+        Weak,
+        atomic::{AtomicU64, Ordering},
+        mpsc::{self, Sender},
+    },
+    thread,
+    time::Duration,
+};
+
+use anyhow::{Context, Result, anyhow, bail};
+use parking_lot::{Condvar, Mutex};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::{Ade, store};
+
+/// The variable naming the pane a program runs in, by its keeper's name.
+pub const PANE: &str = "NOEMA_ADE_PANE";
+/// The variable naming the socket of the ADE that opened the pane.
+pub const SOCKET: &str = "NOEMA_ADE_SOCKET";
+/// The variable naming the store of the ADE that opened the pane, which the
+/// session tools read.
+pub const STORE: &str = "NOEMA_ADE_STORE";
+/// The socket's name, among the keepers' sockets, whose names end in `.sock`
+/// and so never name this one.
+pub(crate) const NAME: &str = "ade.calls";
+/// The folder beside the store that holds `noema-ade`, put first on a pane's `PATH`.
+pub(crate) const BIN: &str = "bin";
+/// What a pane's `PATH` finds as ADE's program.
+pub(crate) const PROGRAM: &str = "noema-ade";
+
+/// The name an agent knows ADE's tools by, as `mcp__ade__show`.
+pub const SERVER: &str = "ade";
+/// The commands of `noema-ade` that are ADE's tools, and its guide to them:
+/// the only ones a chat's agent runs without asking.
+pub const COMMANDS: [&str; 6] = ["context", "show", "preview", "pane", "session", "guide"];
+/// The skill that teaches an agent the tools, written beside the store.
+const SKILL: &str = include_str!("../../../skills/noema-ade/SKILL.md");
+
+/// How long a call waits for a page to take it.
+const TAKEN: Duration = Duration::from_secs(5);
+/// How long a call a page took may run: the longest wait a tool offers, and some.
+const LONGEST: Duration = Duration::from_mins(10);
+/// The longest call read, in bytes.
+const LIMIT: u64 = 1 << 20;
+
+/// One call: the pane it comes from, if it comes from one, and the tool with
+/// its arguments.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Call {
+    #[serde(default)]
+    pub pane: Option<String>,
+    pub tool: String,
+    #[serde(default)]
+    pub args: Value,
+}
+
+/// What a call is answered with: what the tool gives, or why it could not.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Answer {
+    Ok(Value),
+    Error(String),
+}
+
+/// A call waiting for the page, by the number the page answers it by.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Waiting {
+    pub id: u64,
+    #[serde(flatten)]
+    pub call: Call,
+}
+
+/// What the page asks of the calls.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "command", content = "args", rename_all = "snake_case")]
+pub enum Request {
+    /// The calls waiting, once there are any or a while has passed.
+    Take,
+    /// Answers the call numbered `id`.
+    Answer {
+        id: u64,
+        #[serde(flatten)]
+        answer: Answer,
+    },
+}
+
+/// The calls waiting for the page, and those it took, until it answers.
+#[derive(Default)]
+pub(crate) struct Desk {
+    waiting: Mutex<VecDeque<Waiting>>,
+    came: Condvar,
+    answers: Mutex<HashMap<u64, Sender<Answer>>>,
+    last: AtomicU64,
+}
+
+impl Desk {
+    /// Hands `call` to the page and waits for its answer.
+    pub(crate) fn relay(&self, call: Call) -> Answer {
+        self.relay_within(call, TAKEN)
+    }
+
+    fn relay_within(&self, call: Call, taken: Duration) -> Answer {
+        let id = self.last.fetch_add(1, Ordering::Relaxed) + 1;
+        let (send, answered) = mpsc::channel();
+        self.answers.lock().insert(id, send);
+        self.waiting.lock().push_back(Waiting { id, call });
+        self.came.notify_all();
+        if let Ok(answer) = answered.recv_timeout(taken) {
+            return answer;
+        }
+        let untaken = {
+            let mut waiting = self.waiting.lock();
+            let before = waiting.len();
+            waiting.retain(|call| call.id != id);
+            waiting.len() < before
+        };
+        let answer = if untaken {
+            Err("No Noema ADE window is open to take this")
+        } else {
+            answered.recv_timeout(LONGEST).map_err(|_| "Noema ADE's window did not answer")
+        };
+        self.answers.lock().remove(&id);
+        answer.unwrap_or_else(|why| Answer::Error(why.into()))
+    }
+
+    /// The calls waiting, once there are any or `wait` has passed.
+    pub(crate) fn take(&self, wait: Duration) -> Vec<Waiting> {
+        let mut waiting = self.waiting.lock();
+        if waiting.is_empty() {
+            self.came.wait_for(&mut waiting, wait);
+        }
+        waiting.drain(..).collect()
+    }
+
+    /// Answers the call numbered `id`, unless it gave up waiting.
+    pub(crate) fn answer(&self, id: u64, answer: Answer) {
+        if let Some(send) = self.answers.lock().remove(&id) {
+            let _ = send.send(answer);
+        }
+    }
+}
+
+/// Listens for calls on the socket in `room`, the keepers' folder, for
+/// `ade`, unless another ADE on the same store listens there already, and
+/// puts ADE's program where a pane's `PATH` finds it.
+pub(crate) fn listen(room: &Path, ade: Weak<Ade>) -> Result<()> {
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(room)
+        .with_context(|| format!("Make {}", room.display()))?;
+    if let Some(store) = room.parent() {
+        link_program(&store.join(BIN))?;
+        write_skill(store)?;
+    }
+    let socket = room.join(NAME);
+    if UnixStream::connect(&socket).is_ok() {
+        eprintln!("Another Noema ADE takes calls at {}", socket.display());
+        return Ok(());
+    }
+    let _ = fs::remove_file(&socket);
+    let listener =
+        UnixListener::bind(&socket).with_context(|| format!("Listen on {}", socket.display()))?;
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { continue };
+            let ade = ade.clone();
+            // A call may wait on the person, so each has a thread of its own.
+            thread::spawn(move || {
+                if let Err(error) = answer(&ade, &stream) {
+                    eprintln!("A call to ADE: {error:#}");
+                }
+            });
+        }
+    });
+    Ok(())
+}
+
+/// Reads one call from `stream` and answers it.
+fn answer(ade: &Weak<Ade>, stream: &UnixStream) -> Result<()> {
+    let mut line = String::new();
+    BufReader::new(stream.take(LIMIT)).read_line(&mut line)?;
+    let answer = match serde_json::from_str::<Call>(&line) {
+        Ok(call) => match ade.upgrade() {
+            Some(ade) => ade.relay(call),
+            None => Answer::Error("Noema ADE is quitting".into()),
+        },
+        Err(error) => Answer::Error(format!("Not a call: {error}")),
+    };
+    let mut reply = serde_json::to_vec(&answer)?;
+    reply.push(b'\n');
+    let mut stream = stream;
+    stream.write_all(&reply)?;
+    Ok(())
+}
+
+/// Makes `folder` hold `noema-ade`, a link to this very program.
+fn link_program(folder: &Path) -> Result<()> {
+    let program = env::current_exe()?;
+    let link = folder.join(PROGRAM);
+    if fs::read_link(&link).is_ok_and(|to| to == program) {
+        return Ok(());
+    }
+    fs::create_dir_all(folder).with_context(|| format!("Make {}", folder.display()))?;
+    let _ = fs::remove_file(&link);
+    symlink(&program, &link).with_context(|| format!("Link {}", link.display()))
+}
+
+/// The skill that teaches an agent the tools, as `noema-ade guide` prints it.
+#[must_use]
+pub fn guide() -> &'static str {
+    SKILL
+}
+
+/// The skill beside the store at `store`, or the per-user one, and what it
+/// says it is for: its `description`, which tells an agent when to read it.
+pub fn skill(store: Option<&Path>) -> Result<(PathBuf, String)> {
+    let store = store::path(store)?;
+    let path = write_skill(store.parent().context("The store's folder")?)?;
+    Ok((path, described(SKILL)))
+}
+
+/// The `description` in the front matter of `skill`, on its line or, folded,
+/// on the indented lines after it.
+fn described(skill: &str) -> String {
+    let front = skill.split("---").nth(1).unwrap_or_default();
+    let mut lines = front.lines().skip_while(|line| !line.starts_with("description:"));
+    let first =
+        lines.next().and_then(|line| line.strip_prefix("description:")).unwrap_or_default().trim();
+    if !matches!(first, ">" | ">-" | "|" | "|-") {
+        return first.to_owned();
+    }
+    let folded = lines.take_while(|line| line.starts_with(' ')).map(str::trim);
+    folded.collect::<Vec<_>>().join(" ")
+}
+
+/// Writes the skill into `folder`, the store's, unless it holds it as it is.
+fn write_skill(folder: &Path) -> Result<PathBuf> {
+    let path = folder.join("skills/noema-ade/SKILL.md");
+    if fs::read_to_string(&path).is_ok_and(|kept| kept == SKILL) {
+        return Ok(path);
+    }
+    let dir = path.parent().context("The skill's folder")?;
+    fs::create_dir_all(dir).with_context(|| format!("Make {}", dir.display()))?;
+    fs::write(&path, SKILL).with_context(|| format!("Write {}", path.display()))?;
+    Ok(path)
+}
+
+/// ADE's tools as an MCP server an agent starts: this very program, run as
+/// `noema-ade mcp`. It learns its pane from [`PANE`], which the agent hands
+/// down from the pane's keeper.
+pub(crate) fn server() -> Option<(String, [&'static str; 1])> {
+    let program = env::current_exe().ok()?;
+    Some((program.to_str()?.to_owned(), ["mcp"]))
+}
+
+/// Whether `command` only runs one of ADE's [`COMMANDS`], as `noema-ade show
+/// notes.md`, which a chat's agent runs without asking: by the name a pane's
+/// `PATH` finds, or by a path to this very program, never a program of
+/// another's making that bears its name. Anything a shell would chain, pipe,
+/// redirect or substitute makes it another command.
+pub(crate) fn ours(command: &str) -> bool {
+    let mut words = command.split_whitespace().filter(|word| *word != "--json");
+    let program = words.next().unwrap_or_default();
+    (program == PROGRAM || is_this(Path::new(program)))
+        && words.next().is_some_and(|word| COMMANDS.contains(&word))
+        && !command.contains(['\n', ';', '&', '|', '`', '$', '<', '>', '(', ')'])
+}
+
+/// Whether the absolute `path` leads to this very program.
+fn is_this(path: &Path) -> bool {
+    let this = env::current_exe().and_then(fs::canonicalize);
+    path.is_absolute()
+        && matches!((fs::canonicalize(path), this), (Ok(path), Ok(this)) if path == this)
+}
+
+/// The socket of the ADE a call goes to: the one that opened the pane the
+/// caller runs in, else the one of the store at `store`, or the per-user one.
+pub fn socket(store: Option<&Path>) -> Result<PathBuf> {
+    if let Some(socket) = env::var_os(SOCKET).filter(|value| !value.is_empty()) {
+        return Ok(socket.into());
+    }
+    Ok(store::path(store)?.with_file_name("keep").join(NAME))
+}
+
+/// The pane the caller runs in, by its keeper's name, if it runs in one.
+#[must_use]
+pub fn pane() -> Option<String> {
+    env::var(PANE).ok().filter(|name| !name.is_empty())
+}
+
+/// Sends `call` to the ADE listening on `socket` and answers what the tool gave.
+pub fn call(socket: &Path, call: &Call) -> Result<Value> {
+    let stream = UnixStream::connect(socket).map_err(|error| match error.kind() {
+        ErrorKind::NotFound | ErrorKind::ConnectionRefused => {
+            anyhow!("Noema ADE isn't running, or is too old to take calls")
+        }
+        ErrorKind::PermissionDenied => {
+            anyhow!("A sandbox kept this from reaching Noema ADE: run it again outside the sandbox")
+        }
+        _ => anyhow!(error).context(format!("Reach {}", socket.display())),
+    })?;
+    let mut line = serde_json::to_vec(call)?;
+    line.push(b'\n');
+    (&stream).write_all(&line)?;
+    let mut reply = String::new();
+    BufReader::new(&stream).read_line(&mut reply)?;
+    if reply.is_empty() {
+        bail!("Noema ADE closed the call");
+    }
+    match serde_json::from_str(&reply).context("Read ADE's answer")? {
+        Answer::Ok(value) => Ok(value),
+        Answer::Error(why) => bail!(why),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use serde_json::json;
+
+    use super::*;
+
+    fn show() -> Call {
+        Call { pane: Some("p".into()), tool: "show".into(), args: json!({ "path": "a.rs" }) }
+    }
+
+    #[test]
+    fn the_skill_tells_what_it_is_for() {
+        assert!(described(SKILL).starts_with("Work inside Noema ADE"));
+        let folded = "---\nname: x\ndescription: >-\n  One\n  two.\nmore: y\n---\nBody";
+        assert_eq!(described(folded), "One two.");
+    }
+
+    #[test]
+    fn only_a_plain_run_of_ade_is_its_own() -> Result<()> {
+        assert!(ours("noema-ade show notes.md --line 3"));
+        assert!(ours("noema-ade --json pane list"));
+        let this = env::current_exe()?;
+        assert!(ours(&format!("{} session list", this.display())));
+        let others = [
+            "noema-ade show a; rm b",
+            "noema-ade show $(cat x)",
+            "noema-ade show a > b",
+            "noema-ade routine add",
+            "noema-ade domain delete Work",
+            "noema-ade --store x.db pane list",
+            "noema-ade",
+            "/tmp/made/noema-ade pane list",
+            "./noema-ade pane list",
+            "ls",
+            "",
+        ];
+        for other in others {
+            assert!(!ours(other), "{other}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_call_the_page_takes_is_answered_with_what_it_says() {
+        let desk = Arc::new(Desk::default());
+        let page = Arc::clone(&desk);
+        thread::spawn(move || {
+            let taken = page.take(Duration::from_secs(5));
+            assert_eq!(taken, [Waiting { id: 1, call: show() }]);
+            page.answer(1, Answer::Ok(json!({ "shown": true })));
+        });
+        assert_eq!(desk.relay(show()), Answer::Ok(json!({ "shown": true })));
+    }
+
+    #[test]
+    fn a_call_no_page_takes_says_no_window_is_open() {
+        let desk = Desk::default();
+        let answer = desk.relay_within(show(), Duration::from_millis(50));
+        assert_eq!(answer, Answer::Error("No Noema ADE window is open to take this".into()));
+        // It is no longer waiting, so a page that comes later does not take it.
+        assert!(desk.take(Duration::ZERO).is_empty());
+        assert!(desk.answers.lock().is_empty());
+    }
+
+    #[test]
+    fn a_call_taken_late_still_waits_for_its_answer() {
+        let desk = Arc::new(Desk::default());
+        let page = Arc::clone(&desk);
+        thread::spawn(move || {
+            let taken = page.take(Duration::from_secs(5));
+            thread::sleep(Duration::from_millis(100));
+            page.answer(taken[0].id, Answer::Error("No pane is named p".into()));
+        });
+        let answer = desk.relay_within(show(), Duration::from_millis(20));
+        assert_eq!(answer, Answer::Error("No pane is named p".into()));
+    }
+
+    #[test]
+    fn a_call_and_its_answer_cross_the_socket_as_lines() -> Result<()> {
+        let room = tempfile::tempdir()?;
+        let socket = room.path().join(NAME);
+        let listener = UnixListener::bind(&socket)?;
+        thread::spawn(move || -> Result<()> {
+            let (stream, _) = listener.accept()?;
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line)?;
+            let call: Call = serde_json::from_str(&line)?;
+            assert_eq!(call, show());
+            (&stream).write_all(b"{\"ok\":{\"shown\":true}}\n")?;
+            Ok(())
+        });
+        assert_eq!(super::call(&socket, &show())?, json!({ "shown": true }));
+        let Err(missing) = super::call(&room.path().join("gone.sock"), &show()) else {
+            bail!("a call with no ADE to answer it was answered");
+        };
+        assert_eq!(missing.to_string(), "Noema ADE isn't running, or is too old to take calls");
+        Ok(())
+    }
+}

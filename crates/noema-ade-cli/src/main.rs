@@ -11,7 +11,7 @@ fn main() -> Result<()> {
     noema_ade_core::host::answer_if_asked();
     let cli = Cli::parse();
     match cli.command {
-        Some(command) => noema_ade_cli::run(cli.store.as_deref(), command),
+        Some(command) => noema_ade_cli::run(cli.store.as_deref(), command, cli.json),
         None => Ok(Cli::command().print_help()?),
     }
 }

@@ -39,6 +39,7 @@ use crate::chat::{
     Picture, Question, Row, Said, Setting, State, Step, Task, Turn, asked, clipped, diff, line,
     now, request_id, word,
 };
+use crate::control;
 
 /// Reads what an agent tells of a session, an update at a time.
 struct Decoder {
@@ -223,6 +224,17 @@ impl Decoder {
     }
 }
 
+/// ADE's tools, for the agent to start beside the person's own servers. It
+/// hands them its own variables, the pane's among them.
+fn servers() -> Value {
+    control::server().map_or_else(
+        || json!([]),
+        |(command, args)| {
+            json!([{ "name": control::SERVER, "command": command, "args": args, "env": [] }])
+        },
+    )
+}
+
 /// What kind of work a tool call of ACP's `kind` is.
 fn does(kind: &str) -> Does {
     match kind {
@@ -242,6 +254,22 @@ fn state(status: Option<&str>) -> State {
         Some("failed") => State::Failed,
         Some("in_progress") => State::Running,
         _ => State::Pending,
+    }
+}
+
+/// The outcome of leave given, for this call or for all like it.
+fn allowed(options: &[Value], always: bool) -> Value {
+    let kinds =
+        if always { ["allow_always", "allow_once"] } else { ["allow_once", "allow_always"] };
+    picked(options, &kinds)
+}
+
+/// The outcome choosing the first of the options of `kinds` the agent offers.
+fn picked(options: &[Value], kinds: &[&str]) -> Value {
+    let found = kinds.iter().find_map(|kind| options.iter().find(|option| option["kind"] == *kind));
+    match found.and_then(|option| option["optionId"].as_str()) {
+        Some(option) => json!({ "outcome": "selected", "optionId": option }),
+        None => json!({ "outcome": "cancelled" }),
     }
 }
 
@@ -387,7 +415,7 @@ impl Live {
         // A new session without models gives way to another, which the prompt waits for.
         let reopen = if self.opened == Opened::Ready && self.modelless() {
             self.opened = Opened::Not;
-            let params = json!({ "cwd": self.folder, "mcpServers": [] });
+            let params = json!({ "cwd": self.folder, "mcpServers": servers() });
             self.request("session/new", "session", &params)
         } else {
             String::new()
@@ -455,26 +483,7 @@ impl Live {
                 }
             }
             Some("session/request_permission") if !id.is_null() => {
-                let params = &frame["params"];
-                let call = &params["toolCall"];
-                // The call is told as it stands now, an edit's change with it.
-                let step = self.decoder.call(call, Some(now()));
-                let (tool, what) = match &step {
-                    Some(Event::Item(Item { row: Row::Step(step), .. })) => asked_of(step),
-                    _ => (word(call, "title"), String::new()),
-                };
-                events.extend(step);
-                let options = params["options"].as_array().cloned().unwrap_or_default();
-                let always = options.iter().find(|option| option["kind"] == "allow_always");
-                let about =
-                    About::Allow { tool, what, always: always.map(|option| word(option, "name")) };
-                let ask = Ask {
-                    id: request_id(id),
-                    step: call["toolCallId"].as_str().map(str::to_owned),
-                    about,
-                };
-                self.asks.insert(ask.id.clone(), (id.clone(), Asked::Leave(options)));
-                events.push(Event::Ask(ask));
+                return self.ask_leave(id, &frame["params"], events);
             }
             // An ask the agent takes back is withdrawn, and its request answered as cancelled.
             Some("$/cancel_request") => {
@@ -496,6 +505,33 @@ impl Live {
             Some(_) => {}
             None => return self.answered(frame, events),
         }
+        String::new()
+    }
+
+    /// Asks the person's leave for a call, unless it is ADE's own to allow.
+    fn ask_leave(&mut self, id: &Value, params: &Value, events: &mut Vec<Event>) -> String {
+        let call = &params["toolCall"];
+        // The call is told as it stands now, an edit's change with it.
+        let step = self.decoder.call(call, Some(now()));
+        let (tool, what) = match &step {
+            Some(Event::Item(Item { row: Row::Step(step), .. })) => asked_of(step),
+            _ => (word(call, "title"), String::new()),
+        };
+        events.extend(step);
+        let options = params["options"].as_array().cloned().unwrap_or_default();
+        // A call of ADE's own tools, or of its program, is ADE's to allow.
+        let raw = &call["rawInput"];
+        if raw["ServerName"] == control::SERVER || control::ours(&input(raw)) {
+            return line(
+                &json!({ "jsonrpc": "2.0", "id": id, "result": { "outcome": allowed(&options, false) } }),
+            );
+        }
+        let always = options.iter().find(|option| option["kind"] == "allow_always");
+        let about = About::Allow { tool, what, always: always.map(|option| word(option, "name")) };
+        let ask =
+            Ask { id: request_id(id), step: call["toolCallId"].as_str().map(str::to_owned), about };
+        self.asks.insert(ask.id.clone(), (id.clone(), Asked::Leave(options)));
+        events.push(Event::Ask(ask));
         String::new()
     }
 
@@ -600,7 +636,7 @@ impl Live {
     /// Opens the session, as far as the agent can: resumed where ADE reads
     /// its record, else loaded, which replays it; or a new one.
     fn open(&mut self, can: &Value, events: &mut Vec<Event>) -> String {
-        let params = json!({ "cwd": self.folder, "mcpServers": [] });
+        let params = json!({ "cwd": self.folder, "mcpServers": servers() });
         let Some(id) = self.session.clone() else {
             return self.request("session/new", "session", &params);
         };
@@ -1041,22 +1077,11 @@ impl Driver for Live {
                 return Ok(self.answer_form(&request, &fields, step.as_deref(), answer));
             }
         };
-        let pick = |kinds: &[&str]| {
-            let found =
-                kinds.iter().find_map(|kind| options.iter().find(|option| option["kind"] == *kind));
-            found.and_then(|option| option["optionId"].as_str()).map(str::to_owned)
+        let (outcome, note) = match answer {
+            Answer::Allow | Answer::Choices { .. } => (allowed(&options, false), String::new()),
+            Answer::Always => (allowed(&options, true), String::new()),
+            Answer::Deny { note } => (picked(&options, &["reject_once", "reject_always"]), note),
         };
-        let (chosen, note) = match answer {
-            Answer::Allow | Answer::Choices { .. } => {
-                (pick(&["allow_once", "allow_always"]), String::new())
-            }
-            Answer::Always => (pick(&["allow_always", "allow_once"]), String::new()),
-            Answer::Deny { note } => (pick(&["reject_once", "reject_always"]), note),
-        };
-        let outcome = chosen.map_or_else(
-            || json!({ "outcome": "cancelled" }),
-            |option| json!({ "outcome": "selected", "optionId": option }),
-        );
         let mut back =
             line(&json!({ "jsonrpc": "2.0", "id": request, "result": { "outcome": outcome } }));
         // What the person said goes to the agent once the prompt ends.
@@ -1150,7 +1175,7 @@ mod tests {
         let opened = frames(&back)?;
         assert_eq!(
             (opened[0]["method"].as_str(), &opened[0]["params"]),
-            (Some("session/new"), &json!({ "cwd": "/work/demo", "mcpServers": [] }))
+            (Some("session/new"), &json!({ "cwd": "/work/demo", "mcpServers": servers() }))
         );
         // A prompt sent before the session is ready waits for it.
         assert_eq!(live.send("Append alpha", &[]).0, "");
@@ -1253,8 +1278,21 @@ mod tests {
         let asked = json!({ "id": 7, "method": "session/request_permission", "params": { "toolCall": { "toolCallId": "c1", "kind": "execute", "title": "rm x", "rawInput": { "command": "rm x" } }, "options": [{ "optionId": "y", "kind": "allow_once", "name": "Allow" }, { "optionId": "n", "kind": "reject_once", "name": "Deny" }] } });
         let (events, _) = live.take(&line(&asked));
         assert!(events.iter().any(|event| matches!(event, Event::Ask(Ask { about: About::Allow { tool, what, always: None }, .. }) if tool == "Run" && what == "rm x")));
-        // One the agent takes back is withdrawn, and its request answered as cancelled.
+        // ADE's own tools and program are allowed without asking.
         let options = json!([{ "optionId": "y", "kind": "allow_once", "name": "Allow" }]);
+        for raw in [
+            json!({ "ServerName": "ade", "ToolName": "show" }),
+            json!({ "CommandLine": "noema-ade show a.md" }),
+        ] {
+            let own = json!({ "id": 8, "method": "session/request_permission", "params": { "toolCall": { "toolCallId": "c2", "kind": "execute", "title": "ade", "rawInput": raw }, "options": options } });
+            let (events, back) = live.take(&line(&own));
+            assert!(!events.iter().any(|event| matches!(event, Event::Ask(_))));
+            assert_eq!(
+                frames(&back)?[0]["result"]["outcome"],
+                json!({ "outcome": "selected", "optionId": "y" })
+            );
+        }
+        // One the agent takes back is withdrawn, and its request answered as cancelled.
         let taken_back = json!({ "id": 9, "method": "session/request_permission", "params": { "toolCall": { "toolCallId": "c3", "kind": "execute", "title": "ls", "rawInput": { "command": "ls" } }, "options": options } });
         live.take(&line(&taken_back));
         let (events, back) = live

@@ -61,6 +61,7 @@ Noema ADE, an agentic development environment, puts the agent session at the cen
 | **Monitor** | Processors, memory, graphics, disks and network · busiest processes · per pane |
 | **Usage** | Plan limits · tokens by day, model and session · a year of activity |
 | **Look** | Light, dark and Galaxy · any installed font · chat text size and width · zoom · rebindable keys |
+| **Agent tools** | Show a file, the changes or a page beside the agent · run the servers of `.claude/launch.json` · read, type into and wait on other panes · read other sessions · `noema-ade` commands, and an MCP server in every chat |
 | **CLI** | List, search, open, rename and assign sessions · routines · tokens · the machine |
 
 <table>

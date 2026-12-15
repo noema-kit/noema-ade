@@ -43,6 +43,9 @@ pub fn run(ade: Arc<Ade>, ui: &Path, port: u16) -> Result<()> {
     let port = listener.local_addr()?.port();
     println!("Serving the map at http://127.0.0.1:{port}");
     ade.schedule();
+    if let Err(error) = ade.listen() {
+        eprintln!("{error:#}");
+    }
     let selftest = env::var("NOEMA_ADE_SELFTEST")
         .ok()
         .map(|mode| if mode == "perf" { PERF } else { SELFTEST });
@@ -133,6 +136,7 @@ impl Server {
             "/map" => serde_json::to_vec(&ade.map(parse(body)?)?),
             "/pane" => serde_json::to_vec(&ade.pane(parse(body)?)?),
             "/chat" => serde_json::to_vec(&ade.chat(parse(body)?)?),
+            "/control" => serde_json::to_vec(&ade.control(parse(body)?)),
             "/usage" => serde_json::to_vec(&ade.usage()?),
             "/limits" => serde_json::to_vec(&ade.limits(parse(body)?)?),
             "/search" => serde_json::to_vec(&ade.search(&parse(body)?)?),

@@ -8,7 +8,7 @@ import type { DomainId } from "../shared/types";
 import { renderList } from "./list";
 import { renderPanel } from "./panel";
 import { tauri } from "./requests";
-import { domainById, map, type Side, state, type View, WIDTHS } from "./state";
+import { domainById, map, showHeld, type Side, state, type View, WIDTHS } from "./state";
 import { arrange } from "./tiling";
 
 const MAP_ROOM = 240; // The least width the list and the panel leave the map.
@@ -35,6 +35,7 @@ export function show(view: View) {
   renderPanel();
   if (!shell) (document.activeElement as HTMLElement | null)?.blur();
   arrange();
+  showHeld(state.active);
 }
 
 export function showList(listed: boolean) {

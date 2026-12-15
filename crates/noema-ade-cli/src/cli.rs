@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 use noema_ade_core::map::import;
 
+use crate::tools::{PaneCommand, PreviewCommand, SessionCommand, Show};
+
 #[derive(Parser)]
 #[command(
     name = "noema-ade",
@@ -15,13 +17,39 @@ pub struct Cli {
     /// Store file. Defaults to the per-user application data directory.
     #[arg(long, global = true, value_name = "PATH")]
     pub store: Option<PathBuf>,
+    /// Print what a tool answers as JSON.
+    #[arg(long, global = true)]
+    pub json: bool,
     #[command(subcommand)]
     pub command: Option<Command>,
 }
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// List sessions, most recent first.
+    /// The pane this runs in: its name, the agent and session it runs, its
+    /// folder, the ports it serves, the servers its `.claude/launch.json`
+    /// names, and whether the person is looking at it.
+    Context,
+    Show(Show),
+    /// Run, stop and read the servers a folder's `.claude/launch.json` names.
+    #[command(subcommand)]
+    Preview(PreviewCommand),
+    /// List ADE's panes, read their terminals, type into a shell, and wait on one.
+    #[command(subcommand)]
+    Pane(PaneCommand),
+    /// List and read the sessions of Claude Code, Codex and Antigravity.
+    #[command(subcommand)]
+    Session(SessionCommand),
+    /// How an agent uses these tools with the person: the guide to read first.
+    Guide,
+    /// Serve ADE's tools to an agent over MCP, on standard input and output.
+    Mcp {
+        /// The pane the agent runs in, by its keeper's name. Defaults to `$NOEMA_ADE_PANE`.
+        #[arg(long)]
+        pane: Option<String>,
+    },
+    /// List sessions, most recent first. `session list` does as much.
+    #[command(hide = true)]
     Sessions {
         /// Only sessions assigned to no domain.
         #[arg(long)]

@@ -20,7 +20,7 @@ use std::{
 use anyhow::{Context, Result};
 use rusqlite::Connection;
 
-use crate::model::folder;
+use crate::{control, model::folder};
 
 pub struct Store {
     connection: Connection,
@@ -60,7 +60,7 @@ pub fn path(store: Option<&Path>) -> Result<PathBuf> {
 /// `$XDG_DATA_HOME/noema-deck/deck.db` elsewhere. The folder keeps the earlier
 /// name, Noema Deck, so an existing store carries over.
 fn default_path() -> Result<PathBuf> {
-    if let Some(path) = env::var_os("NOEMA_ADE_STORE").filter(|value| !value.is_empty()) {
+    if let Some(path) = env::var_os(control::STORE).filter(|value| !value.is_empty()) {
         return Ok(path.into());
     }
     let data = if cfg!(target_os = "macos") {

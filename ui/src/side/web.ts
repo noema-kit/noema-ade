@@ -24,7 +24,7 @@ interface WebLent {
 }
 
 /** A server the launch file names: where and how it runs, and the page it serves. */
-interface Preset {
+export interface Preset {
   name: string;
   folder: string;
   command: string;
@@ -61,38 +61,54 @@ function presetOf(config: Record<string, unknown>, root: string): Preset | null 
   };
 }
 
-/** The servers named in `.claude/launch.json` at the root of the folder the active pane works in. */
-async function readPresets() {
-  const root = await lent.root().catch(() => null);
+/** The servers named in `.claude/launch.json` at the root of `root`. */
+export async function presetsIn(root: string | null): Promise<Preset[]> {
   const text = root && (await lent.read(`${root}/.claude/launch.json`));
   try {
     const configs: Record<string, unknown>[] = text ? jsonc(text).configurations ?? [] : [];
-    presets = configs.flatMap((config) => presetOf(config, root!) ?? []);
+    return configs.flatMap((config) => presetOf(config, root!) ?? []);
   } catch {
-    presets = [];
+    return [];
   }
 }
 
-/** Shows a server's page, starting it first unless it runs: its shell waits in the background, and the page shows once its port is served. */
+/** The servers named in the launch file of the folder the active pane works in. */
+async function readPresets() {
+  presets = await presetsIn(await lent.root().catch(() => null));
+}
+
+/**
+ * Starts a server unless it runs, its shell in the background, and waits up
+ * to a minute for its port to be served. Answers the shell's pane, or null
+ * where none started, and whether the port is served.
+ */
+export async function startServer(preset: Preset) {
+  starting.add(preset.name);
+  draw();
+  try {
+    const pane = await lent.start(preset.name, preset.folder, preset.command).catch(() => null);
+    for (let tries = 0; pane !== null && tries < 120; tries++) {
+      if ((await lent.servedBy(pane).catch((): number[] => [])).includes(preset.port)) return { pane, served: true };
+      await new Promise((done) => setTimeout(done, 500));
+    }
+    return { pane, served: false };
+  } finally {
+    starting.delete(preset.name);
+    draw();
+  }
+}
+
+/** Shows a server's page, starting it first unless it runs. */
 async function run(preset: Preset) {
   if (ports.includes(preset.port)) return showPage(preset.url);
   if (starting.has(preset.name)) return;
-  starting.add(preset.name);
-  draw();
-  const pane = await lent.start(preset.name, preset.folder, preset.command).catch(() => null);
-  for (let tries = 0; pane !== null && tries < 120; tries++) {
-    if ((await lent.servedBy(pane).catch((): number[] => [])).includes(preset.port)) break;
-    await new Promise((done) => setTimeout(done, 500));
-  }
-  starting.delete(preset.name);
-  if (pane === null) return draw();
-  showPage(preset.url);
+  if ((await startServer(preset)).pane !== null) showPage(preset.url);
 }
 
 const frame = () => $("web-frame");
 
 /** An address as typed, written out whole: a port alone is one on this Mac. */
-function whole(typed: string): URL | null {
+export function whole(typed: string): URL | null {
   const text = typed.trim();
   if (!text) return null;
   // A scheme is one before `//`, so `localhost:5173` is an address on this Mac.

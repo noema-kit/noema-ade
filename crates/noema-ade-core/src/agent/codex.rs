@@ -23,6 +23,7 @@ use anyhow::{Context, Result};
 use chrono::{SecondsFormat, Utc};
 use rusqlite::{Connection, OpenFlags};
 use serde::Deserialize;
+use serde_json::json;
 
 use super::{
     Agent, Launch, Lister, Runs, Sessions, append, clean_title, has_option, is_uuid, listed,
@@ -30,6 +31,7 @@ use super::{
 };
 use crate::{
     agent::records::{self, Kept},
+    control,
     model::{Session, SessionKey, folder, session::unix_seconds},
 };
 
@@ -104,8 +106,35 @@ impl Sessions for Codex {
     /// Codex's app server, which is told which session to resume or start
     /// once it runs.
     fn as_chat(&self, launch: Launch) -> Launch {
-        Launch { args: vec!["app-server".into()], ..launch }
+        let mut args = vec!["app-server".to_owned()];
+        args.extend(with_tools());
+        Launch { args, ..launch }
     }
+
+    /// Its own interface, with ADE's tools as a chat has them.
+    fn for_pane(&self, mut launch: Launch, _light: bool) -> Launch {
+        launch.args.splice(0..0, with_tools());
+        launch
+    }
+}
+
+/// The settings that give Codex ADE's tools, which it starts with only the
+/// variables it is told to hand down. They are ADE's own, so they run
+/// without asking.
+fn with_tools() -> Vec<String> {
+    let Some((command, server)) = control::server() else { return Vec::new() };
+    let key = format!("mcp_servers.{}", control::SERVER);
+    let settings = [
+        ("command", json!(command)),
+        ("args", json!(server)),
+        ("env_vars", json!([control::PANE, control::SOCKET, control::STORE])),
+        ("tool_timeout_sec", json!(300)),
+        ("default_tools_approval_mode", json!("approve")),
+    ];
+    settings
+        .into_iter()
+        .flat_map(|(name, value)| ["-c".into(), format!("{key}.{name}={value}")])
+        .collect()
 }
 
 /// Codex's own folder: `$CODEX_HOME`, else `~/.codex`.
@@ -386,6 +415,21 @@ mod tests {
     const FIRST: &str = "01a1fcb0-7894-7840-8ee2-fbb77112253b";
     const SECOND: &str = "01a2168a-b66b-7a93-9f0c-0994edc8ba9b";
     const AGENT: &str = "01a2167c-bd4a-7d50-ac32-77a78ca5647d";
+
+    #[test]
+    fn a_terminal_has_ades_tools_as_a_chat_does() {
+        let launch = Launch {
+            program: "codex".into(),
+            args: vec!["resume".into(), FIRST.into()],
+            folder: "/work".into(),
+            env: Vec::new(),
+        };
+        let args = Codex.for_pane(launch, true).args;
+        assert_eq!(&args[args.len() - 2..], ["resume", FIRST]);
+        assert!(
+            args.contains(&r#"mcp_servers.ade.default_tools_approval_mode="approve""#.to_owned())
+        );
+    }
 
     fn meta(id: &str, source: &Value) -> Value {
         json!({ "type": "session_meta", "payload": { "id": id, "cwd": "/work", "source": source } })

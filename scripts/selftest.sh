@@ -194,6 +194,11 @@ cat > "$work/agent" <<'EOF'
 #!/bin/sh
 # Asked to speak lines of JSON, it is the stand-in for a chat's agent.
 case " $* " in *" stream-json "*) exec "$(dirname "$0")/chat/claude" "$@" ;; esac
+# ADE's tools, which unit tests check, are left out of what it says it was given.
+for arg; do
+    shift
+    case "$skip$arg" in --mcp-config) skip=1 ;; 1*) skip= ;; --allowedTools=*) ;; *) set -- "$@" "$arg" ;; esac
+done
 # As Claude Code does, it notes the session it runs, here always Alpha's.
 mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
 printf '{"pid":%s,"sessionId":"00000001-0000-4000-8000-000000000000"}' $$ > "$CLAUDE_CONFIG_DIR/sessions/$$.json"
@@ -216,6 +221,8 @@ cp scripts/stand-ins/security "$work/security"
 cat > "$work/codex-agent" <<EOF
 #!/bin/sh
 [ "\$1" = app-server ] && exec "$work/chat/codex"
+# ADE's tools, which unit tests check, come first as settings.
+while [ "\$1" = -c ]; do shift 2; done
 # A new session is started in Auto mode, which Codex calls Approve for me.
 [ "\$*" = --approve-for-me ] && "$work/rollout" 01a20000-0000-7000-8000-00000000000a "\$(pwd -P)" Hello
 echo "fake codex \$*"

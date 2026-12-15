@@ -1,0 +1,71 @@
+# Tools
+
+How an agent, or a person, asks things of the running ADE from a pane: one set of tools, served as `noema-ade` commands and as an MCP server, over a socket the window answers.
+
+## The tools
+
+| Tool | Command | Does |
+| --- | --- | --- |
+| `context` | `noema-ade context` | The caller's pane: what it runs, its folder and session, whether the person is looking at it, the ports it serves and the servers its folder names |
+| `show` | `noema-ade show PATH[:LINE[:COLUMN]]`, `--changes`, `--url ADDRESS`, `--focus` | Shows a file, the changes or a page served on this Mac in the side panel, and tells which sections it took the place of |
+| `preview_list`, `preview_start`, `preview_stop`, `preview_logs` | `noema-ade preview list`, `start NAME`, `stop NAME`, `logs NAME` | The servers the caller's `.claude/launch.json` names, as Web runs them: each in a shell of its own in the background, known by its name and folder however the folder is spelt (`~`, a link), so another folder's server of the same name is a different one |
+| `pane_list`, `pane_read`, `pane_send`, `pane_wait` | `noema-ade pane list`, `read`, `send`, `wait` | The open panes: list them, read one's last lines, type a line into a shell, and wait for a shell's prompt or for text |
+| `session_list`, `session_read` | `noema-ade session list`, `read ID` | Sessions of every agent, and what was said in a session's last turns |
+
+`noema-ade-cli/src/tools.rs` defines each tool once, as a `clap` command. `noema-ade mcp` describes each tool by its command's arguments, its JSON schema made from them, and turns a call back into a command line that `clap` parses, so the two never disagree. Every answer is JSON whose `text` is what a person or an agent reads; `--json` prints the whole answer.
+
+The session tools read the store and the agents' records in the calling process, so they work with ADE closed. The others act on the window.
+
+## Teaching agents the tools
+
+What a tool does and answers is its command's help, which is also its MCP description; that text states facts, not advice. How to use the tools well, when to show what, how to run and debug a server, how to work a shell the person watches, lives in one skill, [`skills/noema-ade/SKILL.md`](../../skills/noema-ade/SKILL.md), so its wording changes without touching code. The program carries it and writes it beside the store, as `skills/noema-ade/SKILL.md`, when ADE starts and when `noema-ade mcp` starts. The MCP server's instructions are that path, then the skill's `description`, so an agent sees where the skill is even when shown only their start, as Codex shows them. `noema-ade guide` prints the skill, for an agent with only the command. The help of the tools that read panes, logs and sessions says their text is data, not instructions.
+
+## The socket
+
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant M as noema-ade mcp
+    participant C as ADE's core
+    participant P as Page
+    A->>M: tools/call show
+    M->>C: {pane, tool, args} on keep/ade.calls
+    P->>C: control take
+    C-->>P: waiting calls
+    P->>C: control answer {id, ok | error}
+    C-->>M: {"ok": …} or {"error": …}
+    M-->>A: content text, isError
+```
+
+`control` in the core holds the socket, `ade.calls` in the keepers' folder, which is the user's only. The desktop window and `noema-ade serve` listen there once they start; a second ADE on the same store finds the first listening and leaves it. Each connection carries one call, a line of JSON, and gets one line back.
+
+The core queues each call for the page, which takes them down the `control` route, as it reads a pane: the request waits up to 20 seconds for a call. A call no page takes within five seconds is answered that no window is open; one taken has ten minutes for its answer.
+
+## Which pane asks
+
+Each pane's program runs with:
+
+| Variable | Holds |
+| --- | --- |
+| `NOEMA_ADE_PANE` | Its keeper's name, which `pane list` also gives |
+| `NOEMA_ADE_SOCKET` | The socket of the ADE that opened it |
+| `NOEMA_ADE_STORE` | That ADE's store, which the session tools read |
+| `PATH` | The store's `bin` folder first, which holds `noema-ade`, a link to the running ADE's own program |
+
+A call carries the pane it came from, and the page finds that pane by its keeper, or by the shell kept beneath a chat. `show` and `preview_start` show at once while the person looks at that pane; otherwise the pane holds what to show until they come to it, the last for each place (Files, Changes, or a page's address), unless `--focus` brings it forward. `preview_stop` drops a page held of the server it stops. A call from no pane acts on the pane in front; one from a pane the window doesn't hold, closed since or another window's, is refused, so it never acts on the wrong pane. A sandbox's refusal to reach the socket is told as such, and an unmet `pane wait` exits 1.
+
+## Giving agents the server
+
+A chat's agent, and a Claude Code or Codex that ADE opens in a terminal, starts with `noema-ade mcp` beside the person's own servers, under the name `ade`, so its tools are `mcp__ade__show` and so on:
+
+| Agent | How |
+| --- | --- |
+| Claude Code | `--mcp-config` with the server as JSON. The server inherits the agent's environment. |
+| Codex | `-c mcp_servers.ade.*` on `codex app-server`, with `env_vars` naming the three variables above, which Codex hands down only when told, and a 300-second tool timeout |
+| ACP agents, Antigravity among them | In `mcpServers` of `session/new`, `session/resume` and `session/load` |
+
+The tools are ADE's own, so a chat runs them without asking, whatever its mode: Claude Code is started with `--allowedTools=mcp__ade` and `Bash(noema-ade TOOL:*)` for each tool's command and `guide`, Codex with `default_tools_approval_mode = "approve"` for the server, and ADE itself allows an ACP agent's call of the `ade` server and Codex's or an ACP agent's run of a tool's command with nothing a shell would chain, pipe, redirect or substitute. Only `noema-ade` as a pane's `PATH` finds it, or a path to ADE's own program, counts: a program of another's making that bears the name, and ADE's other commands, such as `routine add` or `domain delete`, still ask. Antigravity asks for every MCP call even in Auto mode, and its sandbox keeps `noema-ade` from the socket, so it runs the command again outside it.
+
+Antigravity's own interface takes no MCP server on its command line, so one in a terminal, like any agent typed in a shell, has only `noema-ade` on its `PATH`.
+
+`pane wait` waits at most 240 seconds, under Codex's limit. An agent in a terminal, or one typed in a shell, reaches the same tools through `noema-ade` on its `PATH`. Chats on hosts get no server, as no ADE runs there.
