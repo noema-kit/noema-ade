@@ -1037,9 +1037,13 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     } finally {
       busy = false;
     }
-    // Turns that do not fill the view bring the ones before, as no scroll would.
-    const nearer = place !== null && place.from > 0 && (was === undefined || place.from < was);
-    if (nearer && inSight() && scroll.scrollHeight - scroll.clientHeight < EDGE) look(true);
+    // Each stretch read that comes nearer the start brings the one before while the view is not yet full.
+    if (place !== null && (was === undefined || place.from < was)) fillUp();
+  }
+
+  /** Turns that do not fill the view bring the ones before, as no scroll could. */
+  function fillUp() {
+    if (!busy && place && place.from > 0 && inSight() && scroll.scrollHeight - scroll.clientHeight < EDGE) look(true);
   }
 
   /** Lets go of every row, to read the record from its end again. */
@@ -1498,11 +1502,14 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     marks();
     if (place && place.from > 0 && scroll.scrollTop < EDGE) look(true);
   });
+  // A view with nothing to scroll fires no scroll, so turning the wheel up at the top asks for the turns before too.
+  scroll.addEventListener("wheel", (event) => event.deltaY < 0 && place && place.from > 0 && scroll.scrollTop < EDGE && look(true), { passive: true });
   // At the end, it stays there as the transcript grows or the foot takes more
   // room; otherwise only the room beneath what was sent changes.
   const ends = new ResizeObserver(() => {
-    // The room changes the column's own size, so it waits for the frame after.
-    requestAnimationFrame(room);
+    // The room changes the column's own size, so it waits for the frame after. A chat read in a tab out of sight
+    // is first laid out here, as its tab comes forward, and may then be too short to scroll.
+    requestAnimationFrame(() => (room(), fillUp()));
     if (atEnd) scroll.scrollTop = scroll.scrollHeight;
     marks();
   });
