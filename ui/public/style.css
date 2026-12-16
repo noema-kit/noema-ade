@@ -1821,8 +1821,11 @@ body.foldered #side { animation: none; }
 #routine-days button.on { border-color: var(--primary-line); background: var(--primary-fill); color: var(--primary-ink); font-weight: 600; }
 #routine-next { margin: 0; }
 #routine-next.wrong { color: var(--danger); }
-#routine-runs { flex: 1; min-height: 0; margin: 0; padding: 6px 8px; overflow-y: auto; border-top: 1px solid var(--line); list-style: none; }
-#routine-runs .run { display: grid; grid-template-columns: 7px auto auto minmax(0, 1fr); gap: 10px; align-items: center; height: 30px; padding: 0 8px; border-radius: 6px; font-size: 13px; }
+/* The runs share their columns, so each run's time, outcome and note line up with the others'. */
+#routine-runs { display: grid; flex: 1; grid-template-columns: 15px auto auto minmax(0, 1fr); column-gap: 10px; align-content: start; min-height: 0; margin: 0; padding: 6px 8px; overflow-y: auto; border-top: 1px solid var(--line); list-style: none; }
+#routine-runs[hidden] { display: none; }
+#routine-runs .run { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; height: 30px; padding: 0 8px 0 0; border-radius: 6px; font-size: 13px; }
+#routine-runs .run > .dot { justify-self: end; }
 #routine-runs .run[tabindex="0"] { cursor: pointer; }
 #routine-runs .run[tabindex="0"]:hover { background: var(--field); }
 #routine-runs .when { color: var(--muted); font-variant-numeric: tabular-nums; }

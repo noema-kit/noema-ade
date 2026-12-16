@@ -212,12 +212,27 @@ export function renderRoutine() {
   $("routine-runs").hidden = !runs.length;
 }
 
+/**
+ * What an agent's reply says, as plain words on one line: its Markdown's
+ * marks, links and code taken out, so the start of a reply, which may stop
+ * inside a link, reads as text.
+ */
+function plain(markdown: string) {
+  return markdown
+    .replace(/!?\[([^\]]*)\](\([^)]*\)?)?/g, "$1")
+    .replace(/!?\[([^\]]*)$/, "$1")
+    .replace(/(\*\*|__|`|^#+\s*)/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** A run in the sheet: when it was due, how it went, and what its agent said last. One with a session opens it. */
 function runRow(item: Run) {
-  const note = el("span", { className: "note", textContent: item.note ?? "" });
+  const said = plain(item.note ?? "");
+  const note = el("span", { className: "note", textContent: said });
   const row = el(
     "li",
-    { className: `run ${item.outcome}`, tabIndex: item.session ? 0 : -1, title: item.note ?? "" },
+    { className: `run ${item.outcome}`, tabIndex: item.session ? 0 : -1, title: said },
     el("span", { className: `dot ${DOT[item.outcome]}` }),
     el("span", { className: "when", textContent: when(item.due) }),
     el("span", { className: "said", textContent: SAID[item.outcome] }),
