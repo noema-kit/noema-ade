@@ -288,6 +288,8 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
   const waiting = el("div", { className: "queue" });
   const listed = el("div"); // The agent's task list, and the work it runs in the background.
   const composer = makeComposer({
+    // What the person said, as the transcript holds it, for ↑ and ↓ to step through.
+    said: () => order.flatMap((id) => { const item = items.get(id); return item?.row === "said" && item.by === "you" && !item.within ? [item.text] : []; }),
     agent: lent.agent,
     icon: lent.icon,
     names: lent.names ?? (async () => []),

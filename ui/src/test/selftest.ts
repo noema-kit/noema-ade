@@ -2515,7 +2515,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await choose("effort", "High");
     await choose("mode", "Plan");
     await until("what it runs with now", () => runsWith(chat) === "Opus 5.5,High,Plan");
-    // ⇧⇥ turns to the agent's next mode, and ↑ in an empty box brings back what was sent last.
+    // ⇧⇥ turns to the agent's next mode, and ↑ in an empty box brings back what was said, the latest first.
     box.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }));
     await until("the next mode", () => runsWith(chat).startsWith("Opus 5.5,High,") && !runsWith(chat).endsWith(",Plan"));
     // The next message takes them to the agent before its turn, which then runs with them, as the agent tells after it.
@@ -2530,6 +2530,16 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     type("");
     press("ArrowUp");
     expect(typed() === "Last", `↑ brought back "${typed()}"`);
+    // ↑ again goes further back through what was said, the transcript's too, and ↓ comes forward to the empty box.
+    // The stand-in records a turn it replays, so the transcript's latest message, as its bubble shows it without code marks, is the one before.
+    const said = [...chat.querySelectorAll(".you .bubble")].map((bubble) => bubble.textContent).filter((text, at, all) => text && text !== all[at + 1]);
+    const earlier = said.at(-1) === "Last" ? said.at(-2) : said.at(-1);
+    press("ArrowUp");
+    expect(typed().replaceAll("`", "") === earlier, `a second ↑ brought back "${typed()}", not "${earlier}"`);
+    press("ArrowDown");
+    expect(typed() === "Last", `↓ brought back "${typed()}"`);
+    press("ArrowDown");
+    expect(typed() === "", `↓ past the latest left "${typed()}"`);
     type("");
 
     // What is typed and not sent is kept with the tab.

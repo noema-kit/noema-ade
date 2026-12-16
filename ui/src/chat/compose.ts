@@ -6,8 +6,9 @@
 // run with shows as quiet menus, and a ring how much of the plan limit that
 // binds its model is used.
 // What an agent last started with, and its commands, are kept, so they show
-// before it starts and tells them again. ↑ in an empty box brings back what
-// was sent last, and ⇧⇥ turns to the agent's next mode.
+// before it starts and tells them again. ↑ and ↓ step back and forth
+// through what the person said in the session, as a shell's history, and
+// ⇧⇥ turns to the agent's next mode.
 
 import { button, el, keep, kept, targetOf } from "../shared/dom";
 import { closeMenu, menu, menuItem, menuRule } from "../shared/menu";
@@ -36,6 +37,8 @@ export interface ComposerLent {
   stop(): void;
   /** Says that what is typed or attached is no longer what it was. */
   changed(): void;
+  /** What the person said in the session's transcript, the earliest first. */
+  said?(): string[];
   tell(message: string): void;
   /** The agent's plan limits, as last known, or asked of the agent `fresh`; none for an agent that has no plan ADE reads. */
   limits?(fresh: boolean): Promise<Plan | null>;
@@ -164,7 +167,17 @@ export function makeComposer(lent: ComposerLent): Composer {
   let offered: { rows: { node: HTMLElement; text: string; from: number }[]; at: number } | null = null; // The list that is open, and the row chosen in it.
   let listing = 0; // Counts the lists drawn, so a slow one never replaces a newer.
   let names: { at: number; all: Promise<string[]> } | null = null;
-  const sent: string[] = []; // What was sent from here, the last last, for ↑ to bring back.
+  const sent: string[] = []; // What was sent from here, the last last; the latest may not be in the transcript yet.
+  let back = 0; // Where ↑ and ↓ stand in what was said, counted back from the latest; 0 is the box as typed.
+  let stepping: string[] = []; // What was said as ↑ first found it, which stays put while the transcript grows.
+  /** What was said, the latest last, each once in a row. */
+  const history = () => {
+    // The transcript holds what was said in order; only what was just sent may not be in it yet.
+    const told = lent.said?.() ?? sent;
+    const last = sent.at(-1);
+    const said = told.map((text) => text.trim());
+    return [...said, ...(last && said.at(-1) !== last ? [last] : [])].filter((text, at, all) => text && text !== all[at + 1]);
+  };
 
   /** Whether the button stops the agent: while it works and there is nothing to send. */
   const stops = () => working && !box.value.trim() && !pictures.length;
@@ -506,6 +519,7 @@ export function makeComposer(lent: ComposerLent): Composer {
 
   // A key typed changes only the text: the pictures stay as they are drawn.
   box.addEventListener("input", () => {
+    back = 0;
     fit();
     lent.changed();
     offer();
@@ -529,10 +543,21 @@ export function makeComposer(lent: ComposerLent): Composer {
       lent.submit(event.metaKey || event.ctrlKey);
     } else if (event.key === "Escape" && working) {
       lent.stop();
-    } else if (event.key === "ArrowUp" && !box.value && sent.length) {
-      // What was sent last comes back to be sent again or changed.
+    } else if ((event.key === "ArrowUp" || event.key === "ArrowDown") && !event.shiftKey && !event.altKey && !event.metaKey) {
+      // Within a message of several lines the keys move the caret, until it is on the first line going up or the last going down.
+      const { selectionStart: from, selectionEnd: to, value } = box;
+      const up = event.key === "ArrowUp";
+      if (from !== to || (up ? value.lastIndexOf("\n", from - 1) >= 0 : value.indexOf("\n", from) >= 0)) return;
+      // Going back starts only from an empty box, or from one ↑ already filled.
+      if (!back && (!up || value.trim())) return;
+      if (!back) stepping = history();
+      const said = stepping;
+      const next = Math.min(Math.max(back + (up ? 1 : -1), 0), said.length);
+      if (next === back) return;
       event.preventDefault();
-      box.value = sent.at(-1)!;
+      back = next;
+      box.value = back ? said[said.length - back] : "";
+      box.setSelectionRange(box.value.length, box.value.length);
       changed();
     } else if (event.key === "Tab" && event.shiftKey) {
       // The agent's next mode, as Claude Code's own ⇧⇥ turns to it.
@@ -567,6 +592,7 @@ export function makeComposer(lent: ComposerLent): Composer {
       const message = { text: box.value.trim(), pictures };
       if (!message.text && !pictures.length) return null;
       if (message.text) sent.push(message.text);
+      back = 0;
       box.value = "";
       pictures = [];
       close();
