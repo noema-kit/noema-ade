@@ -2090,7 +2090,7 @@ dependencies = [
 
 [[package]]
 name = "noema-ade"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "clap",
@@ -2105,7 +2105,7 @@ dependencies = [
 
 [[package]]
 name = "noema-ade-cli"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2119,7 +2119,7 @@ dependencies = [
 
 [[package]]
 name = "noema-ade-core"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "aho-corasick",
  "anyhow",
