@@ -294,9 +294,9 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     icon: lent.icon,
     names: lent.names ?? (async () => []),
     read: lent.file,
-    // Before the agent runs, a setting is one to start it with.
-    set: (name, value) => {
-      if (live) return lent.set(name, value);
+    // Before the agent runs, or where it does not tell the setting, a setting is one for its next start.
+    set: (name, value, later) => {
+      if (live && !later) return lent.set(name, value);
       wanted[name] = value;
       wake();
     },

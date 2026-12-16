@@ -2858,6 +2858,17 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     expect(told === "Append the word alpha  | Thought · read notes.txt · edited notes.txt · ran 1 command", `the transcript read as "${told}"`);
     one(".close", newest().tab).click();
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+    // Another agy that cannot reach its models still shows the model the last one ran with, for its next start to take.
+    await files("write", { path: `${work}/chat/modelless`, text: "once", force: true });
+    key("n", { metaKey: true });
+    await until("the folder box", () => !$("starter").hidden && $("starter-folder").value);
+    [...$("starter-agent").children].find((option) => option.textContent === "Antigravity")!.click();
+    $("starter").requestSubmit();
+    const again = await until("the new chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
+    await until("a session without models", () => newest().modelless === true);
+    await until("the model the last one ran with", () => runsWith(again).includes("Gemini 4 Neon"));
+    one(".close", newest().tab).click();
+    await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
     one("#show-settings").click();
     one('#face-choice [data-value="terminal"]').click();
     $("close-settings").click();

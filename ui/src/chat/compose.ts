@@ -30,8 +30,8 @@ export interface ComposerLent {
   names(): Promise<string[]>;
   /** A picture file as a `data:` address, or null for a file that is none. */
   read(path: string): Promise<string | null>;
-  /** Asks the agent to change one of its settings, or to start with it. */
-  set(name: string, value: string): void;
+  /** Asks the agent to change one of its settings, or to start with it; `later` when the running agent does not tell that setting, so its next start takes it. */
+  set(name: string, value: string, later?: boolean): void;
   /** Sends what is typed: when the agent is free, or at once if `now`. */
   submit(now: boolean): void;
   stop(): void;
@@ -436,13 +436,21 @@ export function makeComposer(lent: ComposerLent): Composer {
     );
   }
 
-  /** The settings to show: those the agent told, or before it has, those it last started with. */
-  const shownSettings = () => (told.length ? told : recall<ChatSetting>(`settings-${lent.agent}`).map((setting) => ({ ...setting, now: picked[setting.name] ?? setting.now })));
+  /**
+   * The settings to show: those the agent told, then those it last started
+   * with that it does not tell now, as an Antigravity that could not load
+   * its models tells none, which its next start takes.
+   */
+  const shownSettings = () => {
+    const missing = recall<ChatSetting>(`settings-${lent.agent}`).filter((setting) => !told.some((known) => known.name === setting.name));
+    return [...told, ...missing.map((setting) => ({ ...setting, now: picked[setting.name] ?? setting.now }))];
+  };
 
-  /** Asks for `value`, and shows it at once while the agent has yet to tell its settings. */
+  /** Asks for `value`, and shows it at once where the running agent does not tell that setting. */
   function pick(name: string, value: string) {
-    if (!told.length) (picked[name] = value), drawSettings();
-    lent.set(name, value);
+    const later = !told.some((setting) => setting.name === name);
+    if (later) (picked[name] = value), drawSettings();
+    lent.set(name, value, later);
   }
 
   /**
@@ -638,7 +646,8 @@ export function makeComposer(lent: ComposerLent): Composer {
         const was = starts.findIndex((known) => known.name === setting.name);
         starts[was < 0 ? starts.length : was] = setting;
       }
-      if (facts?.settings) picked = {};
+      // What was picked shows until the agent tells that setting itself.
+      if (facts?.settings) picked = Object.fromEntries(Object.entries(picked).filter(([name]) => !told.some((setting) => setting.name === name)));
       // In the agent's order, with any it no longer tells last.
       const place = (setting: ChatSetting) => told.findIndex((known) => known.name === setting.name) >>> 0;
       if (learned) remember(`settings-${lent.agent}`, starts.sort((a, b) => place(a) - place(b)));
