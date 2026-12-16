@@ -159,10 +159,32 @@ function domainRows(tree: ReturnType<typeof treeOf>, domain: Domain, depth: numb
   });
   if (!open) return [row];
 
-  const all = searching || state.more.has(path) || sessions.length <= SHOWN + 1;
-  const leaves = (all ? sessions : sessions.slice(0, SHOWN)).flatMap((session) => {
-    const pane = panes.find((item) => item.key === keyOf(session));
-    const row = sessionNode(session, pane, depth + 1, domain.id);
+  // A routine's runs stand as one row, its latest, under which the earlier ones fold. A search lists each.
+  const runsOf = new Map<string, Session[]>();
+  const listed = searching
+    ? sessions
+    : sessions.filter((session) => {
+        const runs = session.routine ? runsOf.get(session.routine) : undefined;
+        if (runs) runs.push(session);
+        else if (session.routine) runsOf.set(session.routine, [session]);
+        return !runs;
+      });
+  const all = searching || state.more.has(path) || listed.length <= SHOWN + 1;
+  const leaf = (session: Session, at: number) => sessionNode(session, panes.find((item) => item.key === keyOf(session)), at, domain.id);
+  const leaves = (all ? listed : listed.slice(0, SHOWN)).flatMap((session) => {
+    const row = leaf(session, depth + 1);
+    const earlier = (session.routine && runsOf.get(session.routine)?.slice(1)) || [];
+    if (earlier.length) {
+      const key = `${path}/${session.routine}`;
+      const open = state.unfolded.has(key);
+      row.classList.toggle("folded", !open);
+      row.setAttribute("aria-expanded", String(open));
+      const mark = row.querySelector<HTMLElement>(".mark")!;
+      mark.append(icon("fold"));
+      mark.title = `${earlier.length} earlier run${earlier.length === 1 ? "" : "s"}`;
+      mark.addEventListener("click", (event) => (event.stopPropagation(), unfold([key], !open)));
+      return [row, ...(open ? earlier.map((run) => leaf(run, depth + 2)) : [])];
+    }
     const hit = hitOf(session, state.query);
     if (!hit) return row;
     // What was said goes on a row of its own beneath, which opens the session too.

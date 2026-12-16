@@ -14,7 +14,7 @@ A routine gives an agent a prompt on a schedule, as the scheduled tasks of Claud
 
 - **While ADE is open.** ADE looks when it starts and once a minute. A run starts its agent with no tab, in the routine's folder and the mode new sessions take, tells it the prompt, and follows it until its turn ends, when the agent stops.
 - **Missed times.** A time missed while ADE was closed or the Mac slept runs once when ADE next looks, if it was within the last week. Only the latest missed time runs. A routine saved, changed or resumed counts from then, so nothing missed before it runs.
-- **Marked as the routine's.** A session a run started has a clock after its title wherever it is listed, its routine named on hover, so it stands apart from sessions you started yourself.
+- **Marked as the routine's.** A session a run started has a clock after its title wherever it is listed, its routine named on hover, so it stands apart from sessions you started yourself. In a domain, a routine's runs stand as one row, its latest, and the earlier runs fold under it; a search lists each.
 - **One at a time.** While a routine's last run still goes, the next time is skipped, and the run says so.
 - **Waiting for you.** An agent that asks is left to its keeper, which keeps it waiting. Opened from the sheet, the run takes a tab, where the question stands. While ADE is away, the system tells of a run that waits or failed, as it tells of sessions.
 - **Outcome.** A run notes the start of the agent's last reply, or why it failed. One that ended where ADE did not follow it, after ADE quit or in a tab, says it ended.
