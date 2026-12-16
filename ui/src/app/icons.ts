@@ -9,6 +9,7 @@ export const ICONS = {
   close: "M4 4l8 8M12 4l-8 8",
   right: "M2.5 3.5h11v9h-11zM8 3.5v9",
   down: "M2.5 3.5h11v9h-11zM2.5 8h11",
+  side: "M2.5 3.5h11v9h-11zM10 3.5v9",
   again: "M12.4 8.6a4.5 4.5 0 1 1-1.2-3.7M12.6 2.6v2.7H9.9",
   locate: "M8 14s4-3.6 4-7a4 4 0 0 0-8 0c0 3.4 4 7 4 7zM8 8.4a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8z",
   add: "M8 3.5v9M3.5 8h9",
@@ -24,6 +25,11 @@ export const ICONS = {
   shell: "M4 3h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 6.5L6.8 8 5 9.5M8.5 10H11",
   foldAll: "M5 3l3 3 3-3M5 13l3-3 3 3",
   file: "M4.5 2.5h4.6l2.9 2.9v8.1h-7.5zM9 2.5v3h3",
+  // A file by what it holds: words, code, settings and tables, a picture.
+  fileText: "M4.5 2.5h4.6l2.9 2.9v8.1h-7.5zM9 2.5v3h3M6.6 8.6h2.8M6.6 10.9h2.8",
+  fileCode: "M4.5 2.5h4.6l2.9 2.9v8.1h-7.5zM9 2.5v3h3M7.3 8.3L6 9.7l1.3 1.4M9.2 8.3l1.3 1.4-1.3 1.4",
+  fileData: "M4.5 2.5h4.6l2.9 2.9v8.1h-7.5zM9 2.5v3h3M6.4 8.6h.01M8.2 8.6h1.6M6.4 10.9h.01M8.2 10.9h1.6",
+  fileImage: "M3.5 3h9c.6 0 1 .4 1 1v8c0 .6-.4 1-1 1h-9c-.6 0-1-.4-1-1V4c0-.6.4-1 1-1zM2.6 10.9l3-2.9 2.4 2.3 1.6-1.5 3.8 3.4M10.3 6.2h.01",
   outside: "M9.5 2.5h4v4M13.5 2.5L8 8M11.5 9.5v3c0 .6-.4 1-1 1h-7c-.6 0-1-.4-1-1v-7c0-.6.4-1 1-1h3",
   changes: "M3.5 2.5h9v11h-9zM8 5v4M6 7h4M6 11h4",
   web: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c1.6 1.6 2.2 3.4 2.2 5.5S9.6 11.9 8 13.5C6.4 11.9 5.8 10.1 5.8 8S6.4 4.1 8 2.5z",
@@ -45,6 +51,8 @@ export const ICONS = {
   lock: "M4.5 7.5h7c.6 0 1 .4 1 1v4c0 .6-.4 1-1 1h-7c-.6 0-1-.4-1-1v-4c0-.6.4-1 1-1zM5.5 7.5v-2a2.5 2.5 0 0 1 5 0v2",
   fork: "M2.5 8h3.2c2.6 0 3.4-4.2 7.3-4.2M5.7 8c2.6 0 3.4 4.2 7.3 4.2M11.2 2l1.8 1.8-1.8 1.8M11.2 10.4l1.8 1.8-1.8 1.8",
   stop: "M4.8 4.8h6.4v6.4H4.8z",
+  servers: "M3 3h10v4H3zM3 9h10v4H3zM5.5 5h.01M5.5 11h.01",
+  tree: "M2.5 3.5h11v9h-11zM10 3.5v9",
 };
 
 /** The agents a session can run in, by the name the core uses. */

@@ -1,5 +1,6 @@
 // The views: the map, the terminals or the monitor fill the window, with the
 // session list beside each and, on the map, the panel of the domain in focus.
+// The terminals' view is also the Folders view, drawn around a folder's files.
 // The list and the panel can be dragged wider, and the window zoomed.
 
 import { showMonitor } from "../monitor/monitor";
@@ -8,7 +9,7 @@ import type { DomainId } from "../shared/types";
 import { renderList } from "./list";
 import { renderPanel } from "./panel";
 import { tauri } from "./requests";
-import { domainById, map, showHeld, type Side, state, type View, WIDTHS } from "./state";
+import { domainById, map, type Side, state, type View, WIDTHS } from "./state";
 import { arrange } from "./tiling";
 
 const MAP_ROOM = 240; // The least width the list and the panel leave the map.
@@ -23,19 +24,28 @@ export const under = (x: number, y: number) => document.elementsFromPoint(x, y).
 /** ID of the domain drawn under a screen point, unless something covers the map there. */
 export const domainUnder = (x: number, y: number) => (under(x, y) === $("map") ? map.domainAt(x, y) : null);
 
-export function show(view: View) {
-  state.view = view;
+/**
+ * Shows a view. The terminal's is drawn two ways, which the switch names:
+ * Sessions, the panes with the active one's panel beside them, and
+ * `folders`, a folder's files in the middle with the panes docked beside.
+ */
+export function show(view: View, folders = state.folders) {
+  Object.assign(state, { view, folders });
   const shell = view === "shell";
+  const foldered = shell && folders;
   $("shell").hidden = !shell;
-  for (const name of ["map", "shell", "monitor"]) $(`show-${name}`).classList.toggle("on", view === name);
-  $("views").dataset.view = view;
+  for (const name of ["map", "shell", "monitor"]) $(`show-${name}`).classList.toggle("on", view === name && !foldered);
+  $("show-folders").classList.toggle("on", foldered);
+  $("views").dataset.view = foldered ? "folders" : view;
   document.body.classList.toggle("on-map", view === "map");
   document.body.classList.toggle("on-shell", shell);
+  document.body.classList.toggle("foldered", foldered);
+  document.body.classList.toggle("docked", state.docked);
+  keep("view", folders ? "folders" : "sessions");
   showMonitor(view === "monitor");
   renderPanel();
   if (!shell) (document.activeElement as HTMLElement | null)?.blur();
   arrange();
-  showHeld(state.active);
 }
 
 export function showList(listed: boolean) {

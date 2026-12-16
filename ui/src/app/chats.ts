@@ -4,7 +4,7 @@
 import { openSettings } from "../settings/settings";
 import type { Agent, ChatAnswer, ChatReply, FilesReply, PaneReply, Picture, Plan } from "../shared/types";
 import { shortPath } from "../shared/path";
-import { openPage, openTarget, showSection } from "../side/side";
+import { openChanges, openPage, openTarget } from "../side/side";
 import { isLocal } from "../side/web";
 import { agentMark, agentName, icon, type ICONS } from "./icons";
 import { moodOf, seen, tick } from "./moods";
@@ -48,7 +48,7 @@ export async function showChat(pane: TermPane, on: boolean) {
         record: pane.agent === "antigravity" ? "own" : pane.agent === "acp" ? "none" : "same",
         read: (bounds) => send<ChatReply>("chat", { command: "read", args: { session: session(), ...bounds } }),
         open: here ? (path, line) => openTarget(path, line) : undefined,
-        changes: here ? () => (activate(pane), showSection("changes", true)) : undefined,
+        changes: here ? () => (activate(pane), openChanges()) : undefined,
         // A page on this Mac shows in the side panel, others in the browser.
         web: (address) => (isLocal(address) ? openPage(address) : showOutside(address)),
         outside: showOutside,

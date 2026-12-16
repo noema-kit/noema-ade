@@ -166,6 +166,7 @@ mod tests {
                 driven: false,
                 draft: String::new(),
                 shell: false,
+                side: None,
             }],
             layout: None,
         };

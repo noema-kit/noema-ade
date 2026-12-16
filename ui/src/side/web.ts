@@ -1,24 +1,25 @@
-// Web: the pages the active pane serves, in the side panel, as the browser
-// pane of Claude's desktop app has them. The core finds the ports that the
-// pane's process, and what it started, listen on; a page on this Mac shows in
-// a frame, and any other address opens in the browser. A bar goes back and
-// forward through the pages shown here, reloads, and takes an address; its
-// Servers menu runs and stops the servers the folder's `.claude/launch.json`
-// names, each in a shell in the background, and its other menu copies the
-// address, opens it outside, sizes the page as a phone or a tablet would, and
-// shows a server's output.
+// A page as a tab of a panel: one its pane serves, as the browser pane of
+// Claude's desktop app has them. The core finds the ports that the pane's
+// process, and what it started, listen on; a page on this Mac shows in a
+// frame, and any other address opens in the browser. Its bar goes back and
+// forward through the pages shown in the tab, reloads, and takes an address;
+// its Servers menu runs and stops the servers the folder's
+// `.claude/launch.json` names, each in a shell in the background, and its
+// other menu copies the address, opens it outside, sizes the page as a phone
+// or a tablet would, and shows a server's output.
 
-import { $, button, el } from "../shared/dom";
+import { button, el } from "../shared/dom";
 import { closeMenu, menu, menuHeading, menuItem } from "../shared/menu";
+import { makeView, type Panel, type View } from "./panel";
 
 /** What the side panel lends this part. */
 interface WebLent {
-  /** The ports the active pane serves, lowest first. */
-  served(): Promise<number[]>;
+  /** The ports a panel's pane serves, lowest first. */
+  served(pane: number | null): Promise<number[]>;
   /** Opens an address in the browser. */
   outside(address: string): unknown;
-  /** The folder the active pane works in, if any. */
-  root(): Promise<string | null>;
+  /** The folder a panel follows, if any, as the system names it. */
+  root(panel: Panel): Promise<string | null>;
   /** A file's text, or null where there is none. */
   read(path: string): Promise<string | null>;
   /** Runs `command` in `folder` in a shell in the background, unless the one named `name` runs still, and answers that shell's pane. */
@@ -31,8 +32,8 @@ interface WebLent {
   stop(name: string, folder: string): unknown;
   /** Shows the shell the server `name` of `folder` runs in, with what it printed. */
   logs(name: string, folder: string): unknown;
-  /** Opens a file in Files. */
-  edit(path: string): unknown;
+  /** Opens a file in a tab of a panel. */
+  edit(panel: Panel, path: string): unknown;
   /** Says something briefly. */
   tell(text: string): unknown;
   icon(name: string): SVGElement;
@@ -48,16 +49,19 @@ export interface Preset {
 }
 
 let lent: WebLent;
-let ports: number[] = [];
-let presets: Preset[] = [];
-let root: string | null = null;
 const starting = new Set<string>();
-/** The pages shown here, in order, and which of them shows, for Back and Forward. */
-let trail: string[] = [];
-let at = -1;
+const drawn = new Set<() => void>(); // What draws each page's tab again, as a server starts or has started.
+const draw = () => drawn.forEach((one) => one());
 /** The sizes a page can be drawn at, as a phone or a tablet holds it; Responsive fills the panel. */
 const VIEWPORTS = { Responsive: null, Phone: [390, 844], Tablet: [820, 1180], Desktop: [1280, 800] } as const;
-let viewport: keyof typeof VIEWPORTS = "Responsive";
+
+/** A page's tab, which goes where it is sent. */
+export interface PageView extends View {
+  /** Shows the page at `address`, after the one shown. */
+  go(address: string): void;
+  /** Whether it has no page yet. */
+  blank(): boolean;
+}
 
 /** The launch file is JSON with comments, and a list in it may end with a comma. */
 const jsonc = (text: string) => JSON.parse(text.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, kept) => kept ?? "").replace(/,(\s*[}\]])/g, "$1"));
@@ -94,12 +98,6 @@ export async function presetsIn(root: string | null): Promise<Preset[]> {
   }
 }
 
-/** The servers named in the launch file of the folder the active pane works in. */
-async function readPresets() {
-  root = await lent.root().catch(() => null);
-  presets = await presetsIn(root);
-}
-
 /**
  * Starts a server unless it runs, its shell in the background, and waits up
  * to a minute for its port to be served. Answers the shell's pane, or null
@@ -120,21 +118,6 @@ export async function startServer(preset: Preset) {
     draw();
   }
 }
-
-/** Shows a server's page, starting it first unless it runs. */
-async function run(preset: Preset) {
-  if (ports.includes(preset.port) || (await lent.running(preset.name, preset.folder))) return showPage(preset.url);
-  if (starting.has(preset.name)) return;
-  if ((await startServer(preset)).pane !== null) showPage(preset.url);
-}
-
-/** Stops a server, and asks again what the pane serves. */
-async function stop(preset: Preset) {
-  await lent.stop(preset.name, preset.folder);
-  refreshWeb();
-}
-
-const frame = () => $("web-frame");
 
 /** An address as typed, written out whole: a port alone is one on this Mac. */
 export function whole(typed: string): URL | null {
@@ -158,142 +141,202 @@ export function isLocal(address: string) {
 /** An address as the bar shows it: without `http://` and a lone `/`. */
 const bare = (address: string) => address.replace(/^http:\/\//, "").replace(/\/$/, "");
 
-/** Shows the page at `address`, after the page shown in the trail Back and Forward walk. */
-export function showPage(address: string) {
-  const url = whole(address);
-  if (!url) return;
-  if (!isLocal(url.href)) return void lent.outside(url.href);
-  if (trail[at] !== url.href) trail = [...trail.slice(0, at + 1), url.href];
-  at = trail.length - 1;
-  load(url.href);
-}
-
-/** Draws the page at `href`, a bar running under the address until it has come. */
-function load(href: string) {
-  frame().classList.remove("loaded");
-  $("web-loading").hidden = false;
-  frame().src = href;
-  $("web-address").value = bare(href);
-  draw();
-}
-
-/** Asks which ports the active pane serves, and shows the first while no page shows. */
-export async function refreshWeb() {
-  [ports] = await Promise.all([lent.served().catch(() => []), readPresets()]);
-  if (!frame().getAttribute("src") && ports.length) return showPage(String(ports[0]));
-  draw();
-}
-
-/** The port of the page shown, if one shows. */
-const shownPort = () => {
-  const shown = frame().getAttribute("src");
-  return shown ? Number(new URL(shown).port) : null;
-};
-
-/**
- * The Servers menu: those the launch file names, the one shown checked, each
- * with a button that runs or stops it; then the other ports the pane serves;
- * then a way to stop every server and to edit the launch file.
- */
-async function serversMenu(anchor: HTMLElement) {
-  const runs = await Promise.all(presets.map((preset) => lent.running(preset.name, preset.folder).catch(() => false)));
-  const row = (label: string, port: number, open: () => unknown, toggle?: { on: boolean; act: () => unknown }) => {
-    const item = menuItem(label, open, { hint: `:${port}`, on: shownPort() === port });
-    if (toggle) {
-      const verb = toggle.on ? "Stop" : "Run";
-      item.append(
-        button(`state${toggle.on ? " on" : ""}`, lent.icon(toggle.on ? "stop" : "play"), `${verb} ${label}`, (event) => {
-          event.stopPropagation();
-          closeMenu();
-          toggle.act();
-        }),
-      );
-    }
-    return item;
-  };
-  const named = new Set(presets.map((preset) => preset.port));
-  const others = ports.filter((port) => !named.has(port));
-  const running = presets.filter((_, nth) => runs[nth]);
-  menu(anchor, [
-    menuHeading(presets.length ? "Servers" : "No servers in .claude/launch.json"),
-    ...presets.map((preset, nth) => row(preset.name, preset.port, () => run(preset), { on: runs[nth], act: () => (runs[nth] ? stop(preset) : run(preset)) })),
-    others.length ? menuHeading("Served here") : null,
-    ...others.map((port) => row(`localhost:${port}`, port, () => showPage(String(port)))),
-    running.length ? el("hr") : null,
-    running.length ? Object.assign(menuItem("Stop all servers", () => running.forEach(stop)), { className: "item danger" }) : null,
-    root ? el("hr") : null,
-    root ? menuItem("Edit launch.json", () => lent.edit(`${root}/.claude/launch.json`)) : null,
-  ]);
-}
-
-/** The other menu: the address, the page outside, the size it is drawn at, and its server's output. */
-function moreMenu(anchor: HTMLElement) {
-  const shown = frame().getAttribute("src");
-  const server = presets.find((preset) => preset.port === shownPort());
-  menu(anchor, [
-    shown ? menuItem("Copy link", () => navigator.clipboard.writeText(shown).then(() => lent.tell("Copied"), () => lent.tell("Could not copy"))) : null,
-    shown ? menuItem("Open in browser", () => lent.outside(shown)) : null,
-    shown ? el("hr") : null,
-    menuHeading("Viewport"),
-    ...Object.keys(VIEWPORTS).map((size) => menuItem(size, () => ((viewport = size as keyof typeof VIEWPORTS), fit()), { on: viewport === size })),
-    server ? el("hr") : null,
-    server ? menuItem("Server logs", () => lent.logs(server.name, server.folder), { hint: server.name }) : null,
-  ]);
-}
-
-/** Draws the page at the viewport chosen, scaled down to fit the panel when it is larger. */
-function fit() {
-  const size = VIEWPORTS[viewport];
-  const stage = $("web-stage");
-  stage.classList.toggle("sized", Boolean(size));
-  if (!size) return void frame().removeAttribute("style");
-  const [width, height] = size;
-  const scale = Math.min(1, (stage.clientWidth - 24) / width, (stage.clientHeight - 24) / height);
-  Object.assign(frame().style, { width: `${width}px`, height: `${height}px`, transform: `scale(${scale})` });
-}
-
-function draw() {
-  const shown = frame().getAttribute("src");
-  // With no page shown, the servers to run, as Claude's desktop app lists them.
-  const rows = presets.map((preset) => {
-    const go = button("tool", lent.icon("play"), `Run ${preset.name}`, () => run(preset));
-    const row = el("li", { className: `preset${starting.has(preset.name) ? " starting" : ""}` }, el("span", { className: "name", textContent: preset.name }), el("span", { className: "port", textContent: `:${preset.port}` }), go);
-    row.addEventListener("click", () => run(preset));
-    return row;
-  });
-  $("web-presets").replaceChildren(...rows);
-  $("web-presets").hidden = !rows.length;
-  $("web-stage").hidden = !shown;
-  $("web-empty").hidden = Boolean(shown);
-  $("web-back").disabled = at <= 0;
-  $("web-forward").disabled = at >= trail.length - 1;
-  $("web-servers").classList.toggle("starting", starting.size > 0);
-}
-
 export function setupWeb(lend: WebLent) {
   lent = lend;
-  frame().addEventListener("load", () => {
-    frame().classList.add("loaded");
-    $("web-loading").hidden = true;
+}
+
+const tool = (sign: string, label: string) => button("tool", lent.icon(sign), label, () => {});
+
+/** A tab of `home` for a page: the one at `address`, loaded when first looked at, if one is given. */
+export function makePage(home: Panel, address?: string | null): PageView {
+  const view = makeView(home, "page", "web", "Page") as PageView;
+  let ports: number[] = [];
+  let presets: Preset[] = [];
+  let root: string | null = null;
+  /** The pages shown here, in order, and which of them shows, for Back and Forward. */
+  let trail: string[] = [];
+  let at = -1;
+  let viewport: keyof typeof VIEWPORTS = "Responsive";
+  let waiting = address && isLocal(address) ? address : null; // The page to show once the tab is looked at.
+  if (waiting) view.title.textContent = whole(waiting)!.host;
+
+  const [back, forward, again, servers, more] = [tool("back", "Back"), tool("next", "Forward"), tool("again", "Reload"), tool("servers", "Servers"), tool("more", "More")];
+  const input = el("input", { placeholder: "Address", autocomplete: "off", spellcheck: false });
+  input.setAttribute("aria-label", "Address");
+  const form = el("form", { className: "web-form" }, input);
+  const loading = el("div", { className: "web-loading", hidden: true });
+  const frame = el("iframe", { title: "Page" });
+  frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads");
+  const stage = el("div", { className: "web-stage", hidden: true }, frame);
+  const listed = el("ul", { className: "presets", hidden: true });
+  listed.setAttribute("aria-label", "Servers to run");
+  const none = el("div", { className: "side-empty web-empty" }, lent.icon("web"), el("p", { className: "lead", textContent: "No page open" }), el("p", { textContent: "Run a server, or type an address." }), listed);
+  view.node.append(el("header", { className: "section-head" }, back, forward, again, form, servers, more), loading, stage, none);
+  const shown = () => frame.getAttribute("src");
+
+  /** Shows a server's page, starting it first unless it runs. */
+  async function run(preset: Preset) {
+    if (ports.includes(preset.port) || (await lent.running(preset.name, preset.folder))) return go(preset.url);
+    if (starting.has(preset.name)) return;
+    if ((await startServer(preset)).pane !== null) go(preset.url);
+  }
+
+  /** Stops a server, and asks again what the pane serves. */
+  async function stop(preset: Preset) {
+    await lent.stop(preset.name, preset.folder);
+    refresh();
+  }
+
+  /** Shows the page at `address`, after the page shown in the trail Back and Forward walk. */
+  function go(address: string) {
+    waiting = null;
+    const url = whole(address);
+    if (!url) return;
+    if (!isLocal(url.href)) return void lent.outside(url.href);
+    if (trail[at] !== url.href) trail = [...trail.slice(0, at + 1), url.href];
+    at = trail.length - 1;
+    load(url.href);
+  }
+
+  /** Draws the page at `href`, a bar running under the address until it has come. */
+  function load(href: string) {
+    frame.classList.remove("loaded");
+    loading.hidden = false;
+    frame.src = href;
+    input.value = bare(href);
+    view.title.textContent = new URL(href).host;
+    view.tab.title = href;
+    paint();
+  }
+
+  /** Asks which ports the pane serves, and shows the first while no page shows. */
+  async function refresh() {
+    if (waiting) go(waiting);
+    [ports, root] = await Promise.all([lent.served(home.owner).catch(() => []), lent.root(home).catch(() => null)]);
+    presets = await presetsIn(root);
+    if (!shown() && ports.length) return go(String(ports[0]));
+    paint();
+  }
+
+  /** The port of the page shown, if one shows. */
+  const shownPort = () => (shown() ? Number(new URL(shown()!).port) : null);
+
+  /**
+   * The Servers menu: those the launch file names, the one shown checked, each
+   * with a button that runs or stops it; then the other ports the pane serves;
+   * then a way to stop every server and to edit the launch file.
+   */
+  async function serversMenu() {
+    const runs = await Promise.all(presets.map((preset) => lent.running(preset.name, preset.folder).catch(() => false)));
+    const row = (label: string, port: number, open: () => unknown, toggle?: { on: boolean; act: () => unknown }) => {
+      const item = menuItem(label, open, { hint: `:${port}`, on: shownPort() === port });
+      if (toggle) {
+        const verb = toggle.on ? "Stop" : "Run";
+        item.append(
+          button(`state${toggle.on ? " on" : ""}`, lent.icon(toggle.on ? "stop" : "play"), `${verb} ${label}`, (event) => {
+            event.stopPropagation();
+            closeMenu();
+            toggle.act();
+          }),
+        );
+      }
+      return item;
+    };
+    const named = new Set(presets.map((preset) => preset.port));
+    const others = ports.filter((port) => !named.has(port));
+    const running = presets.filter((_, nth) => runs[nth]);
+    menu(servers, [
+      menuHeading(presets.length ? "Servers" : "No servers in .claude/launch.json"),
+      ...presets.map((preset, nth) => row(preset.name, preset.port, () => run(preset), { on: runs[nth], act: () => (runs[nth] ? stop(preset) : run(preset)) })),
+      others.length ? menuHeading("Served here") : null,
+      ...others.map((port) => row(`localhost:${port}`, port, () => go(String(port)))),
+      running.length ? el("hr") : null,
+      running.length ? Object.assign(menuItem("Stop all servers", () => running.forEach(stop)), { className: "item danger" }) : null,
+      root ? el("hr") : null,
+      root ? menuItem("Edit launch.json", () => lent.edit(home, `${root}/.claude/launch.json`)) : null,
+    ]);
+  }
+
+  /** The other menu: the address, the page outside, the size it is drawn at, and its server's output. */
+  function moreMenu() {
+    const href = shown();
+    const server = presets.find((preset) => preset.port === shownPort());
+    menu(more, [
+      href ? menuItem("Copy link", () => navigator.clipboard.writeText(href).then(() => lent.tell("Copied"), () => lent.tell("Could not copy"))) : null,
+      href ? menuItem("Open in browser", () => lent.outside(href)) : null,
+      href ? el("hr") : null,
+      menuHeading("Viewport"),
+      ...Object.keys(VIEWPORTS).map((size) => menuItem(size, () => ((viewport = size as keyof typeof VIEWPORTS), fit()), { on: viewport === size })),
+      server ? el("hr") : null,
+      server ? menuItem("Server logs", () => lent.logs(server.name, server.folder), { hint: server.name }) : null,
+    ]);
+  }
+
+  /** Draws the page at the viewport chosen, scaled down to fit the panel when it is larger. */
+  function fit() {
+    const size = VIEWPORTS[viewport];
+    stage.classList.toggle("sized", Boolean(size));
+    if (!size) return void frame.removeAttribute("style");
+    const [width, height] = size;
+    const scale = Math.min(1, (stage.clientWidth - 24) / width, (stage.clientHeight - 24) / height);
+    Object.assign(frame.style, { width: `${width}px`, height: `${height}px`, transform: `scale(${scale})` });
+  }
+
+  function paint() {
+    // With no page shown, the servers to run, as Claude's desktop app lists them.
+    const rows = presets.map((preset) => {
+      const start = button("tool", lent.icon("play"), `Run ${preset.name}`, () => run(preset));
+      const row = el("li", { className: `preset${starting.has(preset.name) ? " starting" : ""}` }, el("span", { className: "name", textContent: preset.name }), el("span", { className: "port", textContent: `:${preset.port}` }), start);
+      row.addEventListener("click", () => run(preset));
+      return row;
+    });
+    listed.replaceChildren(...rows);
+    listed.hidden = !rows.length;
+    stage.hidden = !shown();
+    none.hidden = Boolean(shown());
+    back.disabled = at <= 0;
+    forward.disabled = at >= trail.length - 1;
+    servers.classList.toggle("starting", starting.size > 0);
+  }
+
+  frame.addEventListener("load", () => {
+    frame.classList.add("loaded");
+    loading.hidden = true;
   });
-  $("web-form").addEventListener("submit", (event) => {
+  form.addEventListener("submit", (event) => {
     event.preventDefault();
-    showPage($("web-address").value);
-    $("web-address").blur();
+    go(input.value);
+    input.blur();
   });
   // Left without going, the bar shows the page shown again.
-  $("web-address").addEventListener("blur", () => {
-    const shown = frame().getAttribute("src");
-    $("web-address").value = shown ? bare(shown) : "";
-  });
-  $("web-back").addEventListener("click", () => at > 0 && load(trail[--at]));
-  $("web-forward").addEventListener("click", () => at < trail.length - 1 && load(trail[++at]));
-  $("web-again").addEventListener("click", () => {
-    const shown = frame().getAttribute("src");
-    if (shown) load(shown);
-  });
-  $("web-servers").addEventListener("click", () => serversMenu($("web-servers")));
-  $("web-more").addEventListener("click", () => moreMenu($("web-more")));
-  new ResizeObserver(fit).observe($("web-stage"));
-  draw();
+  input.addEventListener("blur", () => (input.value = shown() ? bare(shown()!) : ""));
+  back.addEventListener("click", () => at > 0 && load(trail[--at]));
+  forward.addEventListener("click", () => at < trail.length - 1 && load(trail[++at]));
+  again.addEventListener("click", () => shown() && load(shown()!));
+  servers.addEventListener("click", serversMenu);
+  more.addEventListener("click", moreMenu);
+  const watch = new ResizeObserver(fit);
+  watch.observe(stage);
+  drawn.add(paint);
+  view.face = {
+    focus: () => input.focus(),
+    fit,
+    clear() {},
+    find() {},
+    drop() {},
+    restyle() {},
+    foreign: () => false,
+    close() {
+      watch.disconnect();
+      drawn.delete(paint);
+    },
+  };
+  view.go = go;
+  view.blank = () => !shown() && !waiting;
+  view.refresh = refresh;
+  // A page of the same server is the same tab's to show.
+  view.shows = (place) => Boolean(shown() ?? waiting) && whole(place)?.host === whole(shown() ?? waiting!)?.host;
+  view.kept = () => ({ kind: "page", url: shown() ?? waiting });
+  paint();
+  return view;
 }

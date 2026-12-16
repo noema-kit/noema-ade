@@ -7,7 +7,7 @@ How an agent, or a person, asks things of the running ADE from a pane: one set o
 | Tool | Command | Does |
 | --- | --- | --- |
 | `context` | `noema-ade context` | The caller's pane: what it runs, its folder and session, whether the person is looking at it, the ports it serves and the servers its folder names |
-| `show` | `noema-ade show PATH[:LINE[:COLUMN]]`, `--changes`, `--url ADDRESS`, `--focus` | Shows a file, the changes or a page served on this Mac in the side panel, and tells which sections it took the place of |
+| `show` | `noema-ade show PATH[:LINE[:COLUMN]]`, `--changes`, `--url ADDRESS`, `--focus` | Opens a file, the changes or a page served on this Mac as a tab of the caller's own side panel, and tells whether the person sees it now |
 | `page` | `noema-ade page URL`, `--text` | Draws a page served on this Mac in a headless Chrome of its own, which opens no window: a 1280×800 screenshot, saved under the system's temporary folder and sent over MCP as a picture, or the page's text |
 | `visual` | `noema-ade visual CODE`, `--title` | Nothing in the window: the chat draws the call itself, its HTML or SVG in a shadow root, without scripts, handlers, frames or outside addresses |
 | `recap` | `noema-ade recap RECAP`, `--ask`, `--reply …` | Nothing in the window: the chat draws the call as the box a turn ends with, its replies as buttons that send them |
@@ -57,7 +57,7 @@ Each pane's program runs with:
 | `NOEMA_ADE_STORE` | That ADE's store, which the session tools read |
 | `PATH` | The store's `bin` folder first, which holds `noema-ade`, a link to the running ADE's own program |
 
-A call carries the pane it came from, and the page finds that pane by its keeper, or by the shell kept beneath a chat. `show` and `preview_start` show at once while the person looks at that pane; otherwise the pane holds what to show until they come to it, the last for each place (Files, Changes, or a page's address), unless `--focus` brings it forward. `preview_stop` drops a page held of the server it stops. A call from no pane acts on the pane in front; one from a pane the window doesn't hold, closed since or another window's, is refused, so it never acts on the wrong pane. A sandbox's refusal to reach the socket is told as such, and an unmet `pane wait` exits 1.
+A call carries the pane it came from, and the page finds that pane by its keeper, or by the shell kept beneath a chat. `show` and `preview_start` open a tab in that pane's own panel at once, whichever pane the person is on. While they look at that pane the panel opens to it; otherwise the tab is marked until they look at it, unless `--focus` brings the pane forward. `preview_stop` closes the page so opened of the server it stops. A call from no pane acts on the pane in front; one from a pane the window doesn't hold, closed since or another window's, is refused, so it never acts on the wrong pane. A sandbox's refusal to reach the socket is told as such, and an unmet `pane wait` exits 1.
 
 ## Giving agents the server
 

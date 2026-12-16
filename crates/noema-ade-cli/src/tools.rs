@@ -50,9 +50,8 @@ pub const TOOLS: [&[&str]; 15] = [
 ];
 
 /// Show a file at a line, the repository's changes, or a page served on this
-/// Mac in ADE's side panel, beside the pane this runs in. Files and Changes
-/// show side by side; Web shows alone. Answers whether it is shown now, and
-/// what it took the place of, or held until the person comes to the pane.
+/// Mac as a tab of this pane's own side panel in ADE. Answers whether the
+/// person sees it now, or it is marked there until they come to the pane.
 #[derive(Args, Serialize)]
 pub struct Show {
     /// A file or folder, relative to the working directory or absolute, with an optional line and column, as `src/main.rs:12:5`.
@@ -60,7 +59,7 @@ pub struct Show {
     /// Show the uncommitted changes of the pane's repository instead.
     #[arg(long, conflicts_with_all = ["path", "url"])]
     pub changes: bool,
-    /// Show this page in Web instead: one served on this Mac, as `localhost:3000/login`.
+    /// Show this page instead: one served on this Mac, as `localhost:3000/login`.
     #[arg(long, conflicts_with = "path")]
     pub url: Option<String>,
     /// Bring the pane to the front now, taking the person from the pane they look at.
@@ -113,7 +112,7 @@ pub struct Recap {
 pub enum PreviewCommand {
     /// List the servers the pane's `.claude/launch.json` names, each with its port, whether it runs, and its command.
     List,
-    /// Run a server `.claude/launch.json` names in a background pane, wait up to a minute for its port, and show its page in Web. Answers the page's URL, or that nothing serves the port yet.
+    /// Run a server `.claude/launch.json` names in a background pane, wait up to a minute for its port, and show its page in the side panel. Answers the page's URL, or that nothing serves the port yet.
     Start(Named),
     /// Stop a server started with `preview start`, and close its pane.
     Stop(Named),

@@ -10,14 +10,15 @@ import { agentMark, AGENTS, icon, type ICONS } from "./app/icons";
 import { arrangeParts, partsFrom } from "./app/list";
 import { tick } from "./app/moods";
 import { answerCalls } from "./app/control";
+import { inside, slash } from "./shared/path";
 import { closePane, contextOf, openSession, openShell, runAway, serverIn, showPane } from "./app/panes";
-import { paneCall, send, showOutside, tauri } from "./app/requests";
-import { findStrays, reopen } from "./app/restore";
+import { choose, paneCall, realPaths, send, showOutside, tauri } from "./app/requests";
+import { findStrays, rememberSoon, reopen } from "./app/restore";
 import { paneName, readable } from "./app/sessions";
 import { run } from "./app/snapshot";
 import { openStarter } from "./app/starter";
 import { choices, map, type Opening, panes, sessionByKey, state, type TermPane } from "./app/state";
-import { arrange } from "./app/tiling";
+import { arrange, toggleDock } from "./app/tiling";
 import { toast } from "./app/toast";
 import { fit, setWidth, show, showList, ZOOMS, zoomTo } from "./app/views";
 import { restyleMonitor, setupMonitor, watchHost } from "./monitor/monitor";
@@ -32,7 +33,7 @@ import { label as labelKeys } from "./shared/keys";
 import { steadyMotion } from "./shared/motion";
 import "./shared/tip";
 import type { FilesReply, HostsReply, Target } from "./shared/types";
-import { openTarget, restoreSide, setupSide } from "./side/side";
+import { openTarget, restoreSide, setupSide, sideCarry } from "./side/side";
 
 // What the self-test and the screenshot script reach through
 // `window.adeTest`. The self-test imports it from here, so it waits for the
@@ -45,7 +46,10 @@ export { reopen } from "./app/restore";
 export { screenText } from "./app/terminal";
 export { dropFiles } from "./app/links";
 
-for (const view of ["map", "shell", "monitor"] as const) $(`show-${view}`).addEventListener("click", () => show(view));
+for (const view of ["map", "monitor"] as const) $(`show-${view}`).addEventListener("click", () => show(view));
+// The switch: the panes with the active one's panel, or a folder's files with the panes beside, which takes the folder the active pane works in.
+$("show-shell").addEventListener("click", () => show("shell", false));
+$("show-folders").addEventListener("click", () => (show("shell", true), sideCarry()));
 window.addEventListener("focus", () => {
   run("refresh");
   tick();
@@ -164,16 +168,36 @@ setupHosts({
   icon,
 });
 steadyMotion();
+/** The open pane with the number `serial`. */
+const numbered = (serial: number | null) => panes.find((pane) => pane.serial === serial) ?? null;
 setupSide({
   files: (command, args) => send<FilesReply>("files", { command, args }),
   toast,
   icon: (name) => icon(name as keyof typeof ICONS),
   showTerminal: () => state.view !== "shell" && show("shell"),
+  showFolders: () => (state.view === "shell" && state.folders) || show("shell", true),
+  showList: () => state.listed || showList(true),
+  dock: () => toggleDock(),
+  choose: (start) => choose(start),
+  paneFolders: () => [...new Set(panes.filter((pane) => !pane.host && pane.folder).map((pane) => pane.folder!))],
+  async sessionsAt(root) {
+    // Folders are compared as the system names them, as a session's may be written from `~` or reached through a link.
+    const local = state.snapshot.sessions.filter((session) => !session.host && session.folder);
+    const [at, ...folders] = await realPaths([root, ...new Set(local.map((session) => session.folder!))]);
+    const real = new Map([...new Set(local.map((session) => session.folder!))].map((folder, nth) => [folder, slash(folders[nth])]));
+    const near = (folder: string) => inside(folder, at) || inside(at, folder);
+    return local.filter((session) => near(real.get(session.folder!)!)).sort((a, b) => b.updated - a.updated).slice(0, 8);
+  },
+  openSession: (key) => void (sessionByKey(`${key.agent}/${key.id}`) && openSession(sessionByKey(`${key.agent}/${key.id}`)!)),
   focusPane: () => state.active?.face.focus(),
   outside: showOutside,
-  context: () => contextOf(state.active),
-  activePane: () => state.active?.serial ?? null,
-  served: async () => (state.active?.id == null ? [] : ((await paneCall("served", { pane: state.active.id })).ports ?? [])),
+  context: (pane) => contextOf(numbered(pane)),
+  // A pane on a host works in no folder of this Mac, so it has no panel of its own.
+  activePane: () => (state.active?.host ? null : (state.active?.serial ?? null)),
+  async served(pane) {
+    const id = numbered(pane)?.id;
+    return id == null ? [] : ((await paneCall("served", { pane: id })).ports ?? []);
+  },
   servedBy: async (pane) => (await paneCall("served", { pane })).ports ?? [],
   // A server runs in a shell of its own name in the background, typed there as the person would, so it runs on after ADE
   // quits and shows what it printed when opened. One still running is not started again.
@@ -191,9 +215,14 @@ setupSide({
     if (shell) showPane(shell);
     else toast(`${name} has not run here`);
   },
-  // Notes on the changes go to the active session's chat, unless its terminal runs it.
-  say(text) {
-    const pane = state.active as TermPane | null;
+  // What a pane's agent opened out of sight marks the panel's toggle while the panel is hidden.
+  changed() {
+    document.dispatchEvent(new CustomEvent("ade-side"));
+    rememberSoon();
+  },
+  // Notes on the changes go to the pane's session's chat, unless its terminal runs it.
+  say(serial, text) {
+    const pane = numbered(serial) as TermPane | null;
     if (!pane?.key || !readable(pane.agent, pane.host) || pane.runs === "terminal") return false;
     showChat(pane, true).then(() => pane.chat?.say(text));
     return true;
@@ -213,6 +242,8 @@ try {
   // A list kept by an older run starts as it is.
 }
 labelKeys();
+state.folders = kept("view") === "folders";
+state.docked = kept("dock") !== "hidden";
 show("map");
 restoreSide();
 if ((await run("snapshot")) && map.fresh) fit();

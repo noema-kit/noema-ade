@@ -16,9 +16,18 @@ import type { Status } from "../terminal/status";
 import type { Tone } from "../terminal/turn";
 import type { Tile } from "./tiling";
 
-/** An open pane: a tab whose body runs an agent on a session, or a shell. */
-export interface Pane {
+/** A tab of a board: what the tiling and its strips ask of one, whatever fills its body. */
+export interface Sheet {
   serial: number; // Its own number, which names it in the layout.
+  node: HTMLElement; // Its body, which shows while its tab is in front.
+  face: Face; // What fills its body.
+  tab: HTMLElement; // Its tab in its group's strip.
+  title: HTMLElement;
+  tools: HTMLElement; // Its own buttons, which its group's strip shows while it is in front.
+}
+
+/** An open pane: a tab whose body runs an agent on a session, or a shell. */
+export interface Pane extends Sheet {
   id: PaneId | null; // The core's number for it, once its process runs.
   key: string | null; // Its session, or null for a shell and for a session not yet started.
   keeper: string | null; // The name of the process that holds its program, and may outlive ADE.
@@ -30,12 +39,7 @@ export interface Pane {
   away?: boolean; // Whether it runs in the background, with no tab.
   server?: boolean; // Whether Web started it to run a server, so the open list leaves it out while it has no tab.
   elsewhere?: boolean; // Whether another ADE runs it, so this one only shows it until that one lets go.
-  node: HTMLElement; // Its body, which shows while its tab is in front.
-  face: Face; // What fills its body.
-  tab: HTMLElement; // Its tab in its group's strip.
-  title: HTMLElement;
   mood: HTMLElement; // The mark on its tab that shows how it is doing.
-  tools: HTMLElement; // Its own buttons, which its group's strip shows while it is in front.
   where?: string; // Where a shell is now, as it changes folder.
   again: HTMLElement;
   dots: HTMLElement[]; // Its marks in the lists, which show how it is doing.
@@ -46,7 +50,6 @@ export interface Pane {
   unseen?: boolean; // Whether it printed out of sight.
   fresh?: boolean; // Whether it finished out of sight.
   told?: string; // How it was marked last, so news of it is told once.
-  shows?: Map<string, () => unknown>; // What its agent asked the side panel to show while the person looked elsewhere, by place, shown once they look at it.
 }
 
 /**
@@ -147,6 +150,8 @@ const NOTHING: Drawn = { domains: [], links: [], sessions: [], missing: [], wait
 export const state = {
   snapshot: NOTHING,
   view: "map" as View,
+  folders: false, // Whether the terminal's view shows a folder's files in the middle, and the panes docked beside them.
+  docked: true, // Whether the panes show beside a folder's files.
   listed: true, // Whether the session list is showing.
   widths: { list: WIDTHS.list[1], panel: WIDTHS.panel[1] },
   zoom: 1, // How large the window is drawn, one of `ZOOMS`.
@@ -186,10 +191,6 @@ export const refOf = (session: SessionKey): SessionKey => ({ agent: session.agen
 export const domainById = (id: DomainId | null) => state.snapshot.domains.find((domain) => domain.id === id);
 export const sessionByKey = (key?: string | null) => state.snapshot.sessions.find((session) => keyOf(session) === key);
 
-/** Shows what `pane`'s agent asked the side panel to show, once the person looks at the pane. */
-export function showHeld(pane: Pane | null) {
-  const shows = pane?.shows;
-  if (!pane || !shows?.size || state.view !== "shell" || state.active !== pane) return;
-  pane.shows = undefined;
-  for (const show of shows.values()) show();
-}
+
+/** Whether the panes are on screen: in the terminal's view, and beside a folder's files only while docked. */
+export const paned = () => state.view === "shell" && (!state.folders || state.docked);

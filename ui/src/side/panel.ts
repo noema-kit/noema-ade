@@ -1,13 +1,16 @@
 // What the side panel's parts share: the page's helpers lent to them, the
-// folder the panel follows, its changes, and the rows and file menu its
-// lists draw. The panel is `side.ts`; its parts are `changes.ts` and `browse.ts`.
+// panel each pane keeps, with the folder it follows and that folder's
+// changes, the tabs a panel holds, and the rows and file menu its lists
+// draw. The panel is `side.ts`; its tabs are made in `file.ts`, `changes.ts`
+// and `web.ts`, and its tree is `tree.ts`.
 
-import { el } from "../shared/dom";
+import type { Sheet } from "../app/state";
+import { button, el } from "../shared/dom";
 import { menu, menuItem } from "../shared/menu";
 import { nameOf, parentOf, relative } from "../shared/path";
 import type { Change, ChangeKind, Changes, FilesReply, SessionKey } from "../shared/types";
 
-/** What the page lends the panel. */
+/** What the page lends the panel. A pane is named by its own number, and null names none. */
 export interface SideLent {
   files(command: string, args: object): Promise<FilesReply>;
   toast(message: string, action?: { label: string; act: () => unknown }): void;
@@ -18,17 +21,17 @@ export interface SideLent {
   focusPane(): void;
   /** Opens a file, folder or web address in its own app, as the Finder would. */
   outside(path: string): Promise<unknown>;
-  /** What the active pane works in now: a shell's folder moves as it changes folder. */
-  context(): Promise<Context | null>;
-  /** The active pane's own number, or null with none. */
+  /** What a pane works in now: a shell's folder moves as it changes folder. */
+  context(pane: number | null): Promise<Context | null>;
+  /** The active pane's own number, or null with none, or with one on a host, whose files are not this Mac's. */
   activePane(): number | null;
-  /** Sends `text` to the chat of the session the panel follows. False where it follows none that runs as one. */
-  say(text: string): boolean;
-  /** The ports the active pane serves, lowest first. */
-  served(): Promise<number[]>;
-  /** Runs `command` in `folder` in a shell in the background, unless the one named `name` runs still, and answers that shell's pane. */
+  /** Sends `text` to the chat of a pane's session. False where it runs none as one. */
+  say(pane: number | null, text: string): boolean;
+  /** The ports a pane serves, lowest first. */
+  served(pane: number | null): Promise<number[]>;
+  /** Runs `command` in `folder` in a shell in the background, unless the one named `name` runs still, and answers that shell's pane, by the core's number. */
   start(name: string, folder: string, command: string): Promise<number | null>;
-  /** The ports a pane serves. */
+  /** The ports the pane the core numbers `pane` serves. */
   servedBy(pane: number): Promise<number[]>;
   /** Whether the server `name` of `folder` runs in its shell. */
   running(name: string, folder: string): Promise<boolean>;
@@ -36,9 +39,25 @@ export interface SideLent {
   stop(name: string, folder: string): Promise<void>;
   /** Brings the shell the server `name` of `folder` runs or ran in into view. */
   logs(name: string, folder: string): Promise<void>;
+  /** Tells that a pane's panel holds other tabs now, to keep for the next run and to mark its tab by. */
+  changed(pane: number | null): void;
+  /** Shows the Folders view, a folder's files in the window's middle. */
+  showFolders(): void;
+  /** Shows the list at the window's left, where the Folders view has its tree. */
+  showList(): void;
+  /** Shows the panes docked beside a folder's files, or hides them. */
+  dock(): void;
+  /** Asks the person for a folder, starting from `start`. */
+  choose(start: string): Promise<string | undefined>;
+  /** The folders the open panes on this Mac work in. */
+  paneFolders(): string[];
+  /** The latest sessions on this Mac that worked in `root`, in a folder of it or in one that holds it. */
+  sessionsAt(root: string): Promise<(SessionKey & { title: string })[]>;
+  /** Opens a session in a pane. */
+  openSession(session: SessionKey): void;
 }
 
-/** What the panel follows: the folder a pane works in, and for an agent's pane, its session. */
+/** What a panel follows: the folder a pane works in, and for an agent's pane, its session. */
 export interface Context {
   root: string;
   session: SessionKey | null;
@@ -46,28 +65,112 @@ export interface Context {
   quiet?: boolean;
 }
 
+/** How a file's tab shows it: as itself, drawn as Markdown reads, drawn so and editable, or against its last commit. */
+export type Mode = "file" | "preview" | "live" | "diff";
+
+/** A tab as the store keeps it for the next run. */
+export type KeptView = { kind: "file"; path: string; mode: Mode } | { kind: "changes" } | { kind: "page"; url: string | null };
+
+/** A tab of a panel: a file, the changes of a repository, or a page. */
+export interface View extends Sheet {
+  kind: KeptView["kind"];
+  home: Panel;
+  /** Whether it was opened or changed out of the person's sight, and not looked at since. */
+  unseen?: boolean;
+  /** Asks again for what it shows. */
+  refresh(): unknown;
+  /** Whether it is where `place` names: a file's path, or a page's address. */
+  shows(place: string): boolean;
+  kept(): KeptView;
+}
+
+/**
+ * A panel: its tabs, and the folder it follows. Each pane has its own, which
+ * shows beside the panes; one more, of no pane, holds what is opened while
+ * none is active; and each folder opened in the Folders view has one, which
+ * fills the window's middle.
+ */
+export interface Panel {
+  owner: number | null;
+  root?: string; // The folder it is for and keeps to, for a folder's panel.
+  tabs: View[];
+  front: View | null;
+  node: HTMLElement; // Where its tabs' bodies stand, the one in front showing.
+  context: Context | null;
+  /** The uncommitted changes of the followed folder's repository, which colour the tree. */
+  changes: Changes | null;
+  pinned: boolean; // Whether it keeps to a folder a file was opened from, until another pane is chosen.
+  picking: boolean; // Whether a narrow panel shows the tree rather than the tab in front.
+}
+
 /** What the parts share while the page runs. */
 export const shared = {
   lent: null as unknown as SideLent,
-  context: null as Context | null,
-  /** The uncommitted changes of the followed folder's repository, which colour the tree. */
-  changes: null as Changes | null,
+  /** The panel on screen: the active pane's. */
+  panel: null as unknown as Panel,
+  /** Brings a tab to the front of its panel, and closes one: the panel's to do, as `side.ts` does. */
+  front: (_view: View) => {},
+  close: (_view: View) => {},
+  /** Tells that a panel holds other tabs now, or that one shows something else. */
+  changed: (_panel: Panel) => {},
+  /** Opens a pane's file in the Folders view. */
+  inFolders: (_path: string) => {},
 };
 
-const heard: (() => void)[] = [];
+const heard: ((panel: Panel) => void)[] = [];
 
-/** Calls `listener` whenever the followed folder's uncommitted changes change. */
-export const onChanges = (listener: () => void) => heard.push(listener);
+/** Calls `listener` whenever a followed folder's uncommitted changes change. */
+export const onChanges = (listener: (panel: Panel) => void) => heard.push(listener);
 
-/** Takes the followed folder's uncommitted changes, and tells whoever draws by them. */
-export function setChanges(changes: Changes | null) {
-  if (same(changes, shared.changes)) return;
-  shared.changes = changes;
-  for (const listener of heard) listener();
+/** Takes the uncommitted changes of the folder `panel` follows, and tells whoever draws by them. */
+export function setChanges(panel: Panel, changes: Changes | null) {
+  if (same(changes, panel.changes)) return;
+  panel.changes = changes;
+  for (const listener of heard) listener(panel);
+}
+
+let serials = 0; // Each tab's own number, below zero, as the panes count up from one.
+
+/**
+ * A tab for `home` and its empty body: a sign, a name and a button to close
+ * it, as a pane's tab has. Its maker fills the body and gives the rest.
+ */
+export function makeView(home: Panel, kind: View["kind"], sign: string, name: string, tip = name) {
+  const title = el("span", { className: "title", textContent: name });
+  const tab = el("div", { className: "tab", title: tip }, el("span", { className: "kind" }, icon(sign)), title, el("i", { className: "unsaved-dot", hidden: true }));
+  const view = { serial: --serials, kind, home, tab, title, node: el("div", { className: `view ${kind}-view` }), tools: el("span", { className: "tools" }) } as unknown as View;
+  tab.setAttribute("role", "tab");
+  tab.append(button("close", icon("close"), "Close", () => shared.close(view)));
+  tab.addEventListener("pointerdown", (event) => event.button === 0 && !(event.target as Element).closest("button") && shared.front(view));
+  tab.addEventListener("auxclick", (event) => event.button === 1 && shared.close(view));
+  // A file of a pane's panel can move to the Folders view, where it stays whichever pane is active.
+  tab.addEventListener("contextmenu", (event) => {
+    const path = (view as View & { path?: string }).path;
+    if (kind !== "file" || !path || home.root !== undefined) return;
+    event.preventDefault();
+    menu(tab, [menuItem("Open in Folders", () => shared.inFolders(path)), menuItem("Close", () => shared.close(view))], { x: event.clientX, y: event.clientY });
+  });
+  return view;
 }
 
 export const files = (command: string, args: object) => shared.lent.files(command, args);
 export const icon = (name: string) => shared.lent.icon(name);
+
+// What a file holds, told by its name, which its sign draws and the theme tints.
+const HOLDS: [string, RegExp][] = [
+  ["Text", /\.(md|markdown|mdx|txt|rst|org|adoc|tex|pdf)$/i],
+  ["Code", /\.(rs|ts|tsx|js|jsx|mjs|cjs|py|go|c|h|cc|cpp|hpp|java|kt|swift|rb|sh|zsh|bash|fish|lua|zig|css|scss|html|vue|svelte|sql|s|asm)$/i],
+  ["Data", /\.(json|jsonl|ya?ml|toml|lock|csv|tsv|xml|ini|conf|cfg|env|plist)$/i],
+  ["Image", /\.(png|jpe?g|gif|webp|svg|ico|bmp|avif|heic)$/i],
+];
+
+/** A file's sign, by what its name says it holds. */
+export function fileIcon(path: string) {
+  const holds = HOLDS.find(([, names]) => names.test(path))?.[0];
+  const drawn = icon(holds ? `file${holds}` : "file");
+  if (holds) drawn.dataset.file = holds.toLowerCase();
+  return drawn;
+}
 
 /** Whether two values hold the same data. */
 export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -127,9 +230,9 @@ export function rowKeys(list: HTMLElement, rows = ".side-row") {
 export const copy = (text: string) => navigator.clipboard?.writeText(text).then(() => shared.lent.toast(`Copied ${text}`));
 
 /** What a right click on a file or folder offers: opening it, finding it, and copying where it is. */
-export function fileMenu(row: HTMLElement, path: string, event: MouseEvent, open?: () => unknown) {
+export function fileMenu(row: HTMLElement, path: string, event: MouseEvent, root: string | undefined, open?: () => unknown) {
   event.preventDefault();
-  const within = relative(path, shared.context?.root);
+  const within = relative(path, root);
   menu(row, [
     open ? menuItem("Open", open) : null,
     menuItem("Open in its app", () => shared.lent.outside(path)),

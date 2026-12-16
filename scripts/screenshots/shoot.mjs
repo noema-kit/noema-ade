@@ -99,8 +99,14 @@ for (const mode of ["light", "dark"]) {
     await ade.wait(400);
     // The panes are laid out first, and each is typed in once its prompt shows.
     ade.$("new-shell").click(); await ade.wait(1200);
-    ade.app.panes[0].tab.closest(".group").querySelector('[title^="Split right"]').click(); await ade.wait(1200);
-    ade.app.panes[1].tab.closest(".group").querySelector('[title^="Split down"]').click(); await ade.wait(1200);
+    // A split is a choice of its group's + menu.
+    const split = async (pane, way) => {
+      pane.tab.closest(".group").querySelector(".add").click();
+      [...document.querySelectorAll(".side-menu.new-tab .item")].find((item) => item.querySelector(".label").textContent === "Split " + way).click();
+      await ade.wait(1200);
+    };
+    await split(ade.app.panes[0], "right");
+    await split(ade.app.panes[1], "down");
     const [editor, history, files] = ade.app.panes;
     const ready = (pane) => pane.id !== null && pane.term.buffer.active.getLine(pane.term.buffer.active.cursorY)?.translateToString().includes("❯");
     for (let tries = 0; tries < 100 && ![editor, history, files].every(ready); tries++) await ade.wait(100);
@@ -122,14 +128,33 @@ for (const mode of ["light", "dark"]) {
     row.querySelector('[aria-label="Read as a chat"]').click();
     for (let tries = 0; tries < 60 && !document.querySelector(".pane:not([hidden]) .chat .reply"); tries++) await ade.wait(100);
     ade.$("toggle-list").click(); await ade.wait(400);
-    document.querySelector('.window-tools [aria-label="Changes"]').click();
-    for (let tries = 0; tries < 60 && !document.querySelector("#changes-list .change-head"); tries++) await ade.wait(100);
+    // The session's own panel, with the changes its agent made in a tab from the panel's + menu.
+    document.querySelector(".side-toggle").click();
+    ade.$("side-add").click();
+    [...document.querySelectorAll(".side-menu .item")].find((item) => item.querySelector(".label").textContent === "Changes").click();
+    for (let tries = 0; tries < 60 && !document.querySelector("#side .changes-list .change-head"); tries++) await ade.wait(100);
     await ade.wait(800);
   `);
   await shot(`chat-${mode}`);
+  // The Folders view on the folder that session works in: its tree in the list, a file in the middle, the session docked beside.
   await run(`
-    ade.$("changes-close").click();
+    document.querySelector("#side-tabs .tab .close")?.click();
+    document.querySelector(".side-toggle").click();
     ade.$("toggle-list").click();
+    ade.$("show-folders").click();
+    // The file the session changed opens in the middle, from its folder unfolded.
+    const row = (name) => [...document.querySelectorAll("#files-tree .side-row")].find((node) => node.querySelector(".name")?.textContent === name);
+    for (let tries = 0; tries < 60 && !row("mm"); tries++) await ade.wait(100);
+    if (!row("fault.c")) row("mm")?.click();
+    for (let tries = 0; tries < 60 && !row("fault.c"); tries++) await ade.wait(100);
+    row("fault.c")?.click();
+    for (let tries = 0; tries < 60 && !document.querySelector("#side .cm-editor"); tries++) await ade.wait(100);
+    await ade.wait(800);
+  `);
+  await shot(`folders-${mode}`);
+  await run(`
+    document.querySelector("#side-tabs .tab .close")?.click();
+    ade.$("show-shell").click();
     for (const pane of [...ade.app.panes]) pane.tab.querySelector(".close").click();
     await ade.wait(400);
   `);

@@ -136,23 +136,29 @@ export async function run() {
     showList(true);
   }, 4);
 
-  // Web beside the long chat, and its Servers menu, which asks the core whether each server runs.
-  const web = () => document.querySelector<HTMLElement>('.window-tools [aria-label="Web"]')!;
-  await time("open and close Web", async () => {
-    web().click();
-    await until("Web", () => !document.getElementById("web-section")!.hidden);
+  // A page beside the long chat, and its Servers menu, which asks the core whether each server runs.
+  const panel = document.getElementById("side")!;
+  const toggle = () => document.querySelector<HTMLElement>(".side-toggle")!.click();
+  const page = async () => {
+    document.getElementById("side-add")!.click();
+    [...document.querySelectorAll<HTMLElement>(".side-menu .item")].find((item) => item.textContent === "Page")!.click();
+    await until("the page's tab", () => panel.querySelector(".page-view:not([hidden])"));
+  };
+  toggle();
+  await time("open and close a page's tab", async () => {
+    await page();
     await painted();
-    web().click();
+    document.querySelector<HTMLElement>("#side-tabs .tab .close")!.click();
   }, 3);
-  web().click();
-  await until("Web", () => !document.getElementById("web-section")!.hidden);
+  await page();
   await time("open the Servers menu", async () => {
-    document.getElementById("web-servers")!.click();
+    panel.querySelector<HTMLElement>(".page-view:not([hidden]) [aria-label=Servers]")!.click();
     await until("the menu", () => document.querySelector(".side-menu"));
     await painted();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
   }, 3);
-  web().click();
+  document.querySelector<HTMLElement>("#side-tabs .tab .close")!.click();
+  toggle();
 
   // A turn's stirring mark, moved by the page's frames, costs a frame nothing.
   const column = long.chat!.node.querySelector<HTMLElement>(".column")!;

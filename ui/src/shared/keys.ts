@@ -20,10 +20,12 @@ export interface Action {
 /** Every shortcut, in the order Settings lists them, with its own key. */
 export const ACTIONS: Action[] = [
   { id: "map", label: "Map", group: "Window", key: "ctrl+mod+Digit1" },
-  { id: "shell", label: "Terminal", group: "Window", key: "ctrl+mod+Digit2" },
-  { id: "monitor", label: "Monitor", group: "Window", key: "ctrl+mod+Digit3" },
+  { id: "shell", label: "Sessions", group: "Window", key: "ctrl+mod+Digit2" },
+  { id: "folders", label: "Folders", group: "Window", key: "ctrl+mod+Digit3" },
+  { id: "monitor", label: "Monitor", group: "Window", key: "ctrl+mod+Digit4" },
   { id: "list", label: "Session list", group: "Window", key: "mod+KeyH" },
-  { id: "search", label: "Search sessions", group: "Window", key: "mod+KeyF" },
+  // The sessions, or in the Folders view the folder's files.
+  { id: "search", label: "Search", group: "Window", key: "mod+KeyF" },
   { id: "settings", label: "Settings", group: "Window", key: "mod+Comma" },
   { id: "shortcuts", label: "Keyboard shortcuts", group: "Window", key: "mod+Slash" },
   // As in VS Code.
@@ -134,8 +136,9 @@ export function actionFor(event: KeyboardEvent, inPane = false) {
   return (on.find((action) => action.inPane) ?? on[0])?.id ?? null;
 }
 
-/** Puts each shortcut's key in the titles and placeholders that mention it. */
+/** Puts each shortcut's key in the titles and placeholders that mention it, and in the hints that show one. */
 export function label() {
+  for (const hint of document.querySelectorAll<HTMLElement>("kbd[data-key]")) hint.textContent = display(keyOf(hint.dataset.key!));
   for (const node of document.querySelectorAll<HTMLElement & { placeholder?: string }>("[data-action]")) {
     const key = display(keyOf(node.dataset.action!));
     const base = node.dataset.label ?? (node.dataset.label = node.getAttribute(node.placeholder !== undefined ? "placeholder" : "title")!);

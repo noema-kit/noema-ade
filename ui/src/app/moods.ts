@@ -6,10 +6,10 @@ import { $ } from "../shared/dom";
 import type { DomainId } from "../shared/types";
 import { waits } from "../terminal/status";
 import { tauri } from "./requests";
-import { choices, map, type Pane, panes, sessionByKey, shown, state, timing } from "./state";
+import { choices, map, type Pane, paned, panes, sessionByKey, shown, timing } from "./state";
 
 /** Whether a pane is where the person can see it. */
-export const seen = (pane: Pane) => state.view === "shell" && shown.includes(pane) && document.hasFocus();
+export const seen = (pane: Pane) => paned() && shown.includes(pane) && document.hasFocus();
 
 /**
  * How an open pane is doing. A program that reports its state is taken at

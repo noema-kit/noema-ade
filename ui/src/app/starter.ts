@@ -8,19 +8,21 @@ import { listedHosts } from "../settings/hosts";
 import { $, button, el, targetOf } from "../shared/dom";
 import { display, keyOf } from "../shared/keys";
 import { closeMenu, menu, menuHeading, menuItem, menuRule } from "../shared/menu";
-import { shortPath, slash } from "../shared/path";
+import { inside, shortPath, slash } from "../shared/path";
+import { folderShown } from "../side/side";
 import type { Agent, DomainId, Session } from "../shared/types";
 import { AGENTS, agentChoice, agentMark, agentName, type Chosen, icon } from "./icons";
-import { openShell, startSession } from "./panes";
+import { openSession, openShell, startSession } from "./panes";
 import { openPicker } from "./picker";
 import { readable } from "./sessions";
-import { choices, type Opening, sessionByKey, state } from "./state";
+import { choices, keyOf as sessionKey, type Opening, panes, sessionByKey, state } from "./state";
 import { toast } from "./toast";
 
 /** Where a session is asked to start, as a strip's tab in front works. */
 type Place = { folder?: string; host?: string };
 
 const NO_DOMAIN = "Add a domain first: double-click the map.";
+const PAST_MOST = 6; // The most earlier sessions of a folder a strip's + offers.
 
 const starting = { anchor: null as HTMLElement | null, chosen: { agent: "claude" } as Chosen, folder: "~", face: "terminal" as Opening }; // What the starter opened from, the agent and face chosen in it, and the folder it offers on this machine.
 
@@ -155,15 +157,20 @@ let adding: { anchor: HTMLElement; box: HTMLElement } | null = null; // The menu
 
 /**
  * The menu of a strip's +: one more tab for its group, where its tab in front
- * works. A shell, or a new session of an agent in the domain of that tab's
- * session, starts at a click; New session… opens the starter there for the rest.
+ * works, or a group beside or below it. A shell, or a new session of an agent
+ * in the domain of that tab's session, starts at a click; New session… opens
+ * the starter there for the rest; a split starts a shell in the new group.
  */
 export function newTabMenu(anchor: HTMLElement) {
   if (adding?.box.isConnected && adding.anchor === anchor) return closeMenu();
   const { domains, sessions, agents, last_folder: last } = state.snapshot;
   const front = state.active;
-  const host = front?.host ?? undefined;
-  const folder = front?.folder ?? last ?? "~";
+  // Beside a folder's files, what starts, starts in that folder, and the sessions it had before are offered again.
+  const within = folderShown();
+  const host = within ? undefined : (front?.host ?? undefined);
+  const folder = within ?? front?.folder ?? last ?? "~";
+  const lies = (other: string | null) => Boolean(other) && inside(shortPath(slash(other!)), shortPath(folder));
+  const past = within ? sessions.filter((session) => !session.host && lies(session.folder) && !panes.some((pane) => pane.key === sessionKey(session))).sort((a, b) => b.updated - a.updated).slice(0, PAST_MOST) : [];
   const domain = sessionByKey(front?.key)?.domains[0] ?? sessions.find((session) => session.folder === folder)?.domains[0] ?? state.focus ?? domains[0]?.id;
   // On a host ADE starts only Claude Code; an agent named in Settings runs by its name.
   const known = (Object.keys(AGENTS) as Agent[]).filter((agent) => agent !== "acp" && (!host || agent === "claude"));
@@ -171,11 +178,15 @@ export function newTabMenu(anchor: HTMLElement) {
   const start = ({ agent, acp }: Chosen) => (domain === undefined ? toast(NO_DOMAIN) : startSession(domain, folder, null, agent!, { host, acp }));
   const box = menu(anchor, [
     menuHeading(shortPath(slash(folder)) + (host ? ` on ${host}` : "")),
-    menuItem("Shell", () => openShell(), { mark: agentMark(undefined, host), hint: display(keyOf("new_shell")) }),
+    menuItem("Shell", () => openShell(within ?? undefined), { mark: agentMark(undefined, host), hint: display(keyOf("new_shell")) }),
     ...chosen.map((choice) => menuItem(agentName(choice), () => start(choice), { mark: agentMark(choice.agent!) })),
     menuRule(),
     // After the menu has closed and given the keys back, so they go to the starter.
     menuItem("New session…", () => setTimeout(() => openStarter(anchor, domain, { folder, host })), { mark: icon("add"), hint: display(keyOf("new_session")) }),
+    ...(past.length ? [menuRule(), ...past.map((session) => menuItem(session.title, () => openSession(session), { mark: agentMark(session.agent) }))] : []),
+    menuRule(),
+    menuItem("Split right", () => openShell(undefined, "row"), { mark: icon("right"), hint: display(keyOf("split_right")) }),
+    menuItem("Split down", () => openShell(undefined, "column"), { mark: icon("down"), hint: display(keyOf("split_down")) }),
   ]);
   box.classList.add("new-tab");
   adding = { anchor, box };

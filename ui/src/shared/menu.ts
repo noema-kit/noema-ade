@@ -10,7 +10,8 @@ export const closeMenu = () => shut?.();
 /**
  * Opens a small menu under `anchor`, or at a point, with `items`, in place
  * of one that is open. The keys go to its first item, and back where they
- * were when it closes on a choice, a click elsewhere or Escape.
+ * were when it closes on a choice, a click elsewhere or Escape, unless the
+ * choice gave them to something else, as a split gives them to its new pane.
  */
 export function menu(anchor: HTMLElement, items: (HTMLElement | null)[], point?: { x: number; y: number }) {
   shut?.();
@@ -23,11 +24,12 @@ export function menu(anchor: HTMLElement, items: (HTMLElement | null)[], point?:
   box.style.top = `${Math.max(8, Math.min(top, innerHeight - box.offsetHeight - 8))}px`;
   const close = (event?: Event) => {
     if (event && box.contains(event.target as Node) && !(event.target as HTMLElement).closest("[role^=menuitem]")) return;
+    const held = box.contains(document.activeElement) || document.activeElement === document.body;
     box.remove();
     document.removeEventListener("pointerdown", away, true);
     document.removeEventListener("keydown", keys, true);
     shut = null;
-    before?.focus?.();
+    if (held) before?.focus?.();
   };
   shut = () => close();
   const away = (event: Event) => !box.contains(event.target as Node) && event.target !== anchor && close();

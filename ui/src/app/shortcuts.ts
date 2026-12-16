@@ -6,7 +6,7 @@ import { closeSettings, openSettings } from "../settings/settings";
 import { $, targetOf } from "../shared/dom";
 import { actionFor, ACTIONS, display, keyOf as keyOn } from "../shared/keys";
 import { shortPath } from "../shared/path";
-import { focusFilter, inEditor, saveDoc, showSection, sideKey, toggleSection, toggleSide } from "../side/side";
+import { focusFilter, folderShown, inEditor, saveDoc, sideCarry, sideClose, sideKey, sideTab, sideTabAt, toggleChanges, toggleFiles, toggleSide } from "../side/side";
 import { showChat } from "./chats";
 import { closeCommands, openCommands, setupCommands } from "./commands";
 import { closeNamer } from "./domains";
@@ -15,34 +15,44 @@ import { closePicker } from "./picker";
 import { tauri } from "./requests";
 import { closeRoutine, openRoutine } from "./routines";
 import { closeStarter, openStarter } from "./starter";
-import { state, type TermPane } from "./state";
+import { paned, state, type TermPane } from "./state";
 import { groups } from "./tiling";
 import { fit, focus, show, showList, ZOOMS, zoomTo } from "./views";
+
+/**
+ * Whether the keys act on the folder shown: in the Folders view, unless a
+ * pane docked beside it has them. Then what searches, searches its files,
+ * what opens, opens in it, and the keys for tabs are for its own.
+ */
+const onFolder = () => state.folders && state.view === "shell" && !document.activeElement?.closest(".pane");
+const toTab = (by: number) => (onFolder() ? sideTab(by) : goToTab(by));
+const toTabAt = (at: number) => (onFolder() ? sideTabAt(at) : tabAt(at));
 
 /** What each shortcut does. `shared/keys.ts` says which key each is on. */
 const SHORTCUTS: Record<string, () => unknown> = {
   map: () => show("map"),
-  shell: () => show("shell"),
+  shell: () => show("shell", false),
+  folders: () => (show("shell", true), sideCarry()),
   monitor: () => show("monitor"),
   fit: () => fit(),
   list: () => showList(!state.listed),
-  new_session: () => openStarter($("new-session")),
+  new_session: () => openStarter($("new-session"), undefined, folderShown() ? { folder: folderShown()! } : undefined),
   new_routine: () => openRoutine(),
-  next_open: () => goToTab(1),
-  previous_open: () => goToTab(-1),
-  next_tab: () => goToTab(1),
-  previous_tab: () => goToTab(-1),
-  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`tab_${n}`, () => tabAt(n - 1)])),
-  tab_last: () => tabAt(-1),
+  next_open: () => toTab(1),
+  previous_open: () => toTab(-1),
+  next_tab: () => toTab(1),
+  previous_tab: () => toTab(-1),
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`tab_${n}`, () => toTabAt(n - 1)])),
+  tab_last: () => toTabAt(-1),
   needs_you: () => goToWaiting(),
-  face: () => state.view === "shell" && state.active && showChat(state.active as TermPane, !(state.active as TermPane).reads),
-  new_shell: () => openShell(),
+  face: () => paned() && state.active && showChat(state.active as TermPane, !(state.active as TermPane).reads),
+  new_shell: () => openShell(folderShown()),
   connect: () => openConnect(),
   clear: () => state.active?.face.clear(),
-  find: () => state.view === "shell" && state.active?.face.find(),
+  find: () => (onFolder() ? focusFilter() : paned() && state.active?.face.find()),
   // A sheet in front closes first; out of the terminal there is no pane to close.
-  close_pane: () => closeFront() || (state.view === "shell" && state.active && stopPane(state.active)),
-  background: () => state.view === "shell" && state.active && sendAway(state.active),
+  close_pane: () => closeFront() || (onFolder() ? sideClose() : paned() && state.active && stopPane(state.active)),
+  background: () => paned() && state.active && sendAway(state.active),
   reopen_pane: () => reopenClosed(),
   split_right: () => openShell(undefined, "row"),
   split_down: () => openShell(undefined, "column"),
@@ -58,19 +68,18 @@ const SHORTCUTS: Record<string, () => unknown> = {
     zoom_out: () => zoomTo(ZOOMS[Math.max(ZOOMS.indexOf(state.zoom) - 1, 0)]),
     zoom_reset: () => zoomTo(1),
   }),
-  files: () => toggleSection("files"),
-  changes: () => toggleSection("changes"),
+  files: () => toggleFiles(),
+  changes: () => toggleChanges(),
   side: () => toggleSide(),
   save: () => saveDoc(),
-  go_to_file: () => {
-    showSection("files", true);
-    focusFilter();
-  },
+  go_to_file: () => focusFilter(),
   settings: () => ($("settings").hidden ? openSettings() : closeSettings()),
   shortcuts: () => openSettings("shortcuts"),
   commands: () => openCommands(true),
   go_to_tab: () => openCommands(false),
+  // The list's own search: the sessions, or in the Folders view the folder's files.
   search: () => {
+    if (state.folders && state.view === "shell") return focusFilter();
     showList(true);
     $("list-search").focus();
     $("list-search").select();

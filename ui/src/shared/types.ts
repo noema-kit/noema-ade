@@ -48,7 +48,9 @@ export interface MissingSession extends SessionKey {
 }
 
 /** A pane kept for the next run: a session, or a shell in a folder, with its keeper, which may still run it. */
-export type OpenPane = ({ kind: "session"; session: SessionKey; chat?: boolean; driven?: boolean; draft?: string; shell?: boolean } | { kind: "shell"; folder: string; name: string | null; host?: string | null; background?: boolean; server?: boolean }) & { keeper?: string | null };
+export type OpenPane = ({ kind: "session"; session: SessionKey; chat?: boolean; driven?: boolean; draft?: string; shell?: boolean } | { kind: "shell"; folder: string; name: string | null; host?: string | null; background?: boolean; server?: boolean }) & { keeper?: string | null; side?: SideTabs | null };
+/** The tabs of a pane's own side panel, and the place of the one in front. */
+export type SideTabs = { tabs: ({ kind: "file"; path: string; mode: "file" | "preview" | "live" | "diff" } | { kind: "changes" } | { kind: "page"; url: string | null })[]; front: number };
 export type Direction = "row" | "column";
 /**
  * How kept panes tile: a group of tabs, each a pane by its place in `open`,

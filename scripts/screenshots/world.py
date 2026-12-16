@@ -192,6 +192,13 @@ int handle_fault(struct mm *mm, unsigned long address, unsigned int flags)
 """)
 (kernel / "mm" / "mm.h").write_text("struct mm;\nstruct area;\nint handle_fault(struct mm *mm, unsigned long address, unsigned int flags);\n")
 (kernel / "Makefile").write_text("obj-y += mm/fault.o mm/slab.o sched/fair.o\n")
+# A few more files, so the tree in the Folders view has folders to unfold and files of each kind.
+(kernel / "sched").mkdir()
+(kernel / "sched" / "fair.c").write_text("// Pick the task that has run least.\n")
+(kernel / "docs").mkdir()
+(kernel / "docs" / "memory.md").write_text("# Memory\n\nAreas, page tables and the fault path.\n")
+(kernel / "README.md").write_text("# A toy kernel\n\nRead `mm/fault.c` first.\n")
+(kernel / "boot.toml").write_text("memory = \"512M\"\n")
 git = lambda *args, when=now: subprocess.run(["git", *args], cwd=kernel, check=True, capture_output=True, env={
     **os.environ, "GIT_AUTHOR_DATE": iso(when), "GIT_COMMITTER_DATE": iso(when), "HOME": str(home)})
 git("init", "-q", "-b", "main")

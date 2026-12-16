@@ -2,6 +2,7 @@
 // store as they change, and opened again as ADE starts.
 
 import type { Layout } from "../shared/types";
+import { keptPanel, restorePanel } from "../side/side";
 import { converse, showChat } from "./chats";
 import { addPane, launch, paneFor } from "./panes";
 import { paneCall } from "./requests";
@@ -45,7 +46,9 @@ export function remember() {
       session && !(pane.shell && chat.runs !== "chat")
         ? { kind: "session", session: refOf(session), ...(chat.reads && { chat: true }), ...((chat.runs === "chat" || (chat.elsewhere && chat.reads)) && { driven: true }), ...(draft && { draft }), ...(pane.shell && { shell: true }) }
         : { kind: "shell", folder: pane.folder, name: pane.name ?? null, ...(pane.host && { host: pane.host }), ...(pane.away && { background: true }), ...(pane.server && { server: true }) };
-    return { ...item, keeper: pane.keeper };
+    // Its own side panel's tabs open again with it.
+    const side = keptPanel(pane.serial);
+    return { ...item, keeper: pane.keeper, ...(side && { side }) };
   });
   // A group keeps the tabs that can open again, and goes when none can.
   const save = (group: Leaf): Kept | null => {
@@ -82,12 +85,14 @@ export async function reopen() {
       if (item.background && !item.keeper) return null;
       const pane = Object.assign(addPane(item.name ?? host ?? "Shell", item.folder, null, undefined, host), { shell: true, name: item.name ?? undefined, away: item.background, server: item.server, keeper: item.keeper ?? null });
       if (pane.away) pane.node.remove();
+      if (item.side) restorePanel(pane.serial, item.side);
       return { pane, command: "shell", args: { folder: item.folder, keeper: item.keeper, host, kept_only: item.background } };
     }
     const session = sessionByKey(keyOf(item.session));
     if (!session) return null;
     // One typed in a shell goes back to a shell when it ends, a new one in its folder.
     const pane = Object.assign(paneFor(session), { draft: item.draft, shell: item.shell, keeper: item.keeper ?? null });
+    if (item.side) restorePanel(pane.serial, item.side);
     if (item.chat) showChat(pane, true);
     // A session at work when ADE quit may still be: its keeper is found
     // again, as its terminal's program or as its chat's. One that was only

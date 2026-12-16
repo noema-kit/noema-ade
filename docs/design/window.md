@@ -4,7 +4,7 @@ The session list runs down the left, and the map, the terminal or the monitor fi
 
 ## Layout
 
-As in Claude's and Codex's desktop apps there is no top bar: the window's buttons and the list toggle sit at the top left, and one switch for the three views follows them. In full screen, which hides the window's buttons, the toggle moves to the window's edge. It fills the top of the list, names the views when the list is wide enough, and keeps to its icons beside the toggle when the list is hidden. The empty parts of the headers drag the window.
+As in Claude's and Codex's desktop apps there is no top bar: the window's buttons and the list toggle sit at the top left, and one switch of three icons stands at the list's right edge, as the switch of Claude's desktop app does: the **map**, **Sessions**, the open panes, and **Folders**, a folder's files with the panes beside them. It follows that edge as the list is dragged wider, and stands beside the toggle when the list is hidden. The monitor opens from a button at the list's foot. In full screen, which hides the window's buttons, the toggle moves to the window's edge. The empty parts of the headers drag the window.
 
 | Part | Content |
 | --- | --- |
@@ -24,7 +24,7 @@ The [Terminal](terminal.md), [Side panel](side-panel.md) and [Monitor](monitor.m
 
 ## Keys
 
-- **Shortcuts.** As in Claude's and Codex's desktop apps, ⌘N starts a session, ⌥⌘N a routine, ⌘W closes the tab, ⌥⌘W runs a shell in the background and ⇧⌘T opens a closed tab again, ⇧⌘] and ⇧⌘[, or ⌃⇥ and ⌃⇧⇥, bring forward the next and previous tab, ⌘1 to ⌘8 a group's tab by its place and ⌘9 its last, ⌃⌘1 to ⌃⌘3 the map, terminal and monitor, ⌥⌘A the next session that needs you, ⌘H shows or hides the session list and ⌘F searches it. ⌘/ lists every shortcut. Hide stays in the app menu without ⌘H.
+- **Shortcuts.** As in Claude's and Codex's desktop apps, ⌘N starts a session, ⌥⌘N a routine, ⌘W closes the tab, ⌥⌘W runs a shell in the background and ⇧⌘T opens a closed tab again, ⇧⌘] and ⇧⌘[, or ⌃⇥ and ⌃⇧⇥, bring forward the next and previous tab, ⌘1 to ⌘8 a group's tab by its place and ⌘9 its last, ⌃⌘1 to ⌃⌘4 the map, Sessions, Folders and the monitor, in the order they stand in the window, ⌥⌘A the next session that needs you, ⌘H shows or hides the session list and ⌘F searches it, or in Folders the folder's files. ⌘/ lists every shortcut. Hide stays in the app menu without ⌘H.
 - **Command center.** As in VS Code, ⇧⌘P runs any shortcut's command by its name, those run from it lately first, the last first and marked recently used, and ⌘P goes to an open tab by its name, the first not in front chosen; a `>` typed first asks for commands.
 - **Zoom.** ⌘= and ⌘− draw the whole window larger or smaller, from 67% to 200%, and ⌘0 puts it back, as in Claude's desktop app. The zoom is remembered. In a browser, the browser zooms its own page.
 

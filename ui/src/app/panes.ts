@@ -10,7 +10,7 @@ import { look } from "../settings/theme";
 import { $, button, el, targetOf } from "../shared/dom";
 import { label as labelKeys } from "../shared/keys";
 import type { Agent, Direction, DomainId, Session, SessionKey } from "../shared/types";
-import { followContext, sectionShown, showSection } from "../side/side";
+import { sideFollow, sideForget, sideMove } from "../side/side";
 import { KNOWN, Status } from "../terminal/status";
 import { carriable } from "./carry";
 import { listen, showChat } from "./chats";
@@ -26,9 +26,9 @@ import { rename } from "./rows";
 import { chatFirst, paneName, readable, renamer, sessionMenu } from "./sessions";
 import { shortcut } from "./shortcuts";
 import { run } from "./snapshot";
-import { keyOf, type Pane, panes, refOf, sessionByKey, showHeld, shown, state, type TermPane } from "./state";
+import { keyOf, type Pane, panes, refOf, sessionByKey, shown, state, type TermPane } from "./state";
 import { catchLateText, follow, macKey, menuKey, scheme, terminalName, type, wheel } from "./terminal";
-import { arrange, groups, leafOf, markSides, place, reveal, unplace } from "./tiling";
+import { arrange, groups, leafOf, place, reveal, toggleDock, unplace } from "./tiling";
 import { complain, toast } from "./toast";
 import { show } from "./views";
 
@@ -57,6 +57,8 @@ export function showPane(pane: Pane, spot: Spot = "tab") {
   place(pane, how, before, target, at);
   leafOf(pane)!.leaf.front = pane;
   state.active = pane;
+  // Beside a folder's files, a pane brought forward opens the dock it stands in.
+  if (state.folders) toggleDock(true);
   show("shell");
   tick();
 }
@@ -87,29 +89,7 @@ export function activate(pane: Pane) {
   state.active = pane;
   const all = groups(state.layout);
   for (const group of all) group.box?.node.classList.toggle("active", group.tabs.includes(pane) && all.length > 1);
-  if (changed) followPane(pane);
-  markSides();
-  showHeld(pane);
-}
-
-/** Shows a section of the side panel for `pane`, or hides it when it already shows for that pane. */
-export function sideFor(pane: Pane, section: "changes" | "files" | "web") {
-  const same = state.active === pane;
-  const showing = sectionShown(section) && same;
-  activate(pane);
-  if (showing) return showSection(section, false);
-  // A pane made active is followed already.
-  if (same) followPane(pane);
-  showSection(section, true);
-}
-
-/**
- * Points the side panel at the folder `pane` works in: an agent's session
- * folder, with the session, or where a shell is now.
- */
-async function followPane(pane: Pane) {
-  const context = await contextOf(pane);
-  if (context && state.active === pane) followContext(context);
+  if (changed) sideFollow();
 }
 
 /** What `pane` works in: an agent's session folder, with the session, or where a shell is now. */
@@ -487,7 +467,7 @@ export function sendAway(pane: Pane) {
   pane.away = true;
   paneCall("background", { pane: pane.id, on: true }).catch(complain);
   untab(pane);
-  if (!state.layout && state.view === "shell") show("map");
+  if (!state.layout && state.view === "shell" && !state.folders) show("map");
   else arrange();
 }
 
@@ -509,7 +489,8 @@ export function closePane(pane: Pane) {
   panes.splice(panes.indexOf(pane), 1);
   // The map takes over when no tab is left.
   untab(pane);
-  if (!state.layout && state.view === "shell") show("map");
+  sideForget(pane.serial);
+  if (!state.layout && state.view === "shell" && !state.folders) show("map");
   else arrange();
 }
 
@@ -529,6 +510,7 @@ async function restart(pane: Pane) {
     if (group.front === pane) group.front = fresh;
   }
   if (state.active === pane) state.active = fresh;
+  sideMove(pane.serial, fresh.serial);
   closePane(pane);
   // One another ADE ran is asked for again, and starts afresh once that one has let it go.
   const keeper = pane.elsewhere ? pane.keeper : undefined;

@@ -6,11 +6,10 @@ description: Work inside Noema ADE, the window this session runs in. Use it to s
 # Noema ADE
 
 Noema ADE is a window of panes. Each pane runs a shell, an agent session or a
-project's server. A side panel beside the panes has three sections: **Files**
-(a file at a line), **Changes** (the diff of the pane's repository) and **Web**
-(a page served on this Mac). Files and Changes can show side by side, but Web
-shows alone. Your session runs in one of the panes, and the person sees the
-side panel next to it.
+project's server. Each pane has a side panel of its own, with tabs: files (each
+at a line), the changes of the pane's repository, and pages served on this
+Mac. Your session runs in one of the panes, and the person sees your pane's
+side panel next to it while they are on your pane.
 
 The tools act on that window, so the person sees the result. Prefer them to
 describing where something is, starting a server in your own shell, or
@@ -58,18 +57,21 @@ naming a path or a URL:
 
 - a file, at the line that matters: `show` with `path` as `src/app.ts:42`;
 - what you changed: `show` with `changes`;
-- a page served here: `show` with `url` as `localhost:3000/login`. Web shows
-  only pages on this Mac.
+- a page served here: `show` with `url` as `localhost:3000/login`. Only pages
+  on this Mac show.
 
-Web takes the place of Files and Changes, and either of them takes the place
-of Web. When that happens, the answer says so, as "Shown in Web, in place of
-Changes". What was replaced is no longer on screen. So when you report back,
-say what the person sees now and name the section they can open for the rest,
-for example "the page is in Web; the diff is under Changes". Don't say both are
-showing. Show the one that matters most last.
+Each thing you show is a tab of your own pane's panel, and the one shown last
+is in front. Nothing you show closes another tab, and nothing another pane's
+agent shows touches yours. So when you report back, say what is in front and
+name the tabs that hold the rest, for example "the page is in front; the file
+and the diff are in the tabs beside it". Show what matters most last.
 
-If the person is looking at another pane, the answer says the show is held.
-It appears when they come back to your pane, so don't repeat it. `focus`
+While the person has the Folders view on the folder you work in, what you show
+opens in the window's middle, among that folder's tabs, and the answer is the
+same.
+
+If the person is looking at another pane, the tab opens in your panel all the
+same, marked until they look at it, and the answer says so. Don't repeat it. `focus`
 brings your pane to the front and takes the person away from what they were
 doing. Use it only when they asked to see something now.
 
@@ -113,7 +115,7 @@ lists them with their ports and whether each runs.
 
 1. `preview_start NAME` runs the server in a background pane and waits up to a
    minute for its port. The answer gives the page's full URL and shows the
-   page in Web. Look at it with `page`.
+   page in your panel. Look at it with `page`.
 2. If the answer says nothing serves the port, or the page is wrong, read
    `preview_logs NAME` before guessing. The cause is usually printed there: a
    missing variable, a port in use or a crash.

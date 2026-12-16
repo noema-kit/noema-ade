@@ -16,7 +16,7 @@ What earlier versions kept carries over, as these keep the earlier name, Noema D
 The `setting` table keeps:
 
 - the last folder;
-- the panes to reopen with their keepers and layout tree;
+- the panes to reopen with their keepers, each with the tabs of its side panel, and their layout tree;
 - the appearance;
 - the shortcuts moved to other keys;
 - the profile's name and picture;

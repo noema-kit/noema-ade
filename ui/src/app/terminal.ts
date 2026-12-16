@@ -14,7 +14,7 @@ import { seen } from "./moods";
 import { closePane } from "./panes";
 import { holdRedraw, placeOf, REDRAW, showRedraw, waitRedraw } from "./redraw";
 import { paneCall, tauri } from "./requests";
-import { type Pane, panes, shown, state, type TermPane, timing } from "./state";
+import { type Pane, paned, panes, shown, type TermPane, timing } from "./state";
 import { arrange } from "./tiling";
 import { watchTyped } from "./typed";
 
@@ -34,7 +34,7 @@ let lastSeen: TermPane[] = []; // The terminals that showed, the last first.
  * view, needs neither until it shows.
  */
 export function drawers() {
-  const inSight = state.view === "shell" ? (shown as TermPane[]).filter((pane) => !pane.body.hidden) : [];
+  const inSight = paned() ? (shown as TermPane[]).filter((pane) => !pane.body.hidden) : [];
   lastSeen = [...inSight, ...lastSeen.filter((pane) => !inSight.includes(pane) && panes.includes(pane))];
   lastSeen.forEach((pane, at) => {
     if (at >= Math.max(DRAWERS, inSight.length)) {

@@ -5,13 +5,13 @@
 // the answer back; each answer's `text` is what the agent reads.
 
 import { shortPath } from "../shared/path";
-import { openPage, openTarget, showSection } from "../side/side";
+import { closeShown, openChanges, openPage, openTarget, sideMiddle, type Where } from "../side/side";
 import { isLocal, type Preset, presetsIn, startServer, whole } from "../side/web";
 import { AGENTS } from "./icons";
 import { closePane, contextOf, serverIn, showPane } from "./panes";
 import { paneCall, realPaths, send } from "./requests";
 import { paneName } from "./sessions";
-import { type Pane, panes, state, type TermPane } from "./state";
+import { type Pane, paned, panes, state, type TermPane } from "./state";
 import { screenText } from "./terminal";
 
 /** A call waiting for the page: the tool, what it was given, and the pane of the agent that made it, by its keeper's name. */
@@ -63,7 +63,7 @@ const TOOLS: Record<string, (args: any, caller: Pane | null) => Promise<Reply>> 
       `${nameOf(pane)} · ${kindOf(pane)} · ${paneName(pane)}`,
       root && `Folder: ${shortPath(root)}`,
       pane.key && `Session: ${pane.key}`,
-      caller ? (looking(caller) ? "The person is looking at this pane." : "The person is looking elsewhere; what you show waits until they come to this pane.") : "Not run from an ADE pane; this is the pane in front.",
+      caller ? (looking(caller) ? "The person is looking at this pane." : "The person is looking elsewhere; what you show opens in this pane's side panel, marked for when they come to it.") : "Not run from an ADE pane; this is the pane in front.",
       ports.length > 0 && `Serves: ${ports.map((port) => `localhost:${port}`).join(", ")}`,
       servers.length > 0 && `Servers in .claude/launch.json: ${servers.map((server) => `${server.name} (:${server.port})`).join(", ")}`,
     ];
@@ -72,11 +72,9 @@ const TOOLS: Record<string, (args: any, caller: Pane | null) => Promise<Reply>> 
 
   show: async ({ path, line, column, changes, url, focus }, caller) => {
     if (url && !isLocal(url)) throw new Error("Web shows pages served on this Mac only, as `localhost:3000`");
-    const [section, act] = changes ? ["Changes", () => showSection("changes", true)] : url ? ["Web", () => openPage(url)] : path ? ["Files", () => openTarget(path, line, column)] : [null, null];
+    const act = changes ? openChanges : url ? (where: Where) => openPage(url, where) : path ? (where: Where) => openTarget(path, line, column, false, where) : null;
     if (!act) throw new Error("Give a path, `--changes` or `--url`");
-    const place = url ? whole(url)?.href ?? url : section;
-    const shown = await present(caller, focus, place, act);
-    return { text: shown === null ? `${section} shows it once the person comes to this pane.` : `Shown in ${section}${shown}.` };
+    return { text: (await present(caller, focus, act)) ? "Shown in the side panel." : "Opened in this pane's side panel, marked for when the person comes to this pane." };
   },
 
   preview_list: async (_, caller) => {
@@ -99,8 +97,8 @@ const TOOLS: Record<string, (args: any, caller: Pane | null) => Promise<Reply>> 
     if (pane === null) throw new Error(`${name} did not start`);
     if (!served) return { text: `${name} runs, but nothing serves :${server.port} after a minute. Read what it printed with \`preview logs ${name}\`.`, served };
     const url = whole(server.url)?.href ?? server.url;
-    const shown = await present(caller, false, url, () => openPage(server.url));
-    return { text: `${name} serves ${url}, ${shown === null ? "shown in Web once the person comes to this pane" : `shown in Web${shown}`}.`, url, served };
+    const shown = await present(caller, false, (where) => openPage(server.url, where));
+    return { text: `${name} serves ${url}, ${shown ? "shown in the side panel" : "opened in this pane's side panel for when the person comes to it"}.`, url, served };
   },
 
   preview_stop: async ({ name }, caller) => {
@@ -108,8 +106,8 @@ const TOOLS: Record<string, (args: any, caller: Pane | null) => Promise<Reply>> 
     const shell = await serverIn(name, server.folder);
     if (!shell) throw new Error(`${name} is not running`);
     closePane(shell);
-    // Its page, held for the person, is gone with it.
-    caller?.shows?.delete(whole(server.url)?.href ?? server.url);
+    // Its page, opened for the person and not yet looked at, is gone with it.
+    if (caller && !looking(caller)) closeShown(caller.serial, server.url);
     return { text: `Stopped ${name}.` };
   },
 
@@ -159,31 +157,24 @@ const TOOLS: Record<string, (args: any, caller: Pane | null) => Promise<Reply>> 
 };
 
 /** Whether the person is looking at `pane`. */
-const looking = (pane: Pane) => state.view === "shell" && state.active === pane;
+const looking = (pane: Pane) => paned() && state.active === pane;
 
 /**
- * Shows what `act` shows in the side panel, at once where the person looks
- * at the caller's pane, or brings that pane forward first to `focus`, and
- * otherwise once they come to it, the last held for each `place` (a section,
- * or a page's address) in the order held. Answers, when it showed now, the
- * sections it took the place of, as `, in place of Changes`, and else null.
+ * Opens what `act` opens in the caller's own side panel: before the person
+ * where they look at the caller's pane, which `focus` brings forward first,
+ * and otherwise marked there for when they come to it. Answers whether the
+ * person sees it now.
  */
-async function present(caller: Pane | null, focus: boolean, place: string, act: () => unknown) {
+async function present(caller: Pane | null, focus: boolean, act: (where: Where) => unknown) {
   if (caller && focus) showPane(caller);
-  if (!caller || looking(caller)) {
-    caller?.shows?.delete(place);
-    const before = showing();
-    await act();
-    const gone = before.filter((section) => !showing().includes(section));
-    return gone.length ? `, in place of ${gone.join(" and ")}` : "";
-  }
-  (caller.shows ??= new Map()).delete(place);
-  caller.shows.set(place, act);
-  return null;
+  // In the Folders view a pane that works in the folder shown opens in the middle, where the person looks.
+  const middle = caller && !caller.host && state.folders ? sideMiddle(await rootOf(caller)) : null;
+  if (middle) return (await act(middle), true);
+  // Its own panel shows in the Sessions view only.
+  const seen = !caller || (looking(caller) && !state.folders);
+  await act(caller ? { owner: caller.host ? null : caller.serial, quiet: !seen } : {});
+  return seen;
 }
-
-/** The side panel's sections the person sees now. */
-const showing = () => (["Files", "Changes", "Web"] as const).filter((section) => !document.getElementById(`${section.toLowerCase()}-section`)?.hidden);
 
 /** A pane by the name `pane list` gives it, or the title it shows under. */
 function paneNamed(name: string) {

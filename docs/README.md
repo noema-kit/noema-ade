@@ -4,7 +4,7 @@
   - [Window](design/window.md): the list, the views, keys and the map
   - [Sessions](design/sessions.md): starting, finding, naming, state and quitting
   - [Terminal](design/terminal.md): tabs, groups, keys and colours
-  - [Side panel](design/side-panel.md): Changes, Files and Web
+  - [Side panel](design/side-panel.md): each pane's files, changes and pages
   - [Chat](design/chat.md): a session as a chat
   - [Routines](design/routines.md): prompts on a schedule
   - [Hosts](design/hosts.md): machines over SSH

@@ -8,7 +8,7 @@ import { $ } from "../shared/dom";
 import { shared } from "../side/panel";
 import { closeMenu } from "../shared/menu";
 import { binding, makeComposer } from "../chat/compose";
-import { sectionShown, sideTiming } from "../side/side";
+import { sideTiming } from "../side/side";
 import { serverIn } from "../app/panes";
 import { EditorView } from "@codemirror/view";
 import type { ILink, Terminal } from "@xterm/xterm";
@@ -57,6 +57,36 @@ const all = (selector: string, within: ParentNode = document) => [...within.quer
 
 /** The pane opened last. */
 const newest = () => panes.at(-1) as TermPane;
+/** Splits the active pane's group with a shell, right or down, from its strip's + menu. */
+function split(way: "right" | "down") {
+  one(".add", state.active!.node.closest(".group")!).click();
+  all(".side-menu.new-tab .item").find((item) => one(".label", item).textContent === `Split ${way}`)!.click();
+}
+/** The tabs of the side panel on screen, their names, and the one in front. */
+const sideTabs = () => all("#side-tabs .tab");
+const sideNames = () => sideTabs().map((tab) => one(".title", tab).textContent).join();
+const sideFront = () => document.querySelector<HTMLElement>("#side-tabs .tab.front");
+const sideFrontName = () => sideFront()?.querySelector(".title")?.textContent;
+/** The body of the tab in front of the side panel on screen. */
+const VIEW = "#side-boards .side-board:not([hidden]) .view:not([hidden])";
+const inView = <Found extends HTMLElement = HTMLElement>(selector: string) => one(`${VIEW} ${selector}`) as Found;
+/** Presses a tab, which brings it forward. */
+const press = (tab: Element) => tab.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+/** Shows the side panel, or hides it, by its toggle. */
+function side(shown = true) {
+  if ($("side").hidden === shown) one(".side-toggle").click();
+}
+/** Opens a tab of the side panel from its + menu. */
+function sideAdd(label: string) {
+  side();
+  $("side-add").click();
+  choose(label);
+}
+/** Closes every tab of the side panel on screen, and hides it. */
+function sideClear() {
+  while (sideTabs().length) one(".close", sideTabs()[0]).click();
+  side(false);
+}
 /** The pane opened last of those titled `title`. */
 const paneTitled = (title: string) => panes.findLast((pane) => pane.title.textContent === title)!;
 /** The pane in front of its group, the first if several show. */
@@ -200,7 +230,7 @@ async function clickLink(term: Terminal, link: ILink, more: MouseEventInit = {})
 }
 
 /** The editor open in the side panel. */
-const sideEditor = () => EditorView.findFromDOM(one("#files-docs .doc:not([hidden]) .cm-editor"))!;
+const sideEditor = () => EditorView.findFromDOM(one(`${VIEW} .cm-editor`))!;
 const files = (command: string, args: object) => send<FilesReply>("files", { command, args });
 /** What the file at `path` holds on disk. */
 const onDisk = async (path: string) => (await files("read", { path })).file?.text;
@@ -448,8 +478,8 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     key("h", { metaKey: true });
     expect($("shell").getBoundingClientRect().left === 264, "the list did not come back");
   }],
-  ["⌃⌘3 shows what the machine is doing, and what the open pane's processes add up to", async () => {
-    key("3", { ctrlKey: true, metaKey: true });
+  ["⌃⌘4 shows what the machine is doing, and what the open pane's processes add up to", async () => {
+    key("4", { ctrlKey: true, metaKey: true });
     expect(!$("monitor").hidden && $("shell").hidden, "the monitor did not take the window");
     await until("the first reading", () => /^\d+%$/.test($("cpu-figure").textContent));
     expect(/ [MG]B$/.test($("memory-figure").textContent), `memory read "${$("memory-figure").textContent}"`);
@@ -551,18 +581,18 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     expect(!key("p", { shiftKey: true, metaKey: true }) && input.value === ">", "⇧⌘P did not ask for commands");
     expect(all(".choice", $("commands-list")).length > 20 && !choices().includes("Tab 1"), `⇧⌘P offered ${choices()}`);
     type(">monit");
-    expect(choices() === "Monitor" && one(".choice kbd", $("commands-list")).textContent === "⌃⌘3", `for "monit", ⇧⌘P offered ${choices()}`);
+    expect(choices() === "Monitor" && one(".choice kbd", $("commands-list")).textContent === "⌃⌘4", `for "monit", ⇧⌘P offered ${choices()}`);
     enter();
     expect($("commands").hidden && !$("monitor").hidden, "Return did not run the command");
     // As in VS Code, the commands run from the center come first, the last first, and say so.
-    for (const command of ["Terminal", "Monitor"]) {
+    for (const command of ["Sessions", "Monitor"]) {
       key("p", { shiftKey: true, metaKey: true });
       type(`>${command}`);
       all(".choice", $("commands-list")).find((row) => one(".title", row).textContent === command)!.click();
     }
     key("p", { shiftKey: true, metaKey: true });
     const lately = all(".choice", $("commands-list")).slice(0, 3);
-    expect(lately.map((row) => one(".title", row).textContent).join() === "Monitor,Terminal," + one(".title", lately[2]).textContent && lately[0].querySelector(".lately") && lately[2].classList.contains("parted"), `⇧⌘P began with ${choices()}`);
+    expect(lately.map((row) => one(".title", row).textContent).join() === "Monitor,Sessions," + one(".title", lately[2]).textContent && lately[0].querySelector(".lately") && lately[2].classList.contains("parted"), `⇧⌘P began with ${choices()}`);
     key("Escape");
     key("2", { ctrlKey: true, metaKey: true });
     key("p", { metaKey: true });
@@ -608,12 +638,12 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     expect($("starter").hidden && (made.begun as { domain?: number }).domain === domain(named)!.id, `the starter left a session outside ${named}, or stayed open`);
     one(".close", made.tab).click();
     await until("that session closed", () => panes.length === open);
-    // The strip's + opens a menu under it, headed by where its group works: a shell, each agent, and the starter for the rest.
+    // The strip's + opens a menu under it, headed by where its group works: a shell, each agent, the starter for the rest, and the splits.
     const add = one(".strip .add");
     const front = (panes as TermPane[]).find((pane) => pane.tab === one(".tab.front", add.closest(".group")!))!;
     add.click();
     const box = await until("the + menu", () => document.querySelector<HTMLElement>(".side-menu.new-tab"));
-    expect(Math.abs(box.getBoundingClientRect().top - add.getBoundingClientRect().bottom - 4) < 2 && offered().startsWith("Shell,Claude Code,Codex,Antigravity") && offered().endsWith("New session…"), `the + offered ${offered()}`);
+    expect(Math.abs(box.getBoundingClientRect().top - add.getBoundingClientRect().bottom - 4) < 2 && offered().startsWith("Shell,Claude Code,Codex,Antigravity") && offered().endsWith("New session…,Split right,Split down"), `the + offered ${offered()}`);
     add.click();
     expect(!box.isConnected, "a second click left the + menu open");
     // A shell and a session start at a click as tabs of that group, the session where its tab in front works and in its domain.
@@ -686,7 +716,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
   ["a shell opens below a session, and its pane closes when the shell exits", async () => {
     leaf("Alpha").click();
     await until("the agent", () => terminal().includes("fake agent --resume"));
-    one('.strip [title^="Split down"]').click();
+    split("down");
     await until("two terminals", () => onScreen() === 2 && titles("open-list").includes("Shell"));
     const [above, below] = all(".pane:not([hidden])").map((node) => node.getBoundingClientRect());
     expect(below.top >= above.bottom && below.left === above.left, "the shell did not open below");
@@ -709,7 +739,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the shell's pane to close", () => onScreen() === 1 && titles("open-list").join() === "Alpha");
   }],
   ["a program that says what it is doing marks its pane, and one that waits for an answer stands out", async () => {
-    one('.strip [title^="Split down"]').click();
+    split("down");
     await until("a shell below", () => onScreen() === 2 && titles("open-list").includes("Shell"));
     const input = all(".pane .xterm-helper-textarea")[1];
     const says = (report: string) => `printf '\\033]7501;${report}\\033\\\\'`;
@@ -748,9 +778,9 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the shell's pane to close", () => onScreen() === 1);
   }],
   ["a split divides only its own pane, so panes tile in rows and columns", async () => {
-    one('.strip [title^="Split down"]').click();
+    split("down");
     await until("a shell below", () => onScreen() === 2);
-    one('.strip [title^="Split right"]').click();
+    split("right");
     await until("a third pane", () => onScreen() === 3);
     const [alpha, left, right] = all(".group").map((node) => node.getBoundingClientRect());
     expect(left.top >= alpha.bottom && right.top === left.top && right.left >= left.right, "the shells did not sit side by side below");
@@ -875,7 +905,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     expect(!(await clickLink(term, kernel, { altKey: true })).includes("\x1b[<"), "the program heard the click");
     expect(!(await clickLink(term, kernel)).includes("\x1b[<"), "the program heard the click");
     await until("the folder in the side panel", () => !$("side").hidden && $("files-root").title.endsWith("/topics/os/kernel"));
-    $("files-close").click();
+    side(false);
 
     // The opener's stand-in notes what it was given, and the shell shows it.
     typeIn(term.textarea!, `printf '\\033[?1000l\\033[?1006l' && clear && until [ -s '${folder}/opened' ]; do sleep 0.1; done && cat '${folder}/opened'\r`);
@@ -892,60 +922,60 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     const repo = (await until("the repository", async () => (await files("changes", { folder: `${folder}/repo` })).changes?.root))!;
     const notes = `${repo}/notes.md`;
 
-    one(".side-tool[data-action=changes]").click();
-    const heads = () => all(".change-head", $("changes-list")).map((head) => `${head.dataset.kind} ${head.querySelector(".name")!.textContent} ${head.querySelector(".counts")!.textContent}`);
+    sideAdd("Changes");
+    const heads = () => all(".change-head", inView(".changes-list")).map((head) => `${head.dataset.kind} ${head.querySelector(".name")!.textContent} ${head.querySelector(".counts")!.textContent}`);
     await until("the changes", () => heads().join() === "modified notes.md +1−1,untracked new.md +1").catch((error) => {
-      throw new Error(`${error.message}: [${heads().join()}] picker ${$("changes-picker").textContent}`);
+      throw new Error(`${error.message}: [${heads().join()}] picker ${inView(".picker").textContent}`);
     });
-    expect($("changes-picker").textContent!.includes("main→working tree"), `the picker says ${$("changes-picker").textContent}`);
-    await until("both comparisons", () => all(".change-editor", $("changes-list")).length === 2);
-    expect(one(".cm-deletedChunk", $("changes-list")).textContent!.includes("Two"), "the removed line is not shown");
+    expect(inView(".picker").textContent!.includes("main→working tree"), `the picker says ${inView(".picker").textContent}`);
+    await until("both comparisons", () => all(".change-editor", inView(".changes-list")).length === 2);
+    expect(one(".cm-deletedChunk", inView(".changes-list")).textContent!.includes("Two"), "the removed line is not shown");
 
     // Staged changes are none; the picker goes back to everything uncommitted.
-    $("changes-picker").click();
+    inView(".picker").click();
     const choose = async (label: string) => {
       const item = await until(label, () => all(".side-menu .item").find((node) => node.querySelector(".label")?.textContent === label));
       item.click();
     };
     await choose("Staged changes");
-    await until("no staged change", () => $("changes-list").querySelector(".side-empty .lead")?.textContent === "No changes");
-    $("changes-picker").click();
+    await until("no staged change", () => inView(".changes-list").querySelector(".side-empty .lead")?.textContent === "No changes");
+    inView(".picker").click();
     await choose("Uncommitted changes");
-    await until("the changes again", () => all(".change-editor", $("changes-list")).length === 2);
+    await until("the changes again", () => all(".change-editor", inView(".changes-list")).length === 2);
 
     // Putting a change back writes the file at once, and Undo brings it back.
-    one(".cm-revert", $("changes-list")).dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    one(".cm-revert", inView(".changes-list")).dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     await until("the change put back", async () => (await onDisk(notes)) === "One\nTwo\nThree\n");
     await until("the undo", () => !$("toast").hidden && $("toast").textContent!.includes("Undo"));
     all("button", $("toast")).find((button) => button.textContent === "Undo")!.click();
     await until("the change back", async () => (await onDisk(notes)) === "One\nTwo, changed\nThree\n");
-    $("changes-close").click();
+    sideClear();
   }],
   ["the Files button shows a tree, a filter finds files and text, and a file opens in a tab to preview, edit as it reads and save, with Vim's keys too", async () => {
     const pane = newest();
     const { term } = pane;
     const repo = (await files("changes", { folder: `${state.snapshot.sessions.find((session) => session.folder)?.folder}/repo` })).changes!.root!;
     const notes = `${repo}/notes.md`;
-    one(".side-tool[data-action=files]").click();
-    // Everything in a section's top row shares one middle, as the buttons do.
+    side();
+    // Everything on the panel's strip shares one middle: the tree's toggle, the button for one more tab, Fill the window and the panel's toggle.
     const middle = (node: Element) => {
       const box = node.getBoundingClientRect();
       return box.top + box.height / 2;
     };
-    const level = (what: string, node: Element) => expect(Math.abs(middle(node) - middle($("files-close"))) <= 1, `${what} sits ${Math.round(middle(node) - middle($("files-close")))} px off the buttons' middle`);
-    await until("the section", () => !$("files-section").hidden);
-    level("the title", one("#files-tabs .title"));
-    level("the picker", $("changes-picker").closest("section")!.hidden ? $("files-close") : $("changes-picker"));
+    const level = (what: string, node: Element) => expect(Math.abs(middle(node) - middle($("side-tree-toggle"))) <= 1, `${what} sits ${Math.round(middle(node) - middle($("side-tree-toggle")))} px off the buttons' middle (the strip is ${$("side-strip").clientWidth} px wide, and it shows as ${getComputedStyle(node).display})`);
+    // With no tab open, the panel is the tree.
+    await until("the tree alone", () => !$("side").hidden && $("side").classList.contains("tree-only") && $("side-tree-toggle").classList.contains("on"));
+    for (const [what, node] of [["the button for one more tab", $("side-add")], ["Fill the window", $("side-wide")], ["the panel's toggle", one("#side-strip .side-toggle")]] as const) level(what, node);
     const tree = () => all(".side-row", $("files-tree")).map((row) => `${row.dataset.kind ?? ""} ${row.querySelector(".name")!.textContent}`.trim());
     await until("the tree", () => tree().join() === "untracked new.md,modified notes.md,README.md").catch((error) => {
-      throw new Error(`${error.message}: [${tree().join()}] under ${$("files-root").title}; changes ${JSON.stringify(shared.changes?.files.map((change) => `${change.kind} ${change.path}`))} at ${shared.changes?.root}`);
+      throw new Error(`${error.message}: [${tree().join()}] under ${$("files-root").title}; changes ${JSON.stringify(shared.panel.changes?.files.map((change) => `${change.kind} ${change.path}`))} at ${shared.panel.changes?.root}`);
     });
 
     // A Markdown file opens as it reads, and its links open in ADE.
     all(".side-row", $("files-tree")).find((row) => row.textContent?.includes("README.md"))!.click();
-    const page = () => document.querySelector<HTMLElement>("#files-docs .doc:not([hidden]) .markdown");
+    const page = () => document.querySelector<HTMLElement>(`${VIEW} .markdown`);
     await until("the preview", () => page()?.querySelector("h1")?.textContent === "Title");
-    level("a tab", one("#files-tabs .tab"));
+    level("a tab", sideFront()!);
     expect(page()!.querySelector("td")?.textContent === "1" && page()!.querySelector<HTMLInputElement>("li.task input")?.checked, "the table or the task did not show");
     // HTML in the file shows as plain elements, and its scripts never run.
     expect(page()!.querySelector("p[align=center] b")?.textContent === "Bold" && !page()!.querySelector("script") && !("ran" in window), "the file's HTML was not kept plain");
@@ -971,38 +1001,38 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     expect(row.cells.length === 2 && row.cells[0].querySelector(".math")?.textContent?.includes("log|X|"), `the formula's row read "${row.innerHTML}"`);
     await until("the diagram", () => page()?.querySelector(".diagram svg"), 15000);
     one("a.wiki", page()!).click();
-    await until("the linked note in a tab", () => all(".tab .name", $("files-tabs")).map((tab) => tab.textContent).join() === "README.md,notes.md");
-    // Filling the window without the list, its tabs start after the buttons at the top left.
+    await until("the linked note in a tab", () => sideNames() === "README.md,notes.md");
+    // Filling the window without the list, the panel's tabs start after the buttons at the top left.
     $("toggle-list").click();
-    $("files-wide").click();
-    const [start, room] = [one("#files-tabs .tab").getBoundingClientRect().left, $("chrome").getBoundingClientRect().right];
-    $("files-wide").click();
+    $("side-wide").click();
+    const [start, room] = [$("side-tree-toggle").getBoundingClientRect().left, $("chrome").getBoundingClientRect().right];
+    $("side-wide").click();
     $("toggle-list").click();
     expect(start >= room, `the tabs began at ${start}, under the buttons at the top left, which end at ${room}`);
     // The tab in front can be closed, by a button that shows.
-    expect(getComputedStyle(one("#files-tabs .tab.on .tool")).opacity === "1", "the tab in front had no close button");
+    expect(getComputedStyle(one(".close", sideFront()!)).opacity === "1", "the tab in front had no close button");
     // A link to a file's line, as `notes.md:3`, opens that file.
-    all(".tab", $("files-tabs"))[0].click();
+    press(sideTabs()[0]);
     await until("the preview again", () => page()?.querySelector("h1")?.textContent === "Title");
     [...page()!.querySelectorAll("a")].find((link) => link.textContent === "its third line")!.click();
-    await until("the note, not a file named for its line", () => all(".tab .name", $("files-tabs")).map((tab) => tab.textContent).join() === "README.md,notes.md" && one("#files-tabs .tab.on .name").textContent === "notes.md");
+    await until("the note, not a file named for its line", () => sideNames() === "README.md,notes.md" && sideFrontName() === "notes.md");
     // A `file:` URL, as Antigravity links a file, opens that file; its tab then closes, and the note comes to the front again.
-    all(".tab", $("files-tabs"))[0].click();
+    press(sideTabs()[0]);
     await until("the preview again", () => page()?.querySelector("h1")?.textContent === "Title");
     [...page()!.querySelectorAll("a")].find((link) => link.textContent === "by its URL")!.click();
-    await until("the file its URL names", () => one("#files-tabs .tab.on .name").textContent === "new.md");
-    one("#files-tabs .tab.on .tool").click();
-    all(".tab", $("files-tabs")).find((tab) => one(".name", tab).textContent === "notes.md")!.click();
-    await until("the note in front", () => all(".tab .name", $("files-tabs")).map((tab) => tab.textContent).join() === "README.md,notes.md" && one("#files-tabs .tab.on .name").textContent === "notes.md");
+    await until("the file its URL names", () => sideFrontName() === "new.md");
+    one(".close", sideFront()!).click();
+    press(sideTabs().find((tab) => one(".title", tab).textContent === "notes.md")!);
+    await until("the note in front", () => sideNames() === "README.md,notes.md" && sideFrontName() === "notes.md");
 
     // Live preview draws the Markdown in its editor, each mark shown only where the cursor is, and edits and saves.
-    all(".tab", $("files-tabs"))[0].click();
+    press(sideTabs()[0]);
     await until("the preview again", () => page()?.querySelector("h1")?.textContent === "Title");
-    one("#files-doc-head [aria-label='Live preview']").click();
+    one(`${VIEW} .file-bar [aria-label='Live preview']`).click();
     const readme = `${repo}/README.md`;
     const written = await onDisk(readme);
     const lineOf = (text: string) => all(".cm-line", sideEditor().contentDOM).find((line) => line.textContent?.includes(text));
-    await until("the heading drawn", () => document.querySelector("#files-docs .doc:not([hidden]) .cm-editor") && lineOf("Title")?.classList.contains("cm-md-h1") && lineOf("Title")!.textContent === "Title");
+    await until("the heading drawn", () => document.querySelector(`${VIEW} .cm-editor`) && lineOf("Title")?.classList.contains("cm-md-h1") && lineOf("Title")!.textContent === "Title");
     expect(lineOf("是逻辑")!.textContent!.startsWith("卷（Volume）是") && sideEditor().contentDOM.querySelector(".cm-md-check") && sideEditor().contentDOM.querySelector(".cm-md-link[data-href='notes.md']"), "the bold, the task or the link was not drawn");
     sideEditor().dispatch({ selection: { anchor: sideEditor().state.doc.toString().indexOf("# Title") + 3 } });
     await until("the heading's mark where the cursor is", () => lineOf("Title")!.textContent === "# Title");
@@ -1013,29 +1043,29 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     key("s", { metaKey: true });
     await until("the live edit saved", async () => (await onDisk(readme)) === `${written}Added.\n`);
     await files("write", { path: readme, text: written, force: true });
-    one("#files-doc-head [aria-label=Preview]").click();
+    one(`${VIEW} .file-bar [aria-label=Preview]`).click();
     await until("the preview again", () => page()?.querySelector("h1")?.textContent === "Title");
-    all(".tab", $("files-tabs")).find((tab) => one(".name", tab).textContent === "notes.md")!.click();
+    press(sideTabs().find((tab) => one(".title", tab).textContent === "notes.md")!);
 
     // Its source edits and saves; a change made elsewhere comes in unless typing is in the way.
     const view = (await until("the source", async () => {
-      const button = document.querySelector<HTMLElement>("#files-doc-head [aria-label=Source]");
-      if (document.querySelector("#files-docs .doc:not([hidden]) .cm-editor")) return true;
+      const button = document.querySelector<HTMLElement>(`${VIEW} .file-bar [aria-label=Source]`);
+      if (document.querySelector(`${VIEW} .cm-editor`)) return true;
       button?.click();
       return false;
     }), sideEditor());
     view.dispatch({ changes: { from: view.state.doc.length, insert: "Four\n" } });
-    await until("the unsaved mark", () => document.querySelector(".tab.on .unsaved-dot"));
+    await until("the unsaved mark", () => document.querySelector("#side-tabs .tab.front .unsaved-dot:not([hidden])"));
     view.focus();
     key("s", { metaKey: true });
-    await until("the save", async () => (await onDisk(notes)) === "One\nTwo, changed\nThree\nFour\n" && !document.querySelector(".tab.on .unsaved-dot"));
+    await until("the save", async () => (await onDisk(notes)) === "One\nTwo, changed\nThree\nFour\n" && !document.querySelector("#side-tabs .tab.front .unsaved-dot:not([hidden])"));
     await files("write", { path: notes, text: "One\nFive\n", force: true });
     await until("the change made elsewhere", () => sideEditor().state.doc.toString() === "One\nFive\n", 8000);
     sideEditor().dispatch({ changes: { from: 0, insert: "Mine\n" } });
     await files("write", { path: notes, text: "Other\n", force: true });
-    await until("the banner", () => !$("files-banner").hidden, 8000);
-    all("button", $("files-banner")).find((button) => button.textContent === "Save mine")!.click();
-    await until("my text saved", async () => (await onDisk(notes)) === "Mine\nOne\nFive\n" && $("files-banner").hidden);
+    await until("the banner", () => !inView(".file-banner").hidden, 8000);
+    all("button", inView(".file-banner")).find((button) => button.textContent === "Save mine")!.click();
+    await until("my text saved", async () => (await onDisk(notes)) === "Mine\nOne\nFive\n" && inView(".file-banner").hidden);
 
     // With Vim's keys, chosen in Settings, `dd` cuts a line and `:w` saves.
     const editorKeys = (value: string) => one(`#editor-keys-choice [data-value=${value}]`).click();
@@ -1047,17 +1077,17 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     key("d");
     await until("the line cut", () => sideEditor().state.doc.toString() === "One\nFive\n");
     key(":");
-    const command = await until("Vim's command line", () => document.querySelector<HTMLInputElement>("#files-docs .cm-vim-panel input"));
+    const command = await until("Vim's command line", () => document.querySelector<HTMLInputElement>(`${VIEW} .cm-vim-panel input`));
     command.value = "w";
     key("Enter", { keyCode: 13 }); // Vim's command line reads the old key code.
-    await until("the save by :w", async () => (await onDisk(notes)) === "One\nFive\n" && !document.querySelector(".tab.on .unsaved-dot"));
+    await until("the save by :w", async () => (await onDisk(notes)) === "One\nFive\n" && !document.querySelector("#side-tabs .tab.front .unsaved-dot:not([hidden])"));
     editorKeys("standard");
     await until("the usual keys", () => !sideEditor().scrollDOM.classList.contains("cm-vimMode"));
 
     // ⌘W in the editor closes its tab, not the pane.
     sideEditor().focus();
     key("w", { metaKey: true });
-    await until("the tab closed", () => all(".tab .name", $("files-tabs")).map((tab) => tab.textContent).join() === "README.md" && pane.node.isConnected);
+    await until("the tab closed", () => sideNames() === "README.md" && pane.node.isConnected);
 
     // The filter finds a file by the letters of its name, and after `?`, text in the files.
     const filter = $("files-filter");
@@ -1080,15 +1110,112 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     const link = (await linksOn(term, lines().findIndex((line) => line.startsWith("see ")) + 1)).find((found) => found.text === "notes.md:2");
     expect(link, "no link to notes.md:2");
     await clickLink(term, link);
-    await until("the file at its line", () => document.querySelector("#files-docs .doc:not([hidden]) .cm-editor") && sideEditor().state.doc.lineAt(sideEditor().state.selection.main.head).number === 2);
+    await until("the file at its line", () => document.querySelector(`${VIEW} .cm-editor`) && sideEditor().state.doc.lineAt(sideEditor().state.selection.main.head).number === 2);
 
     // The core tells which files a session's agent wrote.
     const alpha = state.snapshot.sessions.find((session) => session.title === "Alpha")!;
     const { changes } = await files("changes", { folder: repo, session: { agent: alpha.agent, id: alpha.id } });
     expect(changes?.written?.join() === "notes.md", `Alpha wrote ${changes?.written}`);
 
-    while ($("files-tabs").querySelector(".tab")) one(".tab [aria-label=Close]", $("files-tabs")).click();
-    $("files-close").click();
+    sideClear();
+    one(".close", pane.tab).click();
+    await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+  }],
+  ["Folders shows the folder the active pane works in: its tree, changes, links and the sessions that wrote a file in the list, its files in the middle with the keys for search and tabs, and the panes docked beside, where a pane's `show` lands, and Sessions puts all back", async () => {
+    $("new-shell").click();
+    await until("a shell", () => panes.at(-1)?.id != null);
+    const pane = newest();
+    const { term } = pane;
+    typeIn(term.textarea!, `cd "$(dirname "$NOEMA_ADE_STORE")/repo" && clear\r`);
+    side();
+    await until("the pane's folder", () => $("files-root").title.endsWith("/repo"));
+    side(false);
+    const box = (node: Element) => node.getBoundingClientRect();
+    const foldered = () => document.body.classList.contains("foldered");
+    try {
+
+    // The switch turns to Folders, which takes the folder the pane works in. The list holds its tree in place of the sessions.
+    $("show-folders").click();
+    await until("the Folders view", () => foldered() && $("files-root").title.endsWith("/repo") && $("files-tree-column").parentElement === $("folder-bar"));
+    expect($("views").dataset.view === "folders" && $("show-folders").classList.contains("on") && !$("show-shell").classList.contains("on"), "the switch did not turn to Folders");
+    expect($("list-body").offsetParent === null && $("new-session").offsetParent === null, "the list still showed the sessions");
+    const laid = () => Math.abs(box($("side")).left - box($("list")).right) <= 1 && Math.abs(box($("side")).right - box($("shell")).left) <= 1 && Math.abs(box($("shell")).right - innerWidth) <= 1;
+    await until("the middle between the list and the panes", laid).catch((error) => {
+      throw new Error(`${error.message}: the middle lies from ${box($("side")).left} to ${box($("side")).right}, the panes from ${box($("shell")).left}, the list to ${box($("list")).right}`);
+    });
+    expect($("side-wide").offsetParent === null && $("side-tree-toggle").offsetParent === null, "the middle kept the side panel's own buttons");
+
+    // The folder heads the list, and ⌘F, the key that searches the sessions, puts the files' filter in its place until it is left empty.
+    await until("the tree", () => all(".side-row", $("files-tree")).some((row) => row.textContent?.includes("README.md")));
+    expect($("files-pick").offsetParent !== null && $("files-root").textContent === "repo" && $("files-filter").offsetParent === null, "the list was not headed by the folder alone");
+    expect($("files-seek").title === "Search files (⌘F)", `the search was labelled ${$("files-seek").title}`);
+    (document.activeElement as HTMLElement).blur();
+    key("f", { metaKey: true });
+    await until("the filter in the folder's place", () => document.activeElement === $("files-filter") && $("files-pick").offsetParent === null);
+    $("files-filter").value = "notes";
+    $("files-filter").dispatchEvent(new Event("input", { bubbles: true }));
+    await until("the file found", () => all(".found-name .name", $("files-tree")).map((row) => row.textContent).join() === "notes.md");
+    key("Escape");
+    await until("the folder back", () => $("files-pick").offsetParent !== null && $("files-filter").offsetParent === null && all(".side-row", $("files-tree")).some((row) => row.textContent?.includes("README.md")));
+
+    // A file of the tree opens in the middle, its sign told by what it holds. The files that link to it stand in the list.
+    const readme = all(".side-row", $("files-tree")).find((row) => row.textContent?.includes("README.md"))!;
+    expect(readme.querySelector("svg[data-file=text]"), "a Markdown file was not drawn as words");
+    readme.click();
+    await until("the file in the middle", () => sideFrontName() === "README.md" && document.querySelector(`${VIEW} .markdown`));
+    all(".side-row", $("files-tree")).find((row) => row.textContent?.includes("notes.md"))!.click();
+    await until("what links to it", () => sideFrontName() === "notes.md" && all(".side-row .name", $("folder-links")).map((row) => row.textContent).join() === "README.md");
+    // So does the session whose agent wrote it.
+    await until("the session that wrote it", () => all(".side-row .name", $("folder-sessions")).map((row) => row.textContent).join() === "Alpha");
+
+    // What changed is listed there too, and opens as its comparison.
+    const changed = await until("the changes in the list", () => all(".side-row", $("folder-changes")).find((row) => row.textContent?.includes("new.md")));
+    changed.click();
+    await until("the change in the middle", () => sideFrontName() === "new.md" && sideNames() === "README.md,notes.md,new.md");
+
+    // What the pane's own program shows lands in the middle, the pane working in the folder shown.
+    typeIn(term.textarea!, "noema-ade show README.md\r");
+    await until("the pane's file in the middle", () => sideFrontName() === "README.md" && screenText(pane).includes("Shown in the side panel."));
+    expect(foldered() && sideNames() === "README.md,notes.md,new.md", `the tabs were ${sideNames()}`);
+
+    // The toggle at the window's corner hides the panes and brings them back.
+    one(".side-toggle").click();
+    await until("the panes hidden", () => !document.body.classList.contains("docked") && getComputedStyle($("shell")).visibility === "hidden" && Math.abs(box($("side")).right - innerWidth) <= 1);
+    expect(one(".side-toggle").closest("#side-strip"), "the toggle left the window's corner");
+    one(".side-toggle").click();
+    await until("the panes back", () => document.body.classList.contains("docked") && laid());
+
+    // Sessions puts the panes back in the middle, with the pane's own panel, which took none of this.
+    $("show-shell").click();
+    await until("the Sessions view", () => !foldered() && $("files-tree-column").closest("#side") && Math.abs(box($("shell")).left - box($("list")).right) <= 1 && $("views").dataset.view === "shell");
+    expect($("side").hidden && $("list-body").offsetParent !== null, "the side panel or the list did not come back as they were");
+    side();
+    expect(sideNames() === "", `the pane's own panel held ${sideNames()}`);
+    side(false);
+
+    // The folder keeps its tabs for the next time, and for the next run where the page can keep anything.
+    key("3", { ctrlKey: true, metaKey: true });
+    await until("the folder's tabs again", () => foldered() && sideNames() === "README.md,notes.md,new.md");
+
+    // Out of a pane, the keys for tabs are for the folder's own: they cycle them and close the one in front, and the pane stays.
+    (document.activeElement as HTMLElement).blur();
+    const before = sideFrontName();
+    key("]", { code: "BracketRight", shiftKey: true, metaKey: true });
+    await until("the next tab of the folder", () => sideFrontName() !== before);
+    key("1", { metaKey: true });
+    await until("the folder's first tab", () => sideFrontName() === "README.md");
+    (document.activeElement as HTMLElement).blur();
+    key("w", { metaKey: true });
+    await until("the folder's tab closed", () => sideNames() === "notes.md,new.md");
+    expect(panes.includes(pane) && foldered(), "⌘W out of a pane closed the pane");
+    expect(localStorage.getItem("noema-deck-view") !== "folders" || localStorage.getItem("noema-deck-folders")?.includes("notes.md"), `the folders kept were ${localStorage.getItem("noema-deck-folders")}`);
+    while (sideTabs().length) one(".close", sideTabs()[0]).click();
+    } finally {
+      // The steps that follow start from the Sessions view, with the panes showing.
+      if (!document.body.classList.contains("docked")) one(".side-toggle").click();
+      $("show-shell").click();
+    }
+    await until("the Sessions view", () => !foldered());
     one(".close", pane.tab).click();
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
@@ -1330,7 +1457,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     one(".close", pane.tab).click();
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
-  ["a pane found again after ADE quit shows what its keeper kept, without answering the questions in it", async () => {
+  ["a pane found again after ADE quit shows what its keeper kept, without answering the questions in it, and has the tabs of its side panel again", async () => {
     $("new-shell").click();
     await until("a shell", () => panes.at(-1)?.id != null);
     const first = newest();
@@ -1343,7 +1470,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     // Sooner, the first pane would end as one whose program failed at once, and stay.
     await sleep(timing.linger);
     // As when ADE starts again: the pane comes back from what was kept for it.
-    state.snapshot.panes = { open: [{ kind: "shell", folder: first.folder!, name: null, keeper: first.keeper }], layout: 0 };
+    state.snapshot.panes = { open: [{ kind: "shell", folder: first.folder!, name: null, keeper: first.keeper, side: { tabs: [{ kind: "changes" }, { kind: "page", url: "http://localhost:9/" }], front: 0 } }], layout: 0 };
     void reopen();
     // While it is found again, which takes a while when another ADE holds it, the pane already names its keeper, so what is kept meanwhile keeps it too.
     expect(newest() !== first && newest().keeper === first.keeper, "the pane being found again named no keeper");
@@ -1355,6 +1482,11 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     expect(!screenText(again).includes(`${answered}^[`), `the question was answered again: ${JSON.stringify(screenText(again))}`);
     typeIn(again.term.textarea!, "live\r");
     await until("the program to hear the pane again", () => screenText(again).split("live").length > 2);
+    // The tabs of its own side panel come back with it, the one in front in front, and a page is not asked for until it is looked at.
+    side();
+    await until("its panel's tabs", () => state.active === again && sideNames() === "Changes,localhost:9" && sideFrontName() === "Changes");
+    expect(!document.querySelector("#side-boards iframe[src]"), "a page out of sight was loaded as ADE started");
+    sideClear();
     one(".close", again.tab).click();
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
@@ -1720,7 +1852,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the shell there", () => newest()?.host === "lab" && screenText(newest()).includes("reached lab"));
     const pane = newest();
     await until("its tab to name the host", () => pane.title.textContent === "lab" && pane.host === "lab");
-    await until("no files of this machine for it", () => all(".side-tool").every((side) => side.hidden));
+    await until("no files of this machine for it", () => one(".corner-tools").hidden);
     // It is kept with its host, so the next run reaches the host again.
     await until("the pane kept with its host", async () => (await snapshot()).panes.open.some((item) => item.kind === "shell" && item.host === "lab"));
     // A new tab beside it opens on the same host.
@@ -1962,9 +2094,9 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
 
     // A file's name opens the file in the side panel, and the edit's lines show its changes.
     one(".path", steps()[1]).click();
-    await until("the note in Files", () => !$("files-section").hidden && $("files-tabs").textContent!.includes("notes.md"));
+    await until("the note in a tab", () => !$("side").hidden && sideNames().includes("notes.md"));
     one(".counts", steps()[2]).click();
-    await until("Changes", () => !$("changes-section").hidden);
+    await until("Changes", () => sideFrontName() === "Changes");
 
     // Its terminal starts the session on the same tab, and the chat is one switch away.
     const [asChat, asTerminal] = all(".faces button", pane.tools);
@@ -2001,8 +2133,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("word of the limit", () => one(".foot", pane.chat!.node).querySelector(".reached")?.textContent === "Reached your five-hour limit");
     expect(rows() === kept, "word of a limit became a row");
     await until("the limit reset", () => !one(".foot", pane.chat!.node).querySelector(".reached"));
-    $("changes-close").click();
-    $("files-close").click();
+    sideClear();
     one(".close", pane.tab).click();
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
@@ -2080,10 +2211,8 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the page's title", () => one(".said b", card).textContent === "The site");
     expect(one(".said span", card).textContent === "localhost:4999, opened in browser pane" && !!card.querySelector(".look"), `the card showed "${card.textContent}" with no screenshot`);
     one(".open", card).click();
-    await until("its page in Web", () => ($("web-frame") as HTMLIFrameElement).src === "http://localhost:4999/");
-    one('[aria-label="Close Web"]').click();
-    // Web shows a pane's own page only while it shows none, as a later step needs.
-    $("web-frame").removeAttribute("src");
+    await until("its page in Web", () => inView<HTMLIFrameElement>("iframe").src === "http://localhost:4999/");
+    sideClear();
     // Once the agent stops it, the card stays with nothing to open.
     tell(chat, "Stop the preview");
     await until("the card closed", () => chat.querySelector(".work .page.closed")?.textContent === "localhost:4999Closed");
@@ -2203,7 +2332,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
   ["an agent typed in a shell makes its tab the session's, whose chat takes over, and ⌃C there or in the terminal gives the shell back", async () => {
     leaf("Alpha").click();
     await until("the agent", () => terminal().includes("fake agent --resume"));
-    one('.strip [title^="Split down"]').click();
+    split("down");
     const shell = await until("a shell below", () => panes.find((pane) => pane.shell) as TermPane | undefined);
     one(".close", panes.find((pane) => !pane.shell)!.tab).click();
     await until("the shell alone", () => panes.length === 1 && screenText(shell).includes("$"));
@@ -2549,32 +2678,35 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     // The window's Changes is for the active pane, here the shell.
     pointer(shell.tab, "pointerdown", centre(shell.tab));
     pointer(document.body, "pointerup", centre(shell.tab));
-    one(".side-tool[data-action=changes]").click();
-    await until("a line's number", () => all(".changes-list .cm-lineNumbers .cm-gutterElement").some((line) => line.textContent === "2"));
+    sideAdd("Changes");
+    await until("a line's number", () => all(`${VIEW} .cm-lineNumbers .cm-gutterElement`).some((line) => line.textContent === "2"));
     // The comparison takes its lines' real heights a moment after it is made.
     await sleep(400);
-    const number = all(".changes-list .cm-lineNumbers .cm-gutterElement").find((line) => line.textContent === "2")!;
+    const number = all(`${VIEW} .cm-lineNumbers .cm-gutterElement`).find((line) => line.textContent === "2")!;
     const at = number.getBoundingClientRect();
     number.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: at.left + 2, clientY: at.top + at.height / 2 }));
-    const field = await until("the note", () => document.querySelector<HTMLTextAreaElement>(".change-notes .change-note textarea"));
-    expect(one(".change-notes .where").textContent === "notes.md:2", `the note was put on ${one(".change-notes .where").textContent}`);
+    const field = await until("the note", () => document.querySelector<HTMLTextAreaElement>(`${VIEW} .change-notes .change-note textarea`));
+    expect(inView(".change-notes .where").textContent === "notes.md:2", `the note was put on ${inView(".change-notes .where").textContent}`);
     field.value = "Keep it short";
     field.dispatchEvent(new Event("input", { bubbles: true }));
     // A shell takes no notes.
-    one(".change-notes .send").click();
+    inView(".change-notes .send").click();
     await until("the notes refused", () => !$("toast").hidden && $("toast").textContent!.includes("Notes go to a session that runs as a chat"));
-    // The chat's own folder holds no repository: the notes on `repo` wait until Changes shows it again.
-    pane.tab.click();
-    await until("the notes put away", () => one(".change-notes").hidden && $("changes-list").querySelector(".side-empty .lead")?.textContent === "Not in a Git repository");
-    $("changes-picker").click();
+    // The chat's own panel has its own tabs, and its folder holds no repository: the notes on `repo` wait until its Changes shows that.
+    pointer(pane.tab, "pointerdown", centre(pane.tab));
+    pointer(document.body, "pointerup", centre(pane.tab));
+    await until("the chat's own panel", () => sideNames() === "");
+    sideAdd("Changes");
+    await until("no notes yet", () => document.querySelector<HTMLElement>(`${VIEW} .change-notes`)?.hidden && document.querySelector(`${VIEW} .changes-list .side-empty .lead`)?.textContent === "Not in a Git repository");
+    inView(".picker").click();
     const picked = await until("repo in the picker", () => all(".side-menu .item").find((node) => node.querySelector(".label")?.textContent === "repo"));
     picked.click();
-    await until("the notes back", () => !one(".change-notes").hidden);
+    await until("the notes back", () => !inView(".change-notes").hidden);
     const before = all(".you", chat).length;
-    one(".change-notes .send").click();
+    inView(".change-notes .send").click();
     // The stand-in repeats its own words for what it was told, which take the place of the notes.
-    await until("the notes sent", () => one(".change-notes").hidden && all(".you", chat).length === before + 1);
-    $("changes-close").click();
+    await until("the notes sent", () => inView(".change-notes").hidden && all(".you", chat).length === before + 1);
+    sideClear();
     await until("its question again", () => asked(chat));
     one(".go", chat).click();
     await until("the turn stopped", () => !asked(chat) && one(".go", chat).title === "Send");
@@ -2775,13 +2907,13 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     typeIn(pane.term.textarea!, `mkdir -p .claude && printf '%s' '${launch}' > .claude/launch.json\r`);
     typeIn(pane.term.textarea!, `python3 -c 'import http.server as h, socketserver as s; d=s.TCPServer(("127.0.0.1", 0), h.SimpleHTTPRequestHandler); print("serving", d.server_address[1], flush=True); d.serve_forever()'\r`);
     const port = (await until("the server's port", () => /serving (\d+)/.exec(screenText(0))))[1];
-    one('.window-tools [aria-label="Web"]').click();
-    const frame = $("web-frame") as HTMLIFrameElement;
+    sideAdd("Page");
+    const frame = inView<HTMLIFrameElement>("iframe");
     await until("its page", () => frame.src === `http://localhost:${port}/`);
-    expect(!$("web-stage").hidden && $("web-address").value === `localhost:${port}`, `Web showed ${$("web-address").value}`);
+    expect(!inView(".web-stage").hidden && inView<HTMLInputElement>(".web-form input").value === `localhost:${port}`, `Web showed ${inView<HTMLInputElement>(".web-form input").value}`);
     // The Servers menu lists the launch file's servers, each to run, then the other ports the pane serves, the one shown checked.
     const listed = async () => {
-      $("web-servers").click();
+      inView("[aria-label=Servers]").click();
       const box = await until("the Servers menu", () => document.querySelector<HTMLElement>(".side-menu"));
       return { box, rows: all(".item", box).map((item) => `${one(".label", item).textContent}${item.getAttribute("aria-checked") === "true" ? "✓" : ""}${item.querySelector(".state.on") ? "■" : ""}`).join() };
     };
@@ -2790,18 +2922,18 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     expect(menu.rows === `site,localhost:${port}✓,Edit launch.json`, `the Servers menu read ${menu.rows}`);
     away();
     // Another address on this Mac shows there too, as typed, and Back and Forward walk the pages shown.
-    $("web-address").value = `127.0.0.1:${port}/README`;
-    $("web-form").requestSubmit();
+    inView<HTMLInputElement>(".web-form input").value = `127.0.0.1:${port}/README`;
+    inView<HTMLFormElement>(".web-form").requestSubmit();
     await until("the address typed", () => frame.src === `http://127.0.0.1:${port}/README`);
-    $("web-back").click();
-    await until("the page before", () => frame.src === `http://localhost:${port}/` && !$("web-forward").disabled);
-    $("web-forward").click();
-    await until("the page after", () => frame.src === `http://127.0.0.1:${port}/README` && $("web-forward").disabled);
+    inView<HTMLButtonElement>("[aria-label=Back]").click();
+    await until("the page before", () => frame.src === `http://localhost:${port}/` && !inView<HTMLButtonElement>("[aria-label=Forward]").disabled);
+    inView<HTMLButtonElement>("[aria-label=Forward]").click();
+    await until("the page after", () => frame.src === `http://127.0.0.1:${port}/README` && inView<HTMLButtonElement>("[aria-label=Forward]").disabled);
     // A viewport draws the page at a phone's size, scaled to the panel.
-    $("web-more").click();
+    inView("[aria-label=More]").click();
     all(".side-menu .item").find((item) => item.textContent?.includes("Phone"))!.click();
-    expect($("web-stage").classList.contains("sized") && frame.style.width === "390px", "the page was not drawn at a phone's size");
-    $("web-more").click();
+    expect(inView(".web-stage").classList.contains("sized") && frame.style.width === "390px", "the page was not drawn at a phone's size");
+    inView("[aria-label=More]").click();
     all(".side-menu .item").find((item) => item.textContent?.includes("Responsive"))!.click();
     // The server named runs from the menu in a shell of its own in the background, and its page shows once it is served.
     await until("the menu gone", () => !document.querySelector(".side-menu"));
@@ -2816,15 +2948,15 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     away();
     // Its logs are its shell, which takes a tab.
     await until("the menu gone", () => !document.querySelector(".side-menu"));
-    $("web-more").click();
+    inView("[aria-label=More]").click();
     all(".side-menu .item").find((item) => item.textContent?.includes("Server logs"))!.click();
     await until("the server's tab", () => server!.tab.isConnected && titles("open-list").includes("site"));
     one(".close", server!.tab).click();
-    one('[aria-label="Close Web"]').click();
+    sideClear();
     one(".close", pane.tab).click();
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
-  ["`noema-ade` in a pane shows a file, waits to show one until the person comes back but drops the page of a server stopped meanwhile, and runs, reads and stops a server, telling what its page took the place of, and refuses a pane that is gone", async () => {
+  ["`noema-ade` in a pane shows a file in the pane's own panel, marks what it opens while the person is away but drops the page of a server stopped meanwhile, leaves another pane's panel alone, and runs, reads and stops a server, and refuses a pane that is gone", async () => {
     $("new-shell").click();
     await until("a shell", () => panes.at(-1)?.id != null);
     const pane = newest();
@@ -2845,29 +2977,45 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     expect(said().includes("waited 1"), `an unmet wait said:\n${said()}`);
 
     typeIn(term.textarea!, "noema-ade show README.md:3\r");
-    await until("the file at its line", () => document.querySelector("#files-docs .doc:not([hidden]) .cm-editor") && sideEditor().state.doc.lineAt(sideEditor().state.selection.main.head).number === 3);
-    await until("its answer", () => said().includes("Shown in Files."));
-    while ($("files-tabs").querySelector(".tab")) one(".tab [aria-label=Close]", $("files-tabs")).click();
-    $("files-close").click();
+    await until("the file at its line", () => document.querySelector(`${VIEW} .cm-editor`) && sideEditor().state.doc.lineAt(sideEditor().state.selection.main.head).number === 3);
+    await until("its answer", () => said().includes("Shown in the side panel."));
+    sideClear();
 
-    // Asked while the person is on the map, it waits for them to come back to the pane; a page held of a server stopped since is dropped.
+    // Asked while the person is on the map, it opens in the pane's panel all the same, marked until they look; a page opened so of a server stopped since is dropped.
+    const flat = () => said().replaceAll("\n", "");
     typeIn(term.textarea!, "sleep 1; noema-ade show notes.md && noema-ade preview start docs && noema-ade preview stop docs\r");
     key("1", { ctrlKey: true, metaKey: true });
     await until("the map", () => state.view === "map");
-    await until("its answers", () => said().includes("Files shows it once the person comes to this pane.") && said().includes("Stopped docs."), 30000);
-    expect(said().replaceAll("\n", "").includes(`docs serves http://localhost:${site}/, shown in Web once the person comes to this pane.`), `the held page was told as:\n${said()}`);
-    expect(!sectionShown("files"), "Files showed while the person was on the map");
+    await until("its answers", () => flat().includes("Opened in this pane's side panel, marked for when the person comes to this pane.") && said().includes("Stopped docs."), 30000);
+    expect(flat().includes(`docs serves http://localhost:${site}/, opened in this pane's side panel for when the person comes to it.`), `the page opened out of sight was told as:\n${said()}`);
+    expect($("side").hidden, "the panel opened while the person was on the map");
     key("2", { ctrlKey: true, metaKey: true });
-    await until("the file held", () => sectionShown("files") && document.querySelector("#files-tabs .tab.on .name")?.textContent === "notes.md");
-    expect(($("web-frame") as HTMLIFrameElement).src !== `http://localhost:${site}/`, "the stopped server's page was shown");
-    while ($("files-tabs").querySelector(".tab")) one(".tab [aria-label=Close]", $("files-tabs")).click();
-    $("files-close").click();
+    // The hidden panel's toggle says something waits there, and looking at it takes the mark away.
+    await until("the toggle's mark", () => one(".side-toggle").classList.contains("unseen"));
+    side();
+    await until("the file opened meanwhile", () => sideNames() === "notes.md" && !sideFront()!.classList.contains("unseen") && !one(".side-toggle").classList.contains("unseen"));
 
-    // The panes list names this one as the caller's, and a server named in the launch file runs, its page told as taking the place of the changes, prints and stops.
+    // What one pane's agent opens while another pane has the keys goes to its own panel, and the panel on screen stays the other's.
+    typeIn(term.textarea!, "clear; sleep 1; noema-ade show README.md\r");
+    $("new-shell").click();
+    const other = await until("another shell", () => (newest() !== pane && newest().id != null ? newest() : null));
+    await until("the other pane's empty panel", () => state.active === other && sideNames() === "");
+    await until("its answer", () => flat().includes("Opened in this pane's side panel"), 15000);
+    expect(sideNames() === "" && !$("side").hidden, `the other pane's panel showed ${sideNames()}`);
+    one(".close", other.tab).click();
+    await until("the first pane's panel again", () => state.active === pane && sideNames() === "notes.md,README.md" && sideFrontName() === "README.md");
+    sideClear();
+
+    // The panes list names this one as the caller's, and a server named in the launch file runs, prints and stops. Its page, the changes and a file are three tabs, none in place of another.
     typeIn(term.textarea!, "clear; noema-ade show --changes && noema-ade pane list && noema-ade preview start docs\r");
-    await until("the list", () => said().replaceAll("\n", "").includes(`${pane.keeper} · shell`) && said().replaceAll("\n", "").includes("· you"));
-    await until("the server's page", () => ($("web-frame") as HTMLIFrameElement).src === `http://localhost:${site}/`, 30000);
-    await until("its answer", () => said().replaceAll("\n", "").includes(`docs serves http://localhost:${site}/, shown in Web, in place of Changes.`));
+    await until("the list", () => flat().includes(`${pane.keeper} · shell`) && flat().includes("· you"));
+    await until("the server's page", () => document.querySelector<HTMLIFrameElement>(`${VIEW} iframe`)?.src === `http://localhost:${site}/`, 30000);
+    await until("its answer", () => flat().includes(`docs serves http://localhost:${site}/, shown in the side panel.`));
+    typeIn(term.textarea!, "noema-ade show notes.md\r");
+    await until("the three tabs", () => sideNames() === `Changes,localhost:${site},notes.md` && sideFrontName() === "notes.md");
+    // They are kept with the pane for the next run.
+    await until("the tabs kept", async () => (await snapshot()).panes.open.find((kept) => kept.keeper === pane.keeper)?.side?.tabs.map((tab) => tab.kind).join() === "changes,page,file");
+    sideClear();
     const server = panes.find((open) => open.name === "docs");
     expect(Boolean(server?.away && state.active === pane), "the server's shell took a tab or the keys");
     // The same folder reached through a link names the same server.
@@ -2877,7 +3025,6 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     typeIn(term.textarea!, "clear; noema-ade pane read docs --lines 5 && noema-ade preview stop docs\r");
     await until("what it printed, then its stop", () => said().includes(`port ${site}`) && said().includes("Stopped docs."));
     expect(!panes.includes(server!), "the server's shell stayed");
-    one('[aria-label="Close Web"]').click();
     typeIn(term.textarea!, "rm -r .claude ../linked\r");
     one(".close", pane.tab).click();
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));

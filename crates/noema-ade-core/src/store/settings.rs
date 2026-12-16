@@ -69,6 +69,9 @@ pub enum OpenPane {
         /// shell when its session ends.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         shell: bool,
+        /// The tabs of its own side panel.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        side: Option<SideTabs>,
     },
     Shell {
         folder: String,
@@ -85,7 +88,27 @@ pub enum OpenPane {
         /// it out while it has no tab.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         server: bool,
+        /// The tabs of its own side panel.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        side: Option<SideTabs>,
     },
+}
+
+/// The tabs of a pane's own side panel, and the place of the one in front.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SideTabs {
+    pub tabs: Vec<SideTab>,
+    pub front: usize,
+}
+
+/// A tab of a side panel: a file as it showed, the changes of the folder the
+/// pane works in, or a page by its address.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SideTab {
+    File { path: String, mode: String },
+    Changes,
+    Page { url: Option<String> },
 }
 
 /// Panes tiled on screen: a group of tabs, each a pane by its place in
@@ -477,6 +500,14 @@ mod tests {
                 driven: true,
                 draft: "Half a thought".into(),
                 shell: true,
+                side: Some(SideTabs {
+                    tabs: vec![
+                        SideTab::File { path: "/work/notes.md".into(), mode: "preview".into() },
+                        SideTab::Changes,
+                        SideTab::Page { url: Some("http://localhost:3000/".into()) },
+                    ],
+                    front: 2,
+                }),
             },
             OpenPane::Shell {
                 folder: "~/work".into(),
@@ -485,6 +516,7 @@ mod tests {
                 keeper: Some("19a-3".into()),
                 background: true,
                 server: true,
+                side: None,
             },
             OpenPane::Shell {
                 folder: "~".into(),
@@ -493,6 +525,7 @@ mod tests {
                 keeper: None,
                 background: false,
                 server: false,
+                side: None,
             },
         ];
         // Two tabs beside a pane kept before ADE had tabs.
