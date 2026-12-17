@@ -1,6 +1,6 @@
 // A file as a tab of a panel: to read, edit, preview as Markdown or edit it
-// as it reads, or compare with its last commit. Its bar says where it is and
-// holds its views.
+// as it reads, or compare with its last commit. Its views are switched as
+// in Obsidian, from controls in its corner that show only under the pointer.
 
 import { button, el, hold, keep, kept } from "../shared/dom";
 import type { Editor } from "./editor";
@@ -16,7 +16,7 @@ import { names, reveal, rowOf } from "./tree";
 export interface FileView extends View {
   path: string;
   mode: Mode;
-  bar: HTMLElement; // Where it is, and its views.
+  bar: HTMLElement; // Its views, in its corner.
   banner: HTMLElement; // What to do once it changed on disk under what was typed.
   doc: HTMLElement; // The file itself.
   editor: Editor | null;
@@ -56,7 +56,7 @@ export const filesIn = (panel: Panel) => panel.tabs.filter(isFile);
 export function makeFile(home: Panel, path: string, mode: Mode): FileView {
   const doc = makeView(home, "file", "file", nameOf(path), shortPath(path)) as FileView;
   Object.assign(doc, { path, mode, editor: null, stamp: null, writable: false, dirty: false, clash: null, outline: [], turn: 0, saving: Promise.resolve() });
-  doc.bar = el("div", { className: "section-bar file-bar" });
+  doc.bar = el("div", { className: "file-tools" });
   doc.banner = el("div", { className: "file-banner", hidden: true });
   doc.banner.setAttribute("role", "status");
   doc.doc = el("div", { className: "doc" });
@@ -211,32 +211,28 @@ async function preview(doc: FileView, text: string, again = false) {
   Promise.all([import("./editor"), import("./live")]).catch(() => {});
 }
 
-/** Where a file is, from the followed folder when it is inside it, else from `~`. */
-function placeOf(doc: FileView) {
-  const root = doc.home.context?.root;
-  const folder = parentOf(doc.path);
-  if (root && inside(folder, root)) {
-    const rest = relative(folder, root);
-    return rest ? `${nameOf(root)}/${rest}` : nameOf(root);
-  }
-  return shortPath(folder);
+/** The views a file offers, by mode, with their names. */
+function viewsOf(doc: FileView) {
+  const views: [Mode, string][] = [];
+  if (MARKDOWN.test(doc.path)) views.push(["preview", "Preview"], ["live", "Live preview"]);
+  views.push(["file", "Source"]);
+  if (kindOf(doc) || doc.mode === "diff") views.push(["diff", "Changes since the last commit"]);
+  return views;
 }
 
-/** The open file's bar: where it is, its views, and when it changed on disk, what to do. */
+/**
+ * The open file's controls, in its corner, and when it changed on disk, what
+ * to do. As in Obsidian, a Markdown file has one button between reading and
+ * editing, and the rest is under More; the tab already names the file.
+ */
 function drawHead(doc: FileView) {
   const { bar, banner } = doc;
   banner.hidden = !doc.clash;
-  const views: [Mode, string, string][] = [];
-  if (MARKDOWN.test(doc.path)) views.push(["preview", "eye", "Preview"], ["live", "edit", "Live preview"]);
-  views.push(["file", "code", "Source"]);
-  if (kindOf(doc) || doc.mode === "diff") views.push(["diff", "diff", "Changes since the last commit"]);
+  const reading = doc.mode === "preview";
   hold(
     bar,
-    el("span", { className: "where", textContent: placeOf(doc), title: shortPath(doc.path) }),
-    el("span", { className: "gap" }),
-    views.length > 1 && el("div", { className: "segmented small" }, ...views.map(([mode, name, label]) => button(doc.mode === mode ? "on" : "", icon(name), label, () => doc.mode !== mode && switchMode(doc, mode)))),
-    doc.mode === "preview" && doc.outline.length > 0 && button("tool", icon("outline"), "Outline", (event) => openOutline(doc, event.currentTarget as HTMLElement)),
-    button("tool", icon("outside"), "Open in its own app", () => shared.lent.outside(doc.path)),
+    MARKDOWN.test(doc.path) && button("tool", icon(reading ? "edit" : "eye"), reading ? "Live preview" : "Preview", () => toggleReading(doc)),
+    button("tool", icon("more"), "More", (event) => openMore(doc, event.currentTarget as HTMLElement)),
   );
   if (!doc.clash) return;
   banner.replaceChildren(
@@ -244,6 +240,21 @@ function drawHead(doc: FileView) {
     button("", "Reload", "Take the file as it is on disk", () => reload(doc, true)),
     button("", "Save mine", "Save over the file on disk", () => saveFile(doc, true)),
   );
+}
+
+/** Reads a Markdown file, or edits it as it reads, as Obsidian's ⌘E switches. */
+export function toggleReading(doc: FileView | undefined) {
+  if (doc && MARKDOWN.test(doc.path)) switchMode(doc, doc.mode === "preview" ? "live" : "preview");
+}
+
+/** The file's views, its outline and its own app, under More. */
+function openMore(doc: FileView, anchor: HTMLElement) {
+  const views = viewsOf(doc);
+  menu(anchor, [
+    ...(views.length > 1 ? views.map(([mode, name]) => menuItem(name, () => doc.mode !== mode && switchMode(doc, mode), { on: doc.mode === mode })) : []),
+    doc.mode === "preview" && doc.outline.length > 0 ? menuItem("Outline", () => setTimeout(() => openOutline(doc, anchor))) : null,
+    menuItem("Open in its own app", () => shared.lent.outside(doc.path)),
+  ]);
 }
 
 /** Scrolls a previewed file to one of its headings. */

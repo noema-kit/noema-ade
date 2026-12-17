@@ -69,6 +69,8 @@ export const ACTIONS: Action[] = [
   { id: "side", label: "Side panel", group: "Files", key: "alt+mod+KeyB" },
   { id: "go_to_file", label: "Go to a file", group: "Files", key: "alt+mod+KeyP" },
   { id: "save", label: "Save the file", group: "Files", key: "mod+KeyS" },
+  // As in Obsidian.
+  { id: "reading", label: "Read or edit Markdown", group: "Files", key: "mod+KeyE" },
   { id: "fit", label: "Show every domain", group: "Map", key: "shift+mod+Digit0" },
 ];
 

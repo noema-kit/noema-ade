@@ -1491,11 +1491,13 @@ body.side-wide #side-edge { display: none; }
 .file-view .doc { position: relative; flex: 1; min-height: 0; }
 .file-view .doc > .editor { position: absolute; inset: 0; }
 .unsaved-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-.file-bar .where { min-width: 0; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.file-bar .segmented { flex: none; }
-.file-bar .segmented button { display: grid; place-items: center; width: 30px; padding: 0; }
-.file-bar .segmented button.on { color: var(--accent); }
-.file-bar .segmented svg { width: 15px; height: 15px; }
+/* A file's controls, as Obsidian's: in its top right corner, shown only while the pointer is over the file or they have the keys. */
+.file-view { position: relative; }
+.file-tools { position: absolute; top: 8px; right: 16px; z-index: 3; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: color-mix(in srgb, var(--surface) 88%, transparent); opacity: 0; transition: opacity 120ms; }
+.file-view:hover > .file-tools, .file-tools:focus-within { opacity: 1; }
+.file-tools button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+.file-tools button:hover { background: var(--raised); color: var(--ink); }
+.file-tools svg { width: 15px; height: 15px; }
 .file-banner { display: flex; flex: none; align-items: center; gap: 8px; padding: 7px 10px 7px 16px; background: var(--danger-wash); font-size: 12.5px; }
 .file-banner span { flex: 1; }
 .file-banner button { height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 12px; }

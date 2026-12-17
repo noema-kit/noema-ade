@@ -6,7 +6,7 @@ import { closeSettings, openSettings } from "../settings/settings";
 import { $, targetOf } from "../shared/dom";
 import { actionFor, ACTIONS, display, keyOf as keyOn } from "../shared/keys";
 import { shortPath } from "../shared/path";
-import { focusFilter, folderShown, inEditor, saveDoc, sideCarry, sideClose, sideKey, sideTab, sideTabAt, toggleChanges, toggleFiles, toggleSide } from "../side/side";
+import { focusFilter, folderShown, inEditor, readingDoc, saveDoc, sideCarry, sideClose, sideKey, sideTab, sideTabAt, toggleChanges, toggleFiles, toggleSide } from "../side/side";
 import { showChat } from "./chats";
 import { closeCommands, openCommands, setupCommands } from "./commands";
 import { closeNamer } from "./domains";
@@ -72,6 +72,7 @@ const SHORTCUTS: Record<string, () => unknown> = {
   changes: () => toggleChanges(),
   side: () => toggleSide(),
   save: () => saveDoc(),
+  reading: () => readingDoc(),
   go_to_file: () => focusFilter(),
   settings: () => ($("settings").hidden ? openSettings() : closeSettings()),
   shortcuts: () => openSettings("shortcuts"),

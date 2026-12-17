@@ -1032,7 +1032,9 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     // Live preview draws the Markdown in its editor, each mark shown only where the cursor is, and edits and saves.
     press(sideTabs()[0]);
     await until("the preview again", () => page()?.querySelector("h1")?.textContent === "Title");
-    one(`${VIEW} .file-bar [aria-label='Live preview']`).click();
+    // As in Obsidian, the file's controls show only under the pointer, and one button goes from reading to editing.
+    expect(getComputedStyle(one(`${VIEW} .file-tools`)).opacity === "0", "the file's controls showed with no pointer over the file");
+    one(`${VIEW} .file-tools [aria-label='Live preview']`).click();
     const readme = `${repo}/README.md`;
     const written = await onDisk(readme);
     const lineOf = (text: string) => all(".cm-line", sideEditor().contentDOM).find((line) => line.textContent?.includes(text));
@@ -1047,15 +1049,18 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     key("s", { metaKey: true });
     await until("the live edit saved", async () => (await onDisk(readme)) === `${written}Added.\n`);
     await files("write", { path: readme, text: written, force: true });
-    one(`${VIEW} .file-bar [aria-label=Preview]`).click();
+    // ⌘E reads it again, as in Obsidian.
+    sideEditor().focus();
+    key("e", { metaKey: true });
     await until("the preview again", () => page()?.querySelector("h1")?.textContent === "Title");
     press(sideTabs().find((tab) => one(".title", tab).textContent === "notes.md")!);
 
     // Its source edits and saves; a change made elsewhere comes in unless typing is in the way.
     const view = (await until("the source", async () => {
-      const button = document.querySelector<HTMLElement>(`${VIEW} .file-bar [aria-label=Source]`);
       if (document.querySelector(`${VIEW} .cm-editor`)) return true;
-      button?.click();
+      // Source is under More.
+      document.querySelector<HTMLElement>(`${VIEW} .file-tools [aria-label=More]`)?.click();
+      all("[role^=menuitem]", document.body).find((item) => item.textContent?.includes("Source"))?.click();
       return false;
     }), sideEditor());
     view.dispatch({ changes: { from: view.state.doc.length, insert: "Four\n" } });

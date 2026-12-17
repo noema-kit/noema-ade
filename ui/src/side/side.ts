@@ -14,7 +14,7 @@
 
 import { makeChanges } from "./changes";
 import { $, dragging, el, keep, kept } from "../shared/dom";
-import { filesChanged, type FileView, makeFile, openFile, saveFile } from "./file";
+import { filesChanged, type FileView, makeFile, openFile, saveFile, toggleReading } from "./file";
 import { drawBar, setupBar } from "./folders";
 import { menu, menuItem, menuRule } from "../shared/menu";
 import { type Context, files, type KeptView, onChanges, type Panel, setChanges, shared, type SideLent, type View } from "./panel";
@@ -263,8 +263,11 @@ export function focusFilter() {
   seek();
 }
 
+const frontFile = () => (shared.panel.front?.kind === "file" ? (shared.panel.front as FileView) : undefined);
 /** Saves the file in front. */
-export const saveDoc = () => saveFile(shared.panel.front?.kind === "file" ? (shared.panel.front as FileView) : undefined);
+export const saveDoc = () => saveFile(frontFile());
+/** Reads or edits the Markdown file in front. */
+export const readingDoc = () => toggleReading(frontFile());
 
 /** What the tree's toggle and its key do: open the panel on the tree, or show and hide the tree. */
 export function toggleFiles() {
