@@ -40,6 +40,12 @@ repo=$(cd "$work/repo" && pwd -P)
 git -C "$repo" init -q -b main
 printf 'One\nTwo\nThree\n' > "$repo/notes.md"
 cat > "$repo/README.md" <<'EOF'
+---
+type: note
+tags:
+  - a
+  - b
+---
 <p align="center"><b>Bold</b></p>
 <script>window.ran = true</script>
 
@@ -69,6 +75,11 @@ $$ for all a.
 
 > [!tip] Remember
 > A callout.
+
+> [!summary]
+> - One
+>
+> - Two
 
 ```mermaid
 flowchart LR

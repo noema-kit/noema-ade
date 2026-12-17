@@ -981,6 +981,10 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     expect(page()!.querySelector("p[align=center] b")?.textContent === "Bold" && !page()!.querySelector("script") && !("ran" in window), "the file's HTML was not kept plain");
     // What Obsidian and GitHub add: a callout, a highlight, math, a footnote, an alignment and a diagram.
     expect(page()!.querySelector(".callout[data-callout=tip] .title")?.textContent === "Remember", "the callout did not show");
+    // A blank `>` line between a callout's items is no text, and front matter's lists show as chips.
+    const summary = page()!.querySelector(".callout[data-callout=summary] .callout-content")?.textContent ?? "";
+    expect(summary.includes("One") && !summary.includes(">"), `the callout's list read "${summary}"`);
+    expect(all(".properties .tag", page()!).map((tag) => tag.textContent).join() === "a,b", "the front matter's tags did not show");
     expect(page()!.querySelector("mark")?.textContent === "marked" && page()!.querySelector("sup.cite a")?.textContent === "1", "the highlight or the footnote did not show");
     expect(page()!.querySelector<HTMLElement>("td:nth-child(2)")?.style.textAlign === "center", "the column was not centred");
     const plain = [...page()!.querySelectorAll("p")].find((line) => line.textContent?.startsWith("Ran"));

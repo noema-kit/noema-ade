@@ -14,6 +14,7 @@ import { LanguageDescription } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { classHighlighter, highlightCode } from "@lezer/highlight";
 import { GFM, parser as commonMark } from "@lezer/markdown";
+import { icon } from "../app/icons";
 import { el } from "../shared/dom";
 import { DIRECTIVE, formula, Vault } from "./extend";
 import { decode, nameOf } from "../shared/path";
@@ -77,27 +78,84 @@ function attributes(text: string) {
  */
 const anchor = (text: string) => `md-${text.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s+/g, "-")}`;
 
-/** The front matter at the head of `text`, as name and value lines, and the text after it. */
-function frontMatter(text: string): { properties: [string, string][]; body: string } {
+/** A property's value: words, or a list of them. */
+type Value = string | string[];
+
+/** YAML's quotes taken off a value, as `"2026-12-16"`. */
+const unquote = (text: string) => (/^(["']).*\1$/.test(text) ? text.slice(1, -1) : text);
+/** The items of a list written in a line, as `[a, "b, c"]`. */
+const items = (text: string) => (text.match(/"[^"]*"|'[^']*'|[^,\s][^,]*/g) ?? []).map((item) => unquote(item.trim()));
+
+/**
+ * The front matter at the head of `text`, as Obsidian's properties, and the
+ * text after it. It reads the YAML notes keep: `name: value`, a list as
+ * `- item` lines or `[a, b]`, a block after `|` or `>`, and comments.
+ */
+function frontMatter(text: string): { properties: [string, Value][]; body: string } {
   const found = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
   if (!found) return { properties: [], body: text };
-  const properties: [string, string][] = [];
+  const properties: [string, Value][] = [];
+  let block = ""; // `|` keeps a block's lines, `>` folds them into one.
   for (const line of found[1].split(/\r?\n/)) {
-    const pair = /^([\w.-]+):\s*(.*)$/.exec(line);
-    if (pair) properties.push([pair[1], pair[2]]);
-    else if (properties.length && line.trim()) properties[properties.length - 1][1] += ` ${line.trim()}`;
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    const pair = /^([^\s#-][^:]*):(?:[ \t]+(.*))?$/.exec(line);
+    if (pair) {
+      const value = (pair[2] ?? "").replace(/\s+#.*$/, "").trim();
+      const list = /^\[(.*)\]$/.exec(value);
+      block = /^[|>][+-]?$/.test(value) ? value[0] : "";
+      properties.push([pair[1].trim(), list ? items(list[1]) : block ? "" : unquote(value)]);
+      continue;
+    }
+    const last = properties.at(-1);
+    if (!last) continue;
+    const [, item] = /^\s*-\s+(.*)$/.exec(line) ?? [];
+    const value = last[1];
+    if (item && !block && (Array.isArray(value) || !value)) last[1] = [...(value || []), unquote(item.trim())];
+    else if (typeof value === "string") last[1] = value ? `${value}${block === "|" ? "\n" : " "}${line.trim()}` : line.trim();
   }
   return { properties, body: text.slice(found[0].length) };
+}
+
+/** Each kind of property, by the icon it shows before its name, as Obsidian draws them. */
+const KINDS = { text: "text", list: "outline", tags: "tag", date: "calendar", check: "checkbox", number: "number", link: "web", note: "fileText" } as const;
+const DATE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/;
+
+function kindOf(name: string, value: Value): keyof typeof KINDS {
+  if (Array.isArray(value)) return /^tags?$/i.test(name) ? "tags" : "list";
+  if (DATE.test(value)) return "date";
+  if (/^(true|false)$/i.test(value)) return "check";
+  if (/^-?\d+(\.\d+)?$/.test(value)) return "number";
+  if (/^https?:\/\/\S+$/.test(value)) return "link";
+  if (/^\[\[[^\]]+\]\]$/.test(value)) return "note";
+  return "text";
+}
+
+/** The note's properties: a name with its kind's icon, and the value drawn as Markdown, a list's items as chips. */
+function drawProperties(list: [string, Value][], folder: string, links: Links) {
+  const words = (text: string) => {
+    // A value reads as one line of Markdown, so `[[note]]`, links and `code` work in it.
+    const line = parse(text).topNode.firstChild;
+    const made = el("span");
+    if (line?.name === "Paragraph" && !line.nextSibling) new Writer(text, folder, links).inline(line, line.from, line.to, made);
+    else made.textContent = text;
+    return made;
+  };
+  const rows = list.map(([name, value]) => {
+    const kind = kindOf(name, value);
+    const shown =
+      kind === "check" ? [el("input", { type: "checkbox", checked: /^true$/i.test(value as string), disabled: true })]
+      : Array.isArray(value) ? value.map((item) => (kind === "tags" ? el("span", { className: "tag", textContent: item.replace(/^#/, "") }) : el("span", { className: "chip" }, words(item))))
+      : value ? [words(value)] : [];
+    return [el("dt", {}, icon(KINDS[kind]), el("span", { textContent: name })), el("dd", { className: kind }, ...shown)];
+  });
+  return el("dl", { className: "properties" }, ...rows.flat());
 }
 
 /** Draws `text`, a Markdown file in `folder`, into `into`. Answers with its headings, for an outline. */
 export function render(into: HTMLElement, text: string, folder: string, links: Links, still = false) {
   const { properties, body } = frontMatter(text);
   const page = el("article", { className: "markdown" });
-  if (properties.length) {
-    const rows = properties.map(([name, value]) => el("tr", {}, el("th", { textContent: name }), el("td", { textContent: value.replace(/^["']|["']$/g, "") })));
-    page.append(el("table", { className: "properties" }, el("tbody", {}, ...rows)));
-  }
+  if (properties.length) page.append(drawProperties(properties, folder, links));
   const tree = parse(body);
   const writer = new Writer(body, folder, links, still);
   writer.references(tree.topNode);
@@ -167,11 +225,13 @@ class Writer {
   }
 
   blocks(parent: SyntaxNode, into: Node) {
-    // A quotation's `>` and the like mark the blocks, and are no block.
-    for (let node = parent.firstChild; node; node = node.nextSibling) if (!MARKS.has(node.name)) this.block(node, into);
+    for (let node = parent.firstChild; node; node = node.nextSibling) this.block(node, into);
   }
 
   block(node: SyntaxNode, into: Node) {
+    // A quotation's `>` and the like mark the blocks, and are no block: a list
+    // in a quotation keeps the `>` of a blank line between its items.
+    if (MARKS.has(node.name)) return;
     const heading = /Heading(\d)$/.exec(node.name);
     if (heading) {
       const made = el(`h${heading[1]}` as "h1");
@@ -210,7 +270,7 @@ class Writer {
             const marker = part.getChild("TaskMarker");
             this.inline(part, marker ? marker.to : part.from, part.to, line);
             made.append(line);
-          } else if (part.name !== "ListMark") this.block(part, made);
+          } else this.block(part, made);
         }
         return into.appendChild(made);
       }
@@ -305,7 +365,6 @@ class Writer {
     const head = el(found[2] ? "summary" : "div", { className: "callout-title" }, el("i", { className: "mark" }), title);
     const content = el("div", { className: "callout-content" });
     for (let part = node.firstChild; part; part = part.nextSibling) {
-      if (part.name === "QuoteMark") continue;
       if (part.from === first.from && part.to === first.to) {
         if (lineEnd < text.length) {
           const rest = el("p");
