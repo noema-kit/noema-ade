@@ -1,7 +1,10 @@
 //! Codex's usage: after each reply a rollout records a `token_count` event
 //! with the session's running total and the reply's own share. An event that
 //! repeats the total only brings news of the plan's limits, of which the
-//! newest are kept. A forked session's
+//! newest are kept: those of the `codex` limit, since Codex also records a
+//! `premium` one with no windows. A turn the plan's limit stopped, which
+//! Codex ends with `usage_limit_exceeded` while the last count may still
+//! read 94%, fills the window most used. A forked session's
 //! rollout begins with a copy of the events before the fork, so an event
 //! counts once by its time and total.
 //!
@@ -49,6 +52,13 @@ struct Payload {
     /// Read apart, so an odd limits block, such as one with no reset
     /// time, costs only the limits and not the reply's tokens.
     rate_limits: Option<serde_json::Value>,
+    /// Why a turn ended early, in `task_complete`.
+    error: Option<TurnError>,
+}
+
+#[derive(Deserialize)]
+struct TurnError {
+    codex_error_info: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -74,6 +84,9 @@ struct Counted {
 
 #[derive(Deserialize)]
 struct RateLimits {
+    /// Which limit: `codex`, or `premium`, which has no windows. Older
+    /// versions of Codex name none.
+    limit_id: Option<String>,
     primary: Option<Allowance>,
     secondary: Option<Allowance>,
 }
@@ -89,18 +102,35 @@ fn read(path: &Path) -> Records {
     let mut records = Records::default();
     let Some(source) = records::open(path) else { return records };
     let (mut session, mut model, mut total) = (None, String::new(), None);
-    lines(source, 400, &["\"session_meta\"", "\"turn_context\"", "\"token_count\""], |text| {
+    let marks = ["\"session_meta\"", "\"turn_context\"", "\"token_count\"", "\"task_complete\""];
+    lines(source, 400, &marks, |text| {
         let Ok(line) = serde_json::from_str::<Line>(text) else { return };
         let payload = line.payload;
         match (line.kind.as_str(), payload.kind.as_deref()) {
             ("session_meta", _) => session = session.take().or(payload.id),
             ("turn_context", _) => model = payload.model.unwrap_or_default(),
+            ("event_msg", Some("task_complete")) => {
+                let info = payload.error.and_then(|error| error.codex_error_info);
+                if info.is_none_or(|info| info != "usage_limit_exceeded") {
+                    return;
+                }
+                let at = seconds(&line.timestamp).unwrap_or(0);
+                // The window most used is the one spent; all are told as of now.
+                let open = records.windows.iter_mut().filter(|window| window.resets > at);
+                if let Some(spent) = open.max_by(|a, b| a.used.total_cmp(&b.used)) {
+                    spent.used = 100.0;
+                }
+                for window in &mut records.windows {
+                    window.seen = at;
+                }
+            }
             ("event_msg", Some("token_count")) => {
                 let at = seconds(&line.timestamp).unwrap_or(0);
                 // Each event gives the windows anew; only the newest are kept.
                 let limits = payload
                     .rate_limits
-                    .and_then(|value| serde_json::from_value::<RateLimits>(value).ok());
+                    .and_then(|value| serde_json::from_value::<RateLimits>(value).ok())
+                    .filter(|limits| limits.limit_id.as_deref().is_none_or(|id| id == "codex"));
                 if let Some(limits) = limits {
                     records.windows = [limits.primary, limits.secondary]
                         .into_iter()
@@ -185,6 +215,31 @@ mod tests {
         assert_eq!(records.replies[0].tokens.cached, 4);
         assert_eq!(records.windows.len(), 1);
         assert_eq!((records.windows[0].minutes, records.windows[0].used), (10_080, 8.0));
+        Ok(())
+    }
+
+    #[test]
+    fn keeps_the_codex_limit_and_fills_it_when_a_turn_hits_it() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("rollout.jsonl");
+        let lines = [
+            r#"{"timestamp":"2026-12-17T07:51:42Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":"codex","primary":{"used_percent":94.0,"window_minutes":300,"resets_at":4102444800},"secondary":{"used_percent":24.0,"window_minutes":10080,"resets_at":4102444900}}}}"#,
+            r#"{"timestamp":"2026-12-17T07:51:43Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":"premium","primary":null,"secondary":null}}}"#,
+        ];
+        fs::write(&path, lines.join("\n"))?;
+        let used = |records: &Records| {
+            records.windows.iter().map(|window| (window.minutes, window.used)).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            used(&read(&path)),
+            [(300, 94.0), (10_080, 24.0)],
+            "the premium limit left the codex one"
+        );
+        let stopped = r#"{"timestamp":"2026-12-17T07:51:44Z","type":"event_msg","payload":{"type":"task_complete","error":{"message":"You've hit your usage limit.","codex_error_info":"usage_limit_exceeded"}}}"#;
+        fs::write(&path, [lines.join("\n"), stopped.into()].join("\n"))?;
+        let records = read(&path);
+        assert_eq!(used(&records), [(300, 100.0), (10_080, 24.0)]);
+        assert!(records.windows.iter().all(|window| window.seen == 1_797_493_904));
         Ok(())
     }
 }
