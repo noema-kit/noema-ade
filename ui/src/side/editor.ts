@@ -14,10 +14,10 @@ import { languages } from "@codemirror/language-data";
 import { unifiedMergeView } from "@codemirror/merge";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, type Extension, Prec, type Text } from "@codemirror/state";
-import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from "@codemirror/view";
+import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, ViewPlugin } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
-import { vim, Vim } from "@replit/codemirror-vim";
-import { kept as choice } from "../shared/dom";
+import { getCM, vim, Vim } from "@replit/codemirror-vim";
+import { el, kept as choice } from "../shared/dom";
 
 /** What the side panel asks of the editor it opened. */
 export interface Editor {
@@ -113,7 +113,7 @@ const look = EditorView.theme({
   ".cm-chunkButtons": { position: "absolute", insetInlineEnd: "8px", zIndex: "1" },
   ".cm-deletedChunk .cm-revert": { font: "500 11px var(--font-ui)", color: "var(--muted)", background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "5px", padding: "1px 7px" },
   ".cm-deletedChunk .cm-revert:hover": { color: "var(--ink)", borderColor: "var(--accent-line)" },
-  // Vim's block cursor and the line below that shows its mode and takes its commands.
+  // Vim's block cursor; a line below only while a command or a search is typed; and the mode, as VS Code shows it, in a corner while it is not Normal.
   "&.cm-editor .cm-fat-cursor": { background: "color-mix(in srgb, var(--accent) 45%, transparent)" },
   "&.cm-editor:not(.cm-focused) .cm-fat-cursor": { background: "none", outline: "1px solid var(--accent)" },
   ".cm-panels.cm-panels-bottom": { borderTop: "1px solid var(--line)" },
@@ -122,6 +122,34 @@ const look = EditorView.theme({
   // Plain text on the line, not the page's own fields; and the keys typed so far once, in the command itself.
   ".cm-vim-panel input": { width: "auto", height: "20px", padding: "0", border: "none", borderRadius: "0", background: "transparent", color: "var(--ink)", font: "inherit" },
   ".cm-vim-panel:has(input) > span:last-child": { display: "none" },
+  ".cm-vim-mode": { position: "absolute", right: "12px", bottom: "8px", zIndex: "2", padding: "1px 7px", borderRadius: "5px", background: "var(--raised)", color: "var(--muted)", font: "500 11px var(--font-ui)", letterSpacing: "0.04em", pointerEvents: "none" },
+  "&:has(.cm-vim-panel) .cm-vim-mode, .cm-vim-mode[hidden]": { display: "none" },
+});
+
+/**
+ * Vim's mode, as VS Code shows it rather than as a line of its own: Insert,
+ * Visual or Replace, and the keys of a command typed so far, in the editor's
+ * corner. Normal mode shows nothing but its block cursor.
+ */
+const vimMode = ViewPlugin.define((view) => {
+  const mark = el("div", { className: "cm-vim-mode", hidden: true });
+  view.dom.append(mark);
+  const cm = getCM(view);
+  const show = () => {
+    const state = cm?.state.vim;
+    const mode = state?.mode && state.mode !== "normal" ? state.mode.toUpperCase() : "";
+    const typed = state && !state.insertMode ? (state.status ?? "") : "";
+    mark.textContent = [mode, typed].filter(Boolean).join(" ");
+    mark.hidden = !mark.textContent;
+  };
+  const signals = ["vim-mode-change", "vim-keypress", "vim-command-done"];
+  for (const signal of signals) cm?.on(signal, show);
+  return {
+    destroy() {
+      for (const signal of signals) cm?.off(signal, show);
+      mark.remove();
+    },
+  };
 });
 
 // Ahead of the editor's own look, whose room below the text is for a file that scrolls.
@@ -134,7 +162,7 @@ const PROSE = /\.(md|markdown|mdx|txt|rst|org|adoc|tex)$/i;
 const keys = new Compartment();
 let vimKeys = choice("editor-keys") === "vim";
 const editors = new Map<EditorView, Options>(); // Each editor open, with what it was opened with.
-const keysFor = (options: Options) => (vimKeys ? vim({ status: !options.inline }) : []);
+const keysFor = (options: Options) => (vimKeys ? [vim(), options.inline ? [] : vimMode] : []);
 
 Vim.defineEx("write", "w", (cm) => editors.get(cm.cm6)?.save?.());
 
