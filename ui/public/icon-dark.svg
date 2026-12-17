@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
+  <!-- The Noema ADE mark, in dark: `icon.svg` in tones for the Noema theme's dark mode. -->
+  <defs>
+    <rect id="pane" x="-412" y="-412" width="824" height="824" rx="186"/>
+  </defs>
+  <g transform="translate(512 512)">
+    <use href="#pane" fill="#111418" stroke="#d0dae8" stroke-opacity="0.075" stroke-width="2"/>
+    <g transform="rotate(30) scale(0.6667)">
+      <use href="#pane" fill="#9fb3cc"/>
+      <g transform="rotate(30) scale(0.6667)">
+        <use href="#pane" fill="#2a3544"/>
+        <g transform="rotate(30) scale(0.6667)">
+          <use href="#pane" fill="#d2b17c"/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

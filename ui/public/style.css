@@ -1879,6 +1879,7 @@ body.foldered #side { animation: none; }
 kbd { display: inline-block; min-width: 28px; padding: 3px 8px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: var(--field); color: var(--ink); font: 500 12px/1.4 var(--font-ui); text-align: center; }
 .about { display: flex; align-items: center; gap: 18px; margin-top: 16px; }
 .about img { width: 72px; height: 72px; border-radius: 16px; }
+:root[data-mode="dark"] .about img { content: url("icon-dark.svg"); }
 .about h4 { font: 500 calc(24px * var(--display-size)) var(--font-display); }
 .about + p { margin: 24px 0 8px; }
 
