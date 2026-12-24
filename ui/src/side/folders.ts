@@ -1,7 +1,8 @@
 // The list in the Folders view: three tabs on the folder shown, each with a
 // head row and its body. Files is the folder's tree, which `side.ts` moves
 // here; Changes its repository as Source Control shows it (`source.ts`); and
-// Links the sessions that wrote the file in front (`links.ts`).
+// Links the file in front's links both ways and the sessions that wrote it
+// (`links.ts`).
 
 import { $, keep, kept } from "../shared/dom";
 import type { FileView } from "./file";

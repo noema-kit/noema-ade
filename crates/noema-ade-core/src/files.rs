@@ -3,7 +3,8 @@
 //! the repository a pane works in against a base, each with its text before,
 //! the repositories and worktrees to compare in, and the files a session's
 //! agent wrote; a repository's state and branches, and what Source Control
-//! does there. The system's own panel chooses a folder or a file.
+//! does there; and a note's links both ways. The system's own panel chooses
+//! a folder or a file.
 //!
 //! ADE keeps none of it. A file is read when asked for and written only when
 //! the person saves it, and only if nothing else changed it since it was read;
@@ -11,6 +12,7 @@
 
 mod choose;
 mod git;
+mod links;
 mod scm;
 mod target;
 pub(crate) mod written;
@@ -28,6 +30,7 @@ pub(crate) use self::written::Written;
 pub use self::{
     choose::{Panel, choose},
     git::{Base, Change, Changes, Kind, Match, Repo},
+    links::{Links, Mention, Outgoing},
     scm::{Act, Branch, Status},
     target::Target,
 };
@@ -91,6 +94,8 @@ pub enum Request {
     Branches { folder: String },
     /// Does `act` in the repository that holds `folder`.
     Git { folder: String, act: Act },
+    /// The links of the note at `path` both ways, among the files under `folder`.
+    Links { folder: String, path: String },
     /// The repositories and worktrees to compare in: the one holding
     /// `folder`, and those a session's agent wrote in.
     Repos { folder: String, session: Option<SessionKey> },
@@ -136,6 +141,8 @@ pub struct Reply {
     pub status: Option<Status>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub branches: Option<Vec<Branch>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub links: Option<Links>,
     /// Where a new worktree was made.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,
@@ -268,6 +275,9 @@ pub fn handle(
         Request::Status { folder } => reply.status = Some(scm::status(&from_label(&folder))?),
         Request::Branches { folder } => reply.branches = Some(scm::branches(&from_label(&folder))?),
         Request::Git { folder, act } => reply.place = scm::act(&from_label(&folder), act)?,
+        Request::Links { folder, path } => {
+            reply.links = Some(links::links(&from_label(&folder), Path::new(&path))?);
+        }
         Request::Repos { folder, session } => {
             let wrote = session.map(|session| written(&session)).transpose()?.unwrap_or_default();
             reply.repos = Some(git::repos(&from_label(&folder), &wrote));

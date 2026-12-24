@@ -1175,10 +1175,10 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     all(".side-row", $("files-tree")).find((row) => row.textContent?.includes("notes.md"))!.click();
     await until("the note in the middle", () => sideFrontName() === "notes.md");
 
-    // Links takes the tree's place.
+    // Links: the note that links to it, each place under it with the link marked, and the session whose agent wrote it.
     const tab = (name: string) => one(`#folder-tabs [data-tab="${name}"]`).click();
     tab("links");
-    await until("the Links tab", () => $("files-tree-column").offsetParent === null && $("folder-linked").offsetParent !== null);
+    await until("what links to it", () => $("files-tree-column").offsetParent === null && all(".side-row:not(.link-place) .name", $("folder-linked")).map((row) => row.textContent).join() === "README,Alpha" && all(".link-place mark", $("folder-linked")).length >= 2);
 
     // Changes: Source Control stages a file and takes it out again, as VS Code does, and a file opens as its comparison.
     tab("changes");

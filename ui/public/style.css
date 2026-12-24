@@ -1386,6 +1386,11 @@ body.foldered #list > div.actions-list, body.foldered #list-body { display: none
 .commit-box .commit:hover:enabled { filter: brightness(1.06); }
 .commit-box .commit:disabled { opacity: 0.5; }
 /* Links: a place under its note, with the link or the name marked; a link to no file yet, faint. */
+#folder-bar .tab-body .side-row.link-place { height: auto; min-height: 24px; padding: 2px 8px 4px 46px; color: var(--muted); font: 12px/1.45 var(--font-ui); white-space: normal; }
+#folder-bar .link-place .found-text { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: normal; }
+#folder-bar .link-place mark { border-radius: 2px; background: var(--accent-wash); color: var(--ink); }
+#folder-bar .side-row.unresolved { opacity: 0.55; }
+#folder-bar .side-row.unresolved .name { font-style: italic; }
 .side-menu .menu-field { display: block; width: calc(100% - 12px); height: 28px; margin: 2px 6px 4px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; outline: none; background: var(--field); color: var(--ink); font: 13px var(--font-ui); }
 .side-menu .menu-field:focus { border-color: var(--accent-line); }
 .side-menu .item > svg { flex: none; width: 14px; height: 14px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.3; }

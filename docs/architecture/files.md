@@ -1,6 +1,6 @@
 # Files
 
-The `files` route lists folders, reads, stats and writes files, asks Git about a repository and does what Source Control asks there. The side panel asks it every few seconds while it shows; nothing is watched, kept or indexed. [Design › Side panel](../design/side-panel.md) says what a person sees.
+The `files` route lists folders, reads, stats and writes files, asks Git about a repository and does what Source Control asks there, and finds a note's links. The side panel asks it every few seconds while it shows; nothing is watched, kept or indexed. [Design › Side panel](../design/side-panel.md) says what a person sees.
 
 ## Requests
 
@@ -16,6 +16,7 @@ The `files` route lists folders, reads, stats and writes files, asks Git about a
 | `status` | One `git status --porcelain=v2 --branch`: the branch, its upstream and how far apart they are, and what is staged, unstaged, untracked or unmerged, up to 1,000 |
 | `branches` | One `git for-each-ref`: local and remote branches, the latest first, each with the worktree it is checked out in |
 | `git` | One action: stage, unstage, discard, commit, switch or add a worktree, below |
+| `links` | A note's links both ways, below |
 | `names` | Every file under a folder that Git tracks or would, or every file outside hidden folders outside a repository, up to 50,000 |
 | `grep` | Where text occurs, in either case, through `git grep`, the first 500 places |
 | `outside` | Opens a file or folder in its own app, as a link does |
@@ -32,6 +33,10 @@ Paths may start with `~`, as a session's folder is listed.
 ## Source Control
 
 Each action is the Git command a person would type, run in the person's environment with their hooks: `add --all` to stage, `restore --staged` to unstage, or `rm --cached` before the first commit, `restore --worktree` to discard, deleting files Git does not track itself, `commit -F -` with the message on its input, `add --all` first with nothing staged, `switch` and `switch -c`, and `worktree add`, with `-b` for a new branch, into `<repository>.worktrees/<branch>`. Paths go on Git's input with `--pathspec-from-file` and `--literal-pathspecs`, so no name reads as an option or a pattern. What Git says when it refuses shows as a notice. Nothing pushes, pulls or removes.
+
+## Links
+
+A note's links are found in the core, so the Links tab and the Markdown view agree. A link is a wiki link, `[[name#heading|words]]`, or a Markdown one, `[words](path)`, outside fenced code and code spans; a web address or other scheme is none. A wiki link resolves by name: beside the note, at the top folder, then the shortest path that ends in it; a Markdown link by its path from the note's folder, decoded, without a line after it. The notes that link to it are looked for only among those `git grep -l` finds holding its name or file name. Only a link that resolves to the note counts, never its name alone. The list holds up to 200.
 
 ## What a session wrote
 

@@ -365,6 +365,31 @@ export interface Branch {
   worktree?: string; // Where it is checked out, if in another worktree.
 }
 
+/** A place in a note: the note, from the folder, its line, and the line around what was found, from `from` to `to`. */
+export interface Mention {
+  path: string;
+  line: number;
+  text: string;
+  from: number;
+  to: number;
+}
+
+/** A link a note makes, with the file it leads to, or null where none is. */
+export interface Outgoing {
+  target: string;
+  path: string | null;
+  heading?: string;
+  line: number;
+  count: number;
+  embed: boolean;
+}
+
+/** A note's links both ways, as Obsidian shows them. */
+export interface NoteLinks {
+  outgoing: Outgoing[];
+  backlinks: Mention[];
+}
+
 export interface FilesReply {
   folders?: Listing[];
   file?: OpenedFile;
@@ -375,6 +400,7 @@ export interface FilesReply {
   repos?: Repo[];
   status?: Status;
   branches?: Branch[];
+  links?: NoteLinks;
   /** Where a new worktree was made. */
   place?: string;
   names?: string[];

@@ -588,6 +588,22 @@ pub(super) fn grep(folder: &Path, text: &str) -> Result<(Vec<Match>, bool)> {
     Ok((found, more))
 }
 
+/// The files under `folder` that hold any of `words`, in either case, from
+/// there: those Git tracks or would, or every file outside a repository.
+pub(super) fn holding(folder: &Path, words: &[&str]) -> Result<Vec<String>> {
+    let inside = if top_of(folder).is_some() { "--untracked" } else { "--no-index" };
+    let mut args = vec!["grep", "-l", "-z", "-I", "-F", "-i", inside];
+    for word in words.iter().filter(|word| !word.is_empty()) {
+        args.extend(["-e", word]);
+    }
+    let output = git(folder, &args, None)?;
+    // Git answers 1 when nothing holds them.
+    if !matches!(output.status.code(), Some(0 | 1)) {
+        bail!("git grep: {}", String::from_utf8_lossy(&output.stderr).trim());
+    }
+    Ok(fields(&output.stdout).map(Cow::into_owned).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
