@@ -17,9 +17,10 @@ const CLICK = 220; // Milliseconds a click on a session waits, in case it is the
 
 export function ago(seconds: number) {
   const elapsed = Date.now() / 1000 - seconds;
-  if (elapsed < 3600) return `${Math.max(1, Math.round(elapsed / 60))}m`;
-  if (elapsed < 86400) return `${Math.round(elapsed / 3600)}h`;
-  if (elapsed < 30 * 86400) return `${Math.round(elapsed / 86400)}d`;
+  // Whole units gone by, so what ran each day reads 1d, 2d, 3d.
+  if (elapsed < 3600) return `${Math.max(1, Math.floor(elapsed / 60))}m`;
+  if (elapsed < 86400) return `${Math.floor(elapsed / 3600)}h`;
+  if (elapsed < 30 * 86400) return `${Math.floor(elapsed / 86400)}d`;
   return new Date(seconds * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
