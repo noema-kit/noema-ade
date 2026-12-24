@@ -188,6 +188,7 @@ export interface PaneReply {
   session?: SessionKey;
   data?: string;
   exited?: boolean;
+  renewed?: boolean; // The chat's agent ended at rest because a newer build of it was installed.
   paths?: (string | null)[];
   ports?: number[]; // The ports a pane serves, lowest first.
   folder?: string;

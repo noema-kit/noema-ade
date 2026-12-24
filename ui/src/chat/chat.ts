@@ -96,6 +96,8 @@ export interface Chat {
   hold(): () => void;
   /** Sends `text` to the agent, once it is free. */
   say(text: string): void;
+  /** Starts its agent again once in sight, with what the person chose in it, as the agent ended at rest for a newer build of itself. */
+  renew(): void;
 }
 
 type Step = ChatItem & { row: "step" };
@@ -366,6 +368,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
   const pics = new Map<string, string[]>(); // The pictures of the rows that have some, as addresses, once known.
   let sends = 0;
   let woke = false; // Whether the chat has asked for the agent since one last ended.
+  let renewing = false; // Whether the agent ended for a newer build of itself, which starts in sight however General says to wait.
   /** Starts the agent, once until it ends, unless it runs or the session's terminal has it. */
   const wake = () => {
     if (live || held || woke || elsewhere) return;
@@ -1653,7 +1656,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       // typing, so what it runs with, its commands and its context are there
       // before anything is typed; one whose record ADE cannot read starts
       // anyway, as it tells the session itself.
-      if (lent.wakes() || lent.record === "none") wakeInSight();
+      if (lent.wakes() || renewing || lent.record === "none") wakeInSight();
       look();
       // Out of sight it reads nothing, and catches up when it shows again. An
       // agent the chat runs tells its rows itself, once the record it writes
@@ -1661,7 +1664,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       timer = window.setInterval(() => {
         if (!inSight()) return;
         // A tab that comes forward starts its agent as one opened in sight does.
-        if (lent.wakes() || lent.record === "none") wake();
+        if (lent.wakes() || renewing || lent.record === "none") wake();
         if (!live || (lent.record === "same" && !place?.to)) look();
       }, EVERY);
     },
@@ -1682,6 +1685,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
         composer.offer(null);
       }
       ({ live, held } = now);
+      if (live) renewing = false;
       elsewhere = !now.live && (now.elsewhere ?? elsewhere);
       said = now.said ?? said;
       if (ended) {
@@ -1698,6 +1702,10 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       if (!working) return send({ text, pictures: [] });
       queue.push({ text, pictures: [] });
       drawFoot();
+    },
+    renew() {
+      Object.assign(wanted, composer.chosen());
+      renewing = true;
     },
   };
 }

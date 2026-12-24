@@ -14,7 +14,7 @@ mod wire;
 use std::{
     collections::HashMap,
     env,
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     fs::{self, DirBuilder},
     io::Read,
     net::Shutdown,
@@ -364,6 +364,21 @@ impl Panes {
         running.filter_map(|(id, pane)| Some((*id, pane.process?))).collect()
     }
 
+    /// Whether `program`, as `path` finds it, was put in place again since
+    /// the pane's process started: an update installed a build of it that the
+    /// process does not run.
+    pub fn superseded(&self, pane: PaneId, program: &str, path: Option<&OsStr>) -> bool {
+        let process = self.open.lock().get(&pane).and_then(|pane| pane.process);
+        let file =
+            if program.contains('/') { Some(program.into()) } else { found_on(program, path) };
+        let (Some(started), Some(installed)) =
+            (process.and_then(started), file.as_deref().and_then(installed))
+        else {
+            return false;
+        };
+        newer(started, installed, SystemTime::now())
+    }
+
     /// Which of `paths`, as the pane's text writes them, name a file or a
     /// folder, each as its full path.
     pub fn locate(&self, pane: PaneId, paths: &[String]) -> Result<Vec<Option<PathBuf>>> {
@@ -509,7 +524,44 @@ fn command(launch: &Launch, environment: Option<&[(String, String)]>) -> Command
 
 /// Whether a file named `program` is in one of the folders of `path`.
 fn on_path(program: &str, path: Option<&OsStr>) -> bool {
-    path.is_some_and(|path| env::split_paths(path).any(|folder| folder.join(program).is_file()))
+    found_on(program, path).is_some()
+}
+
+/// The file named `program` in the first folder of `path` that has one, as a
+/// program run by that name is found.
+fn found_on(program: &str, path: Option<&OsStr>) -> Option<PathBuf> {
+    env::split_paths(path?).map(|folder| folder.join(program)).find(|file| file.is_file())
+}
+
+/// The `PATH` a pane's program is found on: the login shell's, else ADE's own.
+pub(crate) fn search_path() -> Option<OsString> {
+    let login = known_environment().map(|environment| {
+        environment.iter().find(|(name, _)| name == "PATH").map(|(_, path)| path.into())
+    });
+    login.unwrap_or_else(|| env::var_os("PATH"))
+}
+
+/// When `file` was last put in place: the latest of when the file it leads
+/// to was made and written, and when the link itself was, as an update that
+/// installs each build in a folder of its own points a link at the new one.
+fn installed(file: &Path) -> Option<SystemTime> {
+    let target = fs::metadata(file).ok()?;
+    let link = fs::symlink_metadata(file).ok()?;
+    [target.created(), target.modified(), link.modified()].into_iter().flatten().max()
+}
+
+/// When `process` started, as the system tells.
+fn started(process: u32) -> Option<SystemTime> {
+    let info = pidinfo::<BSDInfo>(i32::try_from(process).ok()?, 0).ok()?;
+    let micros = u32::try_from(info.pbi_start_tvusec).ok()?;
+    Some(UNIX_EPOCH + Duration::new(info.pbi_start_tvsec, micros * 1000))
+}
+
+/// Whether a program put in place at `installed` is newer than a process
+/// that started at `started`. A time still to come, as a clock set wrong
+/// gives, says nothing, or each process started would be outdated at once.
+fn newer(started: SystemTime, installed: SystemTime, now: SystemTime) -> bool {
+    started < installed && installed <= now
 }
 
 /// Whether `process` leads the process group in front on its terminal, as the
@@ -1156,5 +1208,48 @@ mod tests {
         assert_eq!(lang(&[]), Some("en_US.UTF-8".into()));
         assert_eq!(lang(&[("LANG".into(), "C.UTF-8".into())]), Some("C.UTF-8".into()));
         assert_eq!(lang(&[("LC_ALL".into(), "de_DE.UTF-8".into())]), None);
+    }
+
+    #[test]
+    fn a_program_installed_again_supersedes_the_process_that_runs_it() -> Result<()> {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        let (room, panes) = panes()?;
+        // Each build in a folder of its own and the program a link to one, as Claude Code installs itself.
+        let (bin, builds) = (room.path().join("bin"), room.path().join("versions"));
+        fs::create_dir_all(&bin)?;
+        fs::create_dir_all(&builds)?;
+        let build = |name: &str| -> Result<PathBuf> {
+            let file = builds.join(name);
+            fs::write(&file, "#!/bin/sh\nwhile read -r line; do :; done\n")?;
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o755))?;
+            Ok(file)
+        };
+        symlink(build("1")?, bin.join("agent"))?;
+        let path = OsString::from(format!("{}:/bin:/usr/bin", bin.display()));
+        let launch = Launch {
+            folder: env::temp_dir(),
+            program: "agent".into(),
+            args: Vec::new(),
+            env: Vec::new(),
+        };
+        let environment = [("PATH".to_owned(), path.to_string_lossy().into_owned())];
+        let (pane, _) = panes.open(&launch, Some(&environment), 24, 80, Kind::Chat)?;
+        assert!(!panes.superseded(pane, "agent", Some(&path)), "the build it runs supersedes it");
+        assert!(!panes.superseded(pane, "missing", Some(&path)), "a program not found does");
+        thread::sleep(Duration::from_millis(20));
+        fs::remove_file(bin.join("agent"))?;
+        symlink(build("2")?, bin.join("agent"))?;
+        assert!(panes.superseded(pane, "agent", Some(&path)), "the new build does not");
+        panes.close(pane);
+        Ok(())
+    }
+
+    #[test]
+    fn a_build_is_newer_only_from_when_it_was_put_in_place() {
+        let at = |seconds| UNIX_EPOCH + Duration::from_secs(seconds);
+        assert!(newer(at(10), at(20), at(30)));
+        assert!(!newer(at(20), at(10), at(30)), "an older build");
+        assert!(!newer(at(10), at(40), at(30)), "a time still to come");
     }
 }

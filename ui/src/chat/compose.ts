@@ -63,6 +63,8 @@ export interface Composer {
   offer(facts: ChatFacts | null): void;
   /** What the agent runs with, by setting, as far as it said. */
   values(): Record<string, string>;
+  /** What the agent runs with that differs from what it started with, as the person chose it. */
+  chosen(): Record<string, string>;
   /** Shows how things stand: whether the session's terminal has it, whether the agent works, and what to type. */
   set(now: { held: boolean; working: boolean; hint: string }): void;
 }
@@ -158,7 +160,7 @@ export function makeComposer(lent: ComposerLent): Composer {
   let told: ChatSetting[] = []; // The settings the running agent told.
   let picked: Record<string, string> = {}; // Values chosen before it told them.
   let context: ChatFacts["context"] | null = null;
-  let startedWith = new Set<string>(); // The settings whose first value the running agent told.
+  let startedWith = new Map<string, string>(); // The first value of each setting the running agent told.
   let working = false;
   let plan: Plan | null | undefined; // The plan's limits, as last read; undefined until then.
   let asking = false; // Whether the agent is being asked for them.
@@ -628,7 +630,7 @@ export function makeComposer(lent: ComposerLent): Composer {
     offer(facts) {
       // An agent that ended leaves its commands, what it starts with and the
       // session's context known, for the next to start.
-      if (!facts) [told, picked, startedWith] = [[], {}, new Set()];
+      if (!facts) [told, picked, startedWith] = [[], {}, new Map()];
       if (facts?.commands) remember(`commands-${lent.agent}`, (commands = facts.commands));
       // A `/` typed before they came lists them now.
       if (facts?.commands && document.activeElement === box && typing()?.kind === "command") offer();
@@ -641,7 +643,7 @@ export function makeComposer(lent: ComposerLent): Composer {
         const at = told.findIndex((known) => known.name === setting.name);
         told[at < 0 ? told.length : at] = setting;
         if (setting.now === null || startedWith.has(setting.name)) continue;
-        startedWith.add(setting.name);
+        startedWith.set(setting.name, setting.now);
         learned = true;
         const was = starts.findIndex((known) => known.name === setting.name);
         starts[was < 0 ? starts.length : was] = setting;
@@ -654,6 +656,7 @@ export function makeComposer(lent: ComposerLent): Composer {
       drawSettings();
     },
     values: () => Object.fromEntries(told.flatMap((setting) => (setting.now ? [[setting.name, setting.now]] : []))),
+    chosen: () => Object.fromEntries(told.flatMap((setting) => (setting.now && setting.now !== startedWith.get(setting.name) ? [[setting.name, setting.now]] : []))),
     set(now) {
       // Told again with nothing new, as each row streams in, it leaves the page alone.
       if (shownAs === JSON.stringify(now)) return;

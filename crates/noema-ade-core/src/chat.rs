@@ -160,6 +160,12 @@ pub trait Driver: Send {
     fn retells(&self) -> bool {
         true
     }
+    /// Whether stopping the agent now loses nothing: no turn under way,
+    /// nothing asked, held or being put back, and no work in the background.
+    /// Only an agent at rest is started again on a newer build of it.
+    fn rests(&self) -> bool {
+        false
+    }
 }
 
 /// How an agent's sessions show as chats: read from its record, and spoken

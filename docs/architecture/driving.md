@@ -14,6 +14,10 @@ Claude Code is started with `CLAUDE_CODE_ENABLE_TODO_TOOLS`, without which 2.1.3
 
 A keeper named and gone is not replaced: a chat's agent starts when something is typed. The pane read that first learns a new session's ID also hands it to the tab.
 
+### A newer build
+
+Claude Code lists its models from its own release, so an agent started before an update never offers a model the update added. A read that waited out its twenty seconds with nothing printed lets the agent go when its driver `rests`, with no turn under way, nothing asked, held or being put back and nothing in the background, and the program it was started as, found on the `PATH` panes run with, was put in place since the agent started: the latest of when the file it leads to was made and written and when the link itself was, as Claude Code's own updater installs each build in a folder of its own and points `~/.local/bin/claude` at the new one. A time still to come says nothing. A session ADE started that its agent has not stored is left alone, as nothing could resume it. The read answers `exited` and `renewed`, and the chat starts the agent again on the newer build once it is in sight, whatever Settings › General says, asking it for the settings the person chose that differ from what the last agent started with, so a model chosen by its alias, `opus`, follows to the newest one and one chosen by its full ID stays. Only Claude Code's driver rests so far.
+
 ## What Claude Code runs with
 
 After `initialize`, whose answer lists its models, its commands and its mode, the agent is asked `get_settings` for the model and effort in use, again after each turn, which a command may have changed, and again when its keeper is found, as its first answers may be long gone from what the keeper kept. A model is told by the name it is offered under, `default` left out where it is one of the others, and effort offers the levels of the model in use.

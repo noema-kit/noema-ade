@@ -52,6 +52,9 @@ pub struct Ade {
     written: Mutex<Written>,
     /// The panes that run an agent as a chat, each with its driver.
     chats: Mutex<HashMap<PaneId, Box<dyn chat::Driver>>>,
+    /// The program each chat on this machine runs its agent as, which is let
+    /// go at rest once a newer build of that program is installed.
+    programs: Mutex<HashMap<PaneId, String>>,
     /// This ADE, for the threads that run routines.
     me: Weak<Ade>,
     /// The routine runs this ADE follows.
@@ -87,6 +90,7 @@ impl Ade {
             watched: Mutex::default(),
             written: Mutex::default(),
             chats: Mutex::default(),
+            programs: Mutex::default(),
             me: me.clone(),
             following: Mutex::default(),
             looking: Mutex::default(),
@@ -353,6 +357,7 @@ impl Ade {
     /// Stops a pane's process and forgets the pane.
     fn close(&self, pane: PaneId) -> Result<()> {
         self.chats.lock().remove(&pane);
+        self.programs.lock().remove(&pane);
         self.panes.close(pane);
         self.map.lock().settle(pane)?;
         if let Some(session) = self.kept.lock().remove(&pane) {
@@ -574,6 +579,8 @@ impl Ade {
         let pane = reply.pane.context("A chat opened with no pane")?;
         if titled {
             self.kept.lock().insert(pane, session.clone());
+        } else {
+            self.programs.lock().insert(pane, launch.program);
         }
         self.greet(pane, driver)
     }
@@ -624,6 +631,9 @@ impl Ade {
         let (pane, keeper) =
             self.panes.open(&plan.launch, login_environment(), rows, cols, kind)?;
         if let Some(driver) = driver {
+            if host.is_none() && agent != Agent::Acp {
+                self.programs.lock().insert(pane, plan.launch.program.clone());
+            }
             self.greet(pane, driver)?;
         }
         let key = plan.key.clone();
@@ -671,6 +681,13 @@ impl Ade {
         if !back.is_empty() && !exited {
             let _ = self.panes.write(pane, back.as_bytes());
         }
+        // An agent quiet since the last read is let go if a newer build of it
+        // was installed meanwhile, for the chat to start that one.
+        if data.is_empty() && !exited && self.outdated(pane) {
+            self.close(pane)?;
+            (reply.exited, reply.renewed) = (Some(true), Some(true));
+            return Ok(());
+        }
         // A new session is known by its ID from the moment its agent chose it, and its tab is told at once.
         if let Some(id) = started {
             reply.session = self.map.lock().identify(pane, &id)?;
@@ -695,6 +712,27 @@ impl Ade {
         let hello = driver.hello();
         self.chats.lock().insert(pane, driver);
         self.panes.write(pane, hello.as_bytes())
+    }
+
+    /// Whether the chat `pane` runs an agent at rest whose program was
+    /// installed again since it started, with a session it can be resumed
+    /// on. Its driver is dropped then, so nothing more goes to it.
+    fn outdated(&self, pane: PaneId) -> bool {
+        let Some(program) = self.programs.lock().get(&pane).cloned() else { return false };
+        let rests = |chats: &HashMap<PaneId, Box<dyn chat::Driver>>| {
+            chats.get(&pane).is_some_and(|driver| driver.rests())
+        };
+        // Each lock is let go before the next is taken.
+        if !rests(&self.chats.lock()) {
+            return false;
+        }
+        let unstored = self.map.lock().unstored_in(pane);
+        if unstored || !self.panes.superseded(pane, &program, pane::search_path().as_deref()) {
+            return false;
+        }
+        // Asked again, as something may have been sent to it meanwhile.
+        let mut chats = self.chats.lock();
+        rests(&chats) && chats.remove(&pane).is_some()
     }
 
     /// Writes to the agent of the chat `pane` runs what `act` makes of its driver.

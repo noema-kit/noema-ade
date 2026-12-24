@@ -810,6 +810,8 @@ struct Live {
     restoring: HashMap<u64, (String, Vec<String>)>,
     /// Counts what was asked to be put back.
     restored: u64,
+    /// How much work it runs in the background, as it last told.
+    jobs: usize,
 }
 
 /// What asks the agent who it is, which it answers before it takes a turn.
@@ -898,6 +900,17 @@ impl Driver for Live {
 
     fn said(&self) -> Option<String> {
         self.said.told()
+    }
+
+    /// A turn is under way from what starts it, a message sent or the
+    /// `init` of one the agent began, to its `result`.
+    fn rests(&self) -> bool {
+        !self.turning
+            && self.asks.is_empty()
+            && self.asking.is_empty()
+            && self.held.is_empty()
+            && self.restoring.is_empty()
+            && self.jobs == 0
     }
 
     fn send(&mut self, text: &str, pictures: &[Picture]) -> (String, Vec<Event>) {
@@ -1141,7 +1154,9 @@ impl Live {
                     title: self::word(task, "description"),
                     does: if task["task_type"] == "local_agent" { Does::Agent } else { Does::Run },
                 };
-                facts.jobs = Some(tasks.map(job).collect());
+                let jobs: Vec<Job> = tasks.map(job).collect();
+                self.jobs = jobs.len();
+                facts.jobs = Some(jobs);
             }
             _ => {}
         }
@@ -1845,6 +1860,45 @@ mod tests {
         let Some(step) = step_of(agent) else { bail!("the third row is a step") };
         assert_eq!((step.does, step.agent.as_deref()), (Does::Agent, Some("a295708b431651382")));
         assert_eq!(within.within.as_deref(), Some("toolu_a"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_live_agent_rests_only_between_turns_with_nothing_asked_or_running() -> Result<()> {
+        let printed = printed()?;
+        let mut live = Live::default();
+        assert!(live.rests(), "greeted, it rests");
+        live.send("Hi", &[]);
+        assert!(!live.rests(), "a turn was sent");
+        take(&mut live, "{\"type\":\"result\",\"duration_ms\":10}\n");
+        assert!(live.rests(), "the turn ended");
+        // A keeper found again tells a turn the agent began, under way until its end.
+        let Some(end) = printed.iter().position(|line| line.contains(r#""type":"result""#)) else {
+            bail!("the turn has no end")
+        };
+        let Some(last) = printed.iter().rposition(|line| line.contains("can_use_tool")) else {
+            bail!("nothing was asked")
+        };
+        let mut live = Live::default();
+        live.found(&(printed[..=last].join("\n") + "\n"));
+        assert!(!live.rests(), "found asking");
+        let mut live = Live::default();
+        live.found(&(printed[..end].join("\n") + "\n"));
+        assert!(!live.rests(), "found at work");
+        live.found(&(printed[end..].join("\n") + "\n"));
+        assert!(live.rests(), "found done");
+        // Work in the background ends with the agent, so it waits for that too.
+        let jobs = |tasks: &str| {
+            format!(r#"{{"type":"system","subtype":"background_tasks_changed","tasks":[{tasks}]}}"#)
+                + "\n"
+        };
+        take(
+            &mut live,
+            &jobs(r#"{"task_id":"b1","task_type":"local_bash","description":"Sleep"}"#),
+        );
+        assert!(!live.rests(), "it works in the background");
+        take(&mut live, &jobs(""));
+        assert!(live.rests(), "its background work ended");
         Ok(())
     }
 

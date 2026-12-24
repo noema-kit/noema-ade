@@ -238,6 +238,10 @@ pub struct Reply {
     pub data: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exited: Option<bool>,
+    /// The chat's agent ended at rest because a newer build of it was
+    /// installed, for the chat to start that one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub renewed: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub paths: Option<Vec<Option<String>>>,
     /// The ports a pane serves, lowest first.

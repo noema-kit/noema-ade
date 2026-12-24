@@ -446,6 +446,13 @@ impl Map {
         self.store.set_unstored(&keys)
     }
 
+    /// Whether `pane` runs a session ADE started that its agent has not stored
+    /// yet, so that nothing could resume it.
+    #[must_use]
+    pub fn unstored_in(&self, pane: PaneId) -> bool {
+        self.started.iter().any(|started| started.pane == pane)
+    }
+
     /// Tidies up after `pane` closed. A session started there that never got a
     /// prompt was never stored, so it leaves its domains instead of going missing.
     pub fn settle(&mut self, pane: PaneId) -> Result<()> {

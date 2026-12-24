@@ -279,6 +279,8 @@ export async function listen(pane: TermPane) {
     }
     if (reply.events) hear(pane, reply.events);
     if (reply.exited) {
+      // One let go for a newer build of itself starts again, before the chat forgets what it was told.
+      if (reply.renewed) pane.chat?.renew();
       letGo(pane, reply.note ?? "");
       rememberSoon();
       tick();
