@@ -13,7 +13,7 @@ use anyhow::{Context, Result};
 
 use super::Ade;
 use crate::{
-    chat::{By, Event, Item, Row},
+    chat::{By, Event, Item, Noted, Row},
     model::{SessionKey, session::unix_seconds},
     pane::{self, PaneId},
     routine::{Outcome, Routine, Run},
@@ -182,9 +182,13 @@ impl Ade {
             }
             for event in reply.events.unwrap_or_default() {
                 match event {
-                    Event::Item(Item { row: Row::Said { by: By::Agent, text, .. }, .. }) => {
-                        run.note = gist(&text);
-                    }
+                    // The agent's last reply, or why it could not go on.
+                    Event::Item(Item {
+                        row:
+                            Row::Said { by: By::Agent, text, .. }
+                            | Row::Note { note: Noted::Failed, text },
+                        ..
+                    }) => run.note = gist(&text),
                     Event::Ask(_) => return Outcome::Asks,
                     Event::Turn(turn) if turn.failed => return Outcome::Failed,
                     Event::Turn(_) => return Outcome::Done,
