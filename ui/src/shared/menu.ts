@@ -69,3 +69,16 @@ export function menuItem(label: string, act: () => unknown, options: { on?: bool
 export const menuHeading = (text: string) => el("div", { className: "heading", textContent: text });
 /** A line between two groups of a menu's items. */
 export const menuRule = () => el("hr");
+
+/** A field in a menu to name something new, as a branch: Return takes what was typed and closes the menu. */
+export function menuField(placeholder: string, act: (text: string) => unknown) {
+  const field = el("input", { className: "menu-field", type: "text", placeholder, spellcheck: false, autocomplete: "off" });
+  field.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || !field.value.trim()) return;
+    event.preventDefault();
+    const text = field.value.trim();
+    closeMenu();
+    act(text);
+  });
+  return field;
+}

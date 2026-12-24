@@ -1,6 +1,6 @@
 # Files
 
-The `files` route lists folders, reads, stats and writes files, and asks Git about a repository. The side panel asks it every few seconds while it shows; nothing is watched, kept or indexed. [Design › Side panel](../design/side-panel.md) says what a person sees.
+The `files` route lists folders, reads, stats and writes files, asks Git about a repository and does what Source Control asks there. The side panel asks it every few seconds while it shows; nothing is watched, kept or indexed. [Design › Side panel](../design/side-panel.md) says what a person sees.
 
 ## Requests
 
@@ -10,9 +10,12 @@ The `files` route lists folders, reads, stats and writes files, and asks Git abo
 | `read` | Text up to 4 MB, a picture up to 8 MB as a `data:` address, or neither for what is larger or not text: a zero byte in the first 8,000, as Git judges. Text that does not read back as the same bytes cannot be saved |
 | `stat` | Each file's modification time, to the millisecond, and length |
 | `write` | Saves over the file in place, keeping its permissions and links, unless its time or length differs from when it was read; then it answers `conflict` and writes nothing, unless told to `force` |
-| `changes` | Against a base, one `git diff --raw --numstat -M`, with the files Git does not track yet where the work tree counts: the repository's name, its branch, and each change, its kind and lines added and removed, up to 1,000. With a session, the files its agent wrote |
+| `changes` | Against a base, a branch's since any branch named, one `git diff --raw --numstat -M`, with the files Git does not track yet where the work tree counts: the repository's name, its branch, and each change, its kind and lines added and removed, up to 1,000. With a session, the files its agent wrote |
 | `diff` | The file before, against the base and under its old name if it was renamed, and after: in the work tree, or in the index when what is staged is compared |
 | `repos` | The repository holding a folder, those holding the files a session wrote, and each one's linked worktrees |
+| `status` | One `git status --porcelain=v2 --branch`: the branch, its upstream and how far apart they are, and what is staged, unstaged, untracked or unmerged, up to 1,000 |
+| `branches` | One `git for-each-ref`: local and remote branches, the latest first, each with the worktree it is checked out in |
+| `git` | One action: stage, unstage, discard, commit, switch or add a worktree, below |
 | `names` | Every file under a folder that Git tracks or would, or every file outside hidden folders outside a repository, up to 50,000 |
 | `grep` | Where text occurs, in either case, through `git grep`, the first 500 places |
 | `outside` | Opens a file or folder in its own app, as a link does |
@@ -25,6 +28,10 @@ Paths may start with `~`, as a session's folder is listed.
 - **Git** is the person's own, run in the login shell's environment once that is known, with `GIT_OPTIONAL_LOCKS=0`, so a look never holds a lock an agent's own command needs, and without a repository's file monitor or a wish to reach into submodules. A look at the changes starts three processes: `rev-parse` for the top folder, branch and first commit, the diff, and `ls-files` for new files; a repository's name is asked once. A folder in no repository answers no changes; a Git that fails says why.
 - **Folders opened from elsewhere** run no Git until the person asks, as a repository's own settings can name commands that `git diff` runs, such as a clean filter, and a page can ask ADE to open a folder it unpacked.
 - **Bases.** Uncommitted compares the work tree with `HEAD`, unstaged with the index, staged the index with `HEAD`, and a branch the work tree with its merge base with the remote's default branch, else `main` or `master`, or with `HEAD` when there is none. A repository with no commit compares with an empty tree. A repository is named by its `origin` remote, else its folder.
+
+## Source Control
+
+Each action is the Git command a person would type, run in the person's environment with their hooks: `add --all` to stage, `restore --staged` to unstage, or `rm --cached` before the first commit, `restore --worktree` to discard, deleting files Git does not track itself, `commit -F -` with the message on its input, `add --all` first with nothing staged, `switch` and `switch -c`, and `worktree add`, with `-b` for a new branch, into `<repository>.worktrees/<branch>`. Paths go on Git's input with `--pathspec-from-file` and `--literal-pathspecs`, so no name reads as an option or a pattern. What Git says when it refuses shows as a notice. Nothing pushes, pulls or removes.
 
 ## What a session wrote
 

@@ -342,6 +342,29 @@ export interface Changes {
   written?: string[];
 }
 
+/** A repository as Source Control shows it: its branch, and what is staged, what is not and what is unmerged. */
+export interface Status {
+  root: string | null;
+  name: string | null;
+  branch: string | null; // None when detached.
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  staged: Change[];
+  unstaged: Change[];
+  conflicted: Change[];
+  more: number;
+}
+
+/** A branch to switch to; a remote's names the local branch it would make. */
+export interface Branch {
+  name: string;
+  local?: string;
+  remote: boolean;
+  current: boolean;
+  worktree?: string; // Where it is checked out, if in another worktree.
+}
+
 export interface FilesReply {
   folders?: Listing[];
   file?: OpenedFile;
@@ -350,6 +373,10 @@ export interface FilesReply {
   changes?: Changes;
   diff?: { before: string | null; binary: boolean; file: OpenedFile | null };
   repos?: Repo[];
+  status?: Status;
+  branches?: Branch[];
+  /** Where a new worktree was made. */
+  place?: string;
   names?: string[];
   matches?: Match[];
   more?: number;

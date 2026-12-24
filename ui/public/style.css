@@ -1325,13 +1325,34 @@ body.foldered.docked #dock-edge { display: block; }
 #folder-bar { display: none; flex: 1; flex-direction: column; min-height: 0; }
 body.foldered #folder-bar { display: flex; }
 body.foldered #list > div.actions-list, body.foldered #list-body { display: none; }
+/* Three tabs on the folder shown, quiet until chosen, on the tree's own edge. */
+#folder-tabs { display: flex; flex: none; gap: 2px; margin: 0 8px 6px; }
+#folder-tabs button { position: relative; display: grid; place-items: center; width: 34px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); transition: background-color 100ms, color 100ms; }
+#folder-tabs svg { width: 16px; height: 16px; stroke-width: 1.3; }
+#folder-tabs button:hover { color: var(--ink); }
+#folder-tabs button.on { background: var(--field); color: var(--ink); }
+/* A count rides the sign's corner, as VS Code's activity bar shows one. */
+#folder-tabs .count { position: absolute; top: 13px; left: 17px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font: 600 9.5px/15px var(--font-ui); font-style: normal; font-variant-numeric: tabular-nums; text-align: center; pointer-events: none; }
+#folder-tabs .count:empty { display: none; }
+/* Each tab shows alone, filling what is left of the list. */
 #folder-bar .files-tree-column { flex: 1 1 0; width: auto; min-height: 96px; border-left: 0; }
-/* The list's head: the folder's name, as quiet as a part's heading and on the tree's own edge, which offers the others, and at the row's end the tree's tools. */
+#folder-bar:not([data-tab="files"]) .files-tree-column { display: none; }
+#folder-bar .folder-tab { display: none; flex: 1 1 0; flex-direction: column; min-height: 0; }
+#folder-bar[data-tab="changes"] #folder-changes, #folder-bar[data-tab="links"] #folder-links { display: flex; }
+#folder-bar .tab-body { flex: 1 1 0; min-height: 0; padding-bottom: 14px; overflow-y: auto; overscroll-behavior: contain; }
+#folder-bar .tab-body .side-list { padding: 0 8px; overflow: visible; }
+/* A tab's head: what it is on, as the folder's name heads the tree, and at the row's end its tools. */
 #folder-bar .tree-bar { order: -1; gap: 2px; height: 30px; margin: 0 8px 4px; padding: 0; }
-#folder-bar .tree-bar .root { flex: 0 1 auto; gap: 5px; height: 28px; padding: 0 6px; border-radius: 6px; color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; transition: background-color 100ms; }
-#folder-bar .tree-bar .root:hover, #folder-bar .tree-bar .root[aria-expanded="true"] { background: var(--field); }
-#folder-bar .tree-bar .root svg.more { display: block; width: 12px; height: 12px; color: var(--muted); }
-#folder-bar .tree-bar #files-seek { display: grid; margin-left: auto; }
+#folder-bar .tab-head { display: flex; flex: none; align-items: center; gap: 2px; height: 30px; margin: 0 8px 4px; }
+#folder-bar :is(.tree-bar, .tab-head) .root { display: flex; flex: 0 1 auto; align-items: center; gap: 5px; min-width: 0; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: 500 13px var(--font-ui); transition: background-color 100ms; }
+#folder-bar :is(.tree-bar, .tab-head) button.root { cursor: pointer; }
+#folder-bar :is(.tree-bar, .tab-head) button.root:hover, #folder-bar :is(.tree-bar, .tab-head) .root[aria-expanded="true"] { background: var(--field); }
+#folder-bar :is(.tree-bar, .tab-head) .root svg { display: block; flex: none; width: 15px; height: 15px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+#folder-bar :is(.tree-bar, .tab-head) .root svg.more { display: block; width: 12px; height: 12px; }
+#folder-bar .tab-head .root .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#folder-bar .tab-head .root[hidden] { display: none; }
+#folder-bar .tab-head .apart { flex: none; color: var(--accent); font-size: 12px; }
+#folder-bar .tree-bar #files-seek, #folder-bar .tab-head .tool { display: grid; margin-left: auto; }
 /* Searching, the filter stands in the head's place, so the tree keeps its own. */
 #folder-bar .filter { display: none; order: -1; margin: 0 8px 4px; }
 #folder-bar .seeking .filter { display: flex; }
@@ -1339,17 +1360,36 @@ body.foldered #list > div.actions-list, body.foldered #list-body { display: none
 /* The tree is the list's own: a folder in the accent as a domain is, a file in the tint of what it holds. */
 #folder-bar .side-list { padding: 0 8px 14px; }
 #folder-bar .side-row { height: 28px; font-size: 13px; }
-/* Under the tree, the parts share what is left of the list's height, and scroll as one. */
-#folder-parts { flex: 0 1 auto; max-height: 46%; padding-bottom: 6px; overflow-y: auto; border-top: 1px solid var(--line); overscroll-behavior: contain; }
-#folder-parts[hidden], #folder-bar .part[hidden] { display: none; }
-#folder-bar .part h3 { margin: 8px 8px 2px; }
-#folder-bar .part h3 .fold { gap: 5px; }
-#folder-bar .part .side-list { padding: 0 8px 2px; overflow: visible; }
-/* A part's rows stand in the tree's columns: the sign under a folder's, the name under its name. */
-#folder-bar .part .side-row { padding-left: 24px; background: none; }
-#folder-bar .part .side-row:hover { background-color: var(--field); }
-#folder-bar .part .side-row .counts { margin-left: auto; }
-#folder-bar .part .side-row .counts + .letter { margin-left: 0; }
+/* A group of a tab, as VS Code's Staged Changes: a heading that folds it, its actions while the pointer is on it, and its count. Its rows stand under its title. */
+#folder-bar .group-head { display: flex; align-items: center; gap: 2px; height: 28px; margin: 4px 8px 0; padding-right: 8px; }
+#folder-bar .group-fold { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: 500 12px var(--font-ui); text-align: left; }
+#folder-bar .group-fold:hover { background: var(--field); color: var(--ink); }
+#folder-bar .group-fold span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#folder-bar .group-fold svg { flex: none; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; transition: transform 120ms; }
+#folder-bar .group-head.folded .group-fold svg { transform: rotate(-90deg); }
+#folder-bar .group-head > .count, #folder-bar .side-row > .count { flex: none; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--field); color: var(--muted); font-size: 11px; line-height: 18px; text-align: center; }
+#folder-bar .side-row > .count { margin-left: auto; }
+#folder-bar .tab-body .side-row { padding-left: 24px; background: none; }
+#folder-bar .tab-body .side-row:hover { background-color: var(--field); }
+#folder-bar .row-tools { display: none; flex: none; }
+#folder-bar :is(.side-row, .group-head):is(:hover, :focus-within) .row-tools { display: flex; }
+#folder-bar .side-row .row-tools { margin-left: auto; }
+#folder-bar .side-row .row-tools + .letter { margin-left: 4px; }
+#folder-bar .row-tools .tool { width: 22px; height: 22px; }
+#folder-bar .row-tools .tool svg { width: 14px; height: 14px; }
+/* Changes: the message and its button, under the branch. */
+#folder-source.busy { opacity: 0.6; pointer-events: none; }
+.commit-box { display: flex; flex-direction: column; gap: 6px; margin: 0 8px 4px; padding: 0 6px; }
+.commit-box textarea { width: 100%; min-height: 30px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; outline: none; background: var(--field); color: var(--ink); font: 13px/1.4 var(--font-ui); resize: none; }
+.commit-box textarea:focus { border-color: var(--accent-line); }
+.commit-box .commit { height: 28px; border: 1px solid var(--primary-line); border-radius: 7px; background: var(--primary-fill); color: var(--primary-ink); font: 600 12.5px var(--font-ui); }
+.commit-box .commit:hover:enabled { filter: brightness(1.06); }
+.commit-box .commit:disabled { opacity: 0.5; }
+/* Links: a place under its note, with the link or the name marked; a link to no file yet, faint. */
+.side-menu .menu-field { display: block; width: calc(100% - 12px); height: 28px; margin: 2px 6px 4px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; outline: none; background: var(--field); color: var(--ink); font: 13px var(--font-ui); }
+.side-menu .menu-field:focus { border-color: var(--accent-line); }
+.side-menu .item > svg { flex: none; width: 14px; height: 14px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.3; }
+.side-menu .heading { white-space: normal; }
 #side-edge { position: absolute; top: 0; bottom: 0; left: -4px; z-index: 4; width: 7px; cursor: col-resize; touch-action: none; }
 #side-edge:hover, #side-edge.held { background: linear-gradient(var(--accent), var(--accent)) center / 1px 100% no-repeat; }
 body.side-wide #side-edge { display: none; }

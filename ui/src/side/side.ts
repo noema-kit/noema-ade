@@ -15,7 +15,7 @@
 import { makeChanges } from "./changes";
 import { $, dragging, el, keep, kept } from "../shared/dom";
 import { filesChanged, type FileView, makeFile, openFile, saveFile, toggleReading } from "./file";
-import { drawBar, setupBar } from "./folders";
+import { drawBar, refreshBar, setupBar, showTab } from "./folders";
 import { menu, menuItem, menuRule } from "../shared/menu";
 import { type Context, files, type KeptView, onChanges, type Panel, setChanges, shared, type SideLent, type View } from "./panel";
 import { inside, parentOf, shortPath } from "../shared/path";
@@ -106,7 +106,7 @@ function arrange() {
   const column = $("files-tree-column");
   const home = inFolders ? $("folder-bar") : $("side").querySelector<HTMLElement>(".side-main")!;
   if (column.parentElement !== home) {
-    if (inFolders) home.prepend(column);
+    if (inFolders) $("folder-tabs").after(column);
     else home.append(column);
     drawTree();
   }
@@ -256,8 +256,10 @@ function newPage() {
 /** Puts the keys in the tree's filter, as ⌘P does. */
 export function focusFilter() {
   open();
-  if (foldered()) shared.lent.showList();
-  else shared.panel.picking = state.tree = true;
+  if (foldered()) {
+    shared.lent.showList();
+    showTab("files");
+  } else shared.panel.picking = state.tree = true;
   layout();
   refresh();
   seek();
@@ -487,7 +489,7 @@ async function lookAgain() {
     // A file opened from elsewhere meanwhile holds the panel to its own folder.
     if (!panel.pinned) follow(panel, context);
   }
-  const [coloured] = await Promise.all([panel.front?.refresh(), refreshTree()]);
+  const [coloured] = await Promise.all([panel.front?.refresh(), refreshTree(), refreshBar()]);
   // The tree is coloured by the uncommitted changes, which a tab of changes reads only while it compares those.
   const context = panel.context;
   if (coloured === true || !context || context.quiet) return;
@@ -611,6 +613,8 @@ export function setupSide(given: SideLent) {
   shared.lent = given;
   shared.front = front;
   shared.close = close;
+  shared.refresh = refresh;
+  shared.trust = trust;
   shared.inFolders = (path) => {
     shared.lent.showFolders();
     openTarget(path);

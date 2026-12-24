@@ -113,8 +113,12 @@ export const shared = {
   close: (_view: View) => {},
   /** Tells that a panel holds other tabs now, or that one shows something else. */
   changed: (_panel: Panel) => {},
-  /** Opens a pane's file in the Folders view. */
+  /** Opens a pane's file in the Folders view, or a folder as the one it shows. */
   inFolders: (_path: string) => {},
+  /** Has the panel look again at once, as after Git changed the repository. */
+  refresh: () => {},
+  /** Lets Git run in a folder another program opened, as the person asks. */
+  trust: (_panel: Panel) => {},
 };
 
 const heard: ((panel: Panel) => void)[] = [];
@@ -240,4 +244,25 @@ export function fileMenu(row: HTMLElement, path: string, event: MouseEvent, root
     menuItem("Copy path", () => copy(path)),
     within ? menuItem("Copy relative path", () => copy(within)) : null,
   ], { x: event.clientX, y: event.clientY });
+}
+
+/**
+ * A group's heading in a tab of the Folders list, as VS Code's Staged
+ * Changes: a chevron and its title, which fold it, its actions while the
+ * pointer is on it, and its count.
+ */
+export function groupHead(title: string, count: number, shut: boolean, toggle: () => unknown, ...tools: HTMLElement[]) {
+  const fold = el("button", { type: "button", className: "group-fold", ariaExpanded: String(!shut) }, icon("fold"), el("span", { textContent: title }));
+  fold.addEventListener("click", () => toggle());
+  return el("div", { className: `group-head${shut ? " folded" : ""}` }, fold, el("span", { className: "row-tools" }, ...tools), el("span", { className: "count", textContent: String(count) }));
+}
+
+/** A small button of a row or a group, which acts without opening the row. */
+export function rowTool(name: string, title: string, act: (anchor: HTMLElement) => unknown) {
+  const made = el("button", { type: "button", className: "tool", title, ariaLabel: title }, icon(name));
+  made.addEventListener("click", (event) => {
+    event.stopPropagation();
+    act(made);
+  });
+  return made;
 }

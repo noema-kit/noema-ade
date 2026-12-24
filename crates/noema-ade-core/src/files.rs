@@ -2,13 +2,16 @@
 //! to read and save, every file's name and where text occurs, the changes of
 //! the repository a pane works in against a base, each with its text before,
 //! the repositories and worktrees to compare in, and the files a session's
-//! agent wrote. The system's own panel chooses a folder or a file.
+//! agent wrote; a repository's state and branches, and what Source Control
+//! does there. The system's own panel chooses a folder or a file.
 //!
 //! ADE keeps none of it. A file is read when asked for and written only when
-//! the person saves it, and only if nothing else changed it since it was read.
+//! the person saves it, and only if nothing else changed it since it was read;
+//! Git changes a repository only when the person asks.
 
 mod choose;
 mod git;
+mod scm;
 mod target;
 pub(crate) mod written;
 
@@ -25,6 +28,7 @@ pub(crate) use self::written::Written;
 pub use self::{
     choose::{Panel, choose},
     git::{Base, Change, Changes, Kind, Match, Repo},
+    scm::{Act, Branch, Status},
     target::Target,
 };
 use crate::model::{SessionKey, folder::from_label};
@@ -61,13 +65,15 @@ pub enum Request {
         #[serde(default)]
         force: bool,
     },
-    /// The changes of the repository that holds `folder` against `base`, and
-    /// with `session`, the files that session's agent wrote.
+    /// The changes of the repository that holds `folder` against `base`, a
+    /// branch's since it left `against`, and with `session`, the files that
+    /// session's agent wrote.
     Changes {
         folder: String,
         session: Option<SessionKey>,
         #[serde(default)]
         base: Base,
+        against: Option<String>,
     },
     /// A changed file's text before, against `base` and under its old name
     /// `from` if it was renamed, and the file after.
@@ -76,7 +82,15 @@ pub enum Request {
         from: Option<String>,
         #[serde(default)]
         base: Base,
+        against: Option<String>,
     },
+    /// The state of the repository that holds `folder`: its branch, and what
+    /// is staged, what is not and what is unmerged.
+    Status { folder: String },
+    /// The branches of the repository that holds `folder`.
+    Branches { folder: String },
+    /// Does `act` in the repository that holds `folder`.
+    Git { folder: String, act: Act },
     /// The repositories and worktrees to compare in: the one holding
     /// `folder`, and those a session's agent wrote in.
     Repos { folder: String, session: Option<SessionKey> },
@@ -118,6 +132,13 @@ pub struct Reply {
     pub diff: Option<Diff>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repos: Option<Vec<Repo>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<Status>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branches: Option<Vec<Branch>>,
+    /// Where a new worktree was made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub names: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -226,8 +247,8 @@ pub fn handle(
                 ..File::default()
             });
         }
-        Request::Changes { folder, session, base } => {
-            let mut changes = git::changes(&from_label(&folder), base)?;
+        Request::Changes { folder, session, base, against } => {
+            let mut changes = git::changes(&from_label(&folder), base, against.as_deref())?;
             if let (Some(session), Some(root)) = (session, changes.root.clone()) {
                 let root = PathBuf::from(root);
                 let mut wrote: Vec<_> = written(&session)?
@@ -241,9 +262,12 @@ pub fn handle(
             }
             reply.changes = Some(changes);
         }
-        Request::Diff { path, from, base } => {
-            reply.diff = Some(diff(Path::new(&path), from.as_deref(), base)?);
+        Request::Diff { path, from, base, against } => {
+            reply.diff = Some(diff(Path::new(&path), from.as_deref(), base, against.as_deref())?);
         }
+        Request::Status { folder } => reply.status = Some(scm::status(&from_label(&folder))?),
+        Request::Branches { folder } => reply.branches = Some(scm::branches(&from_label(&folder))?),
+        Request::Git { folder, act } => reply.place = scm::act(&from_label(&folder), act)?,
         Request::Repos { folder, session } => {
             let wrote = session.map(|session| written(&session)).transpose()?.unwrap_or_default();
             reply.repos = Some(git::repos(&from_label(&folder), &wrote));
@@ -356,12 +380,12 @@ fn write(path: &Path, text: &str) -> Result<()> {
 /// The file at `path` before, as `base` compares it, under `from` if it was
 /// renamed, and after: in the work tree, or in the index when what is staged
 /// is compared.
-fn diff(path: &Path, from: Option<&str>, base: Base) -> Result<Diff> {
+fn diff(path: &Path, from: Option<&str>, base: Base, against: Option<&str>) -> Result<Diff> {
     // A submodule is a folder, compared in its own repository.
     if path.is_dir() {
         return Ok(Diff { before: None, binary: true, file: None });
     }
-    let (before, staged) = git::versions(path, from, base)?;
+    let (before, staged) = git::versions(path, from, base, against)?;
     let file = match staged {
         Some(bytes) => Some(File {
             path: path.display().to_string(),

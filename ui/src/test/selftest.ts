@@ -1167,20 +1167,30 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     key("Escape");
     await until("the folder back", () => $("files-pick").offsetParent !== null && $("files-filter").offsetParent === null && all(".side-row", $("files-tree")).some((row) => row.textContent?.includes("README.md")));
 
-    // A file of the tree opens in the middle, its sign told by what it holds. The files that link to it stand in the list.
+    // A file of the tree opens in the middle, its sign told by what it holds.
     const readme = all(".side-row", $("files-tree")).find((row) => row.textContent?.includes("README.md"))!;
     expect(readme.querySelector("svg[data-file=text]"), "a Markdown file was not drawn as words");
     readme.click();
     await until("the file in the middle", () => sideFrontName() === "README.md" && document.querySelector(`${VIEW} .markdown`));
     all(".side-row", $("files-tree")).find((row) => row.textContent?.includes("notes.md"))!.click();
-    await until("what links to it", () => sideFrontName() === "notes.md" && all(".side-row .name", $("folder-links")).map((row) => row.textContent).join() === "README.md");
-    // So does the session whose agent wrote it.
-    await until("the session that wrote it", () => all(".side-row .name", $("folder-sessions")).map((row) => row.textContent).join() === "Alpha");
+    await until("the note in the middle", () => sideFrontName() === "notes.md");
 
-    // What changed is listed there too, and opens as its comparison.
-    const changed = await until("the changes in the list", () => all(".side-row", $("folder-changes")).find((row) => row.textContent?.includes("new.md")));
-    changed.click();
+    // Links takes the tree's place.
+    const tab = (name: string) => one(`#folder-tabs [data-tab="${name}"]`).click();
+    tab("links");
+    await until("the Links tab", () => $("files-tree-column").offsetParent === null && $("folder-linked").offsetParent !== null);
+
+    // Changes: Source Control stages a file and takes it out again, as VS Code does, and a file opens as its comparison.
+    tab("changes");
+    const changed = await until("the changes in the list", () => all(".side-row", $("folder-source")).find((row) => row.textContent?.includes("new.md")));
+    expect(!$("source-branch").hidden && $("source-branch").textContent && one('#folder-tabs [data-tab="changes"] .count').textContent, "the branch or the count was not shown");
+    changed.querySelector<HTMLElement>('.tool[title="Stage changes"]')!.click();
+    const staged = await until("the file staged", () => all(".group-head", $("folder-source")).some((head) => head.textContent?.startsWith("Staged Changes")) ? all(".side-row", $("folder-source")).find((row) => row.textContent?.includes("new.md") && row.querySelector('.tool[title="Unstage changes"]')) : undefined);
+    staged.querySelector<HTMLElement>('.tool[title="Unstage changes"]')!.click();
+    const back = await until("the file unstaged", () => !all(".group-head", $("folder-source")).some((head) => head.textContent?.startsWith("Staged Changes")) ? all(".side-row", $("folder-source")).find((row) => row.textContent?.includes("new.md") && row.querySelector('.tool[title="Stage changes"]')) : undefined);
+    back.click();
     await until("the change in the middle", () => sideFrontName() === "new.md" && sideNames() === "README.md,notes.md,new.md");
+    tab("files");
 
     // What the pane's own program shows lands in the middle, the pane working in the folder shown.
     typeIn(term.textarea!, "noema-ade show README.md\r");

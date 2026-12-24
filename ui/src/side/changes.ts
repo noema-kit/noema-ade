@@ -10,7 +10,7 @@ import type { Editor } from "./editor";
 import { counts, describe, empty, fileMenu, files, icon, makeView, note, type Panel, rowKeys, same, setChanges, shared, type View } from "./panel";
 import { menu, menuHeading, menuItem } from "../shared/menu";
 import { nameOf, shortPath } from "../shared/path";
-import type { Base, Change, Changes, Repo, Stamp } from "../shared/types";
+import type { Base, Branch, Change, Changes, Repo, Stamp } from "../shared/types";
 
 /** What the tab asks of its panel. */
 export interface ChangesHost {
@@ -58,6 +58,7 @@ export function makeChanges(home: Panel, host: ChangesHost): View {
   let followed: string | null = null; // The folder its changes were last read for.
   const state = {
     base: "uncommitted" as Base,
+    against: null as string | null, // For a branch's changes, the branch they are since, rather than the default one.
     repo: null as string | null, // A repository chosen in the picker, rather than the followed folder's.
     own: null as string | null, // The followed folder's repository.
     sessionOnly: true,
@@ -99,7 +100,7 @@ export function makeChanges(home: Panel, host: ChangesHost): View {
     }
     const turn = ++state.asked;
     const session = state.repo ? null : home.context?.session;
-    const reply = await files("changes", { folder: where, session, base: state.base }).catch((error: Error) => ({ error }));
+    const reply = await files("changes", { folder: where, session, base: state.base, against: state.against }).catch((error: Error) => ({ error }));
     if (turn !== state.asked || where !== folder()) return false;
     if ("error" in reply) {
       drawError(reply.error.message);
@@ -261,23 +262,30 @@ export function makeChanges(home: Panel, host: ChangesHost): View {
     const repos: Repo[] = reply?.repos ?? [];
     const current = state.changes?.root ?? null;
     const choices = repos.map((repo) =>
-      menuItem(repo.worktree ? `${repo.name} · ${nameOf(repo.root)}` : repo.name, () => choose(repo.root === state.own ? null : repo.root, state.base), {
+      menuItem(repo.worktree ? `${repo.name} · ${nameOf(repo.root)}` : repo.name, () => choose(repo.root === state.own ? null : repo.root, state.base, state.against), {
         on: repo.root === current,
         hint: [repo.worktree ? "worktree" : "", repo.branch ?? "detached"].filter(Boolean).join(" · "),
         title: shortPath(repo.root),
       }),
     );
     const bases = BASES.map(([base, label]) =>
-      menuItem(label, () => choose(state.repo, base), { on: base === state.base, hint: base === "branch" && state.changes?.against ? `since ${state.changes.against}` : undefined }),
+      menuItem(label, () => choose(state.repo, base), { on: base === state.base && !(base === "branch" && state.against), hint: base === "branch" && state.changes?.against && !state.against ? `since ${state.changes.against}` : undefined }),
     );
-    menu(picker, [choices.length ? menuHeading("Repository") : null, ...choices, menuHeading("Compare"), ...bases]);
+    // Any other branch to compare with, as where the work left it.
+    const root = state.changes?.root;
+    const branches: Branch[] = root ? ((await files("branches", { folder: root }).catch(() => null))?.branches ?? []) : [];
+    const others = branches.filter((branch) => !branch.current).map((branch) =>
+      menuItem(branch.name, () => choose(state.repo, "branch", branch.name), { on: state.base === "branch" && state.against === branch.name, hint: branch.remote ? "remote" : undefined }),
+    );
+    menu(picker, [choices.length ? menuHeading("Repository") : null, ...choices, menuHeading("Compare"), ...bases, others.length ? menuHeading("Changes since a branch") : null, ...others]);
   }
 
-  /** Compares in `repo`, or the followed folder's own with null, against `base`. */
-  function choose(repo: string | null, base: Base) {
-    if (repo === state.repo && base === state.base) return;
+  /** Compares in `repo`, or the followed folder's own with null, against `base`, a branch's since `against`. */
+  function choose(repo: string | null, base: Base, against: string | null = null) {
+    if (repo === state.repo && base === state.base && against === state.against) return;
     state.repo = repo;
     state.base = base;
+    state.against = against;
     restart();
     refresh();
   }
@@ -334,7 +342,7 @@ export function makeChanges(home: Panel, host: ChangesHost): View {
     const turn = ++shown.making;
     const path = fullOf(shown.change);
     const base = state.base;
-    const reply = await files("diff", { path, from: shown.change.from ?? null, base }).catch((error: Error) => (shown.body.replaceChildren(note(error.message)), null));
+    const reply = await files("diff", { path, from: shown.change.from ?? null, base, against: state.against }).catch((error: Error) => (shown.body.replaceChildren(note(error.message)), null));
     const diff = reply?.diff;
     if (!diff || turn !== shown.making || state.shown.get(path) !== shown || !shown.open) return;
     shown.body.style.minHeight = "";

@@ -59,6 +59,12 @@ export const ICONS = {
   stop: "M4.8 4.8h6.4v6.4H4.8z",
   servers: "M3 3h10v4H3zM3 9h10v4H3zM5.5 5h.01M5.5 11h.01",
   tree: "M2.5 3.5h11v9h-11zM10 3.5v9",
+  // Source Control's: a branch, taking a file out of the index, and putting a change back.
+  branch: "M5 5v6M11 6.5c0 2.5-6 2-6 4.5M5 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM5 11a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM11 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z",
+  minus: "M3.5 8h9",
+  files: "M6 2.5h4.2l2.8 2.8v6.7H6zM10 2.5v3h3M4 4.5v9.5h6.5",
+  link: "M6.9 9.1a2.5 2.5 0 0 0 3.5 0l2.1-2.1a2.5 2.5 0 0 0-3.5-3.5l-.8.8M9.1 6.9a2.5 2.5 0 0 0-3.5 0L3.5 9a2.5 2.5 0 0 0 3.5 3.5l.8-.8",
+  discard: "M5.5 4L3 6.5 5.5 9M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7",
 };
 
 /** The agents a session can run in, by the name the core uses. */

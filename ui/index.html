@@ -71,24 +71,28 @@
         <input id="list-search" type="search" placeholder="Search" data-action="search" aria-label="Search sessions" autocomplete="off" spellcheck="false">
       </label>
     </div>
-    <!-- In the Folders view, in place of the sessions: the folder's tree, which
-         `side.ts` moves here, then what changed in it, and the sessions that
-         wrote the file in front and the files that name it. -->
-    <div id="folder-bar">
-      <div id="folder-parts">
-        <section class="part" data-part="changes" hidden>
-          <h3><button class="fold" type="button" aria-expanded="true"><svg viewBox="0 0 16 16"><path d="M4.5 6.2l3.5 3.6 3.5-3.6"/></svg><span>Changes</span></button><button id="folder-compare" type="button" title="Compare" aria-label="Compare"><svg viewBox="0 0 16 16"><path d="M5 2.5v11M11 2.5v11M2.8 6h4.4M8.8 10h4.4"/></svg></button></h3>
-          <ul id="folder-changes" class="side-list" aria-label="Changes"></ul>
-        </section>
-        <section class="part" data-part="sessions" hidden>
-          <h3><button class="fold" type="button" aria-expanded="true"><svg viewBox="0 0 16 16"><path d="M4.5 6.2l3.5 3.6 3.5-3.6"/></svg></button></h3>
-          <ul id="folder-sessions" class="side-list" aria-label="Sessions that wrote this file"></ul>
-        </section>
-        <section class="part" data-part="links" hidden>
-          <h3><button class="fold" type="button" aria-expanded="true"><svg viewBox="0 0 16 16"><path d="M4.5 6.2l3.5 3.6 3.5-3.6"/></svg><span>Links</span></button></h3>
-          <ul id="folder-links" class="side-list" aria-label="Links"></ul>
-        </section>
-      </div>
+    <!-- In the Folders view, in place of the sessions: three tabs on the folder
+         shown. Files is its tree, which `side.ts` moves here; Changes its
+         repository as Source Control shows it; Links the sessions that wrote the
+         file in front. Each has a head row, then its
+         body. -->
+    <div id="folder-bar" data-tab="files">
+      <nav id="folder-tabs" role="tablist" aria-label="Folder">
+        <button type="button" role="tab" data-tab="files" title="Files" aria-label="Files"></button>
+        <button type="button" role="tab" data-tab="changes" title="Changes" aria-label="Changes"><i class="count"></i></button>
+        <button type="button" role="tab" data-tab="links" title="Links" aria-label="Links"></button>
+      </nav>
+      <section id="folder-changes" class="folder-tab" role="tabpanel" aria-label="Changes">
+        <div class="tab-head">
+          <button id="source-branch" class="root" type="button" title="Switch branch"></button>
+          <button id="folder-compare" class="tool" type="button" title="Review every change" aria-label="Review every change"><svg viewBox="0 0 16 16"><path d="M5 2.5v11M11 2.5v11M2.8 6h4.4M8.8 10h4.4"/></svg></button>
+        </div>
+        <div id="folder-source" class="tab-body"></div>
+      </section>
+      <section id="folder-links" class="folder-tab" role="tabpanel" aria-label="Links">
+        <div class="tab-head"><span id="links-file" class="root"></span></div>
+        <div id="folder-linked" class="tab-body"></div>
+      </section>
     </div>
     <div id="list-body">
       <section class="part" data-part="open">

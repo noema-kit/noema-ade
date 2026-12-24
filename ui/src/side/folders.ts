@@ -1,110 +1,71 @@
-// The list's parts in the Folders view, under the folder's tree: the files
-// that changed in the folder, the sessions whose agents wrote the file in
-// front, and the files that link to it. A part with nothing to list is left
-// out.
+// The list in the Folders view: three tabs on the folder shown, each with a
+// head row and its body. Files is the folder's tree, which `side.ts` moves
+// here; Changes its repository as Source Control shows it (`source.ts`); and
+// Links the sessions that wrote the file in front (`links.ts`).
 
-import { $, el, keep, kept } from "../shared/dom";
-import { nameOf } from "../shared/path";
-import type { Match, SessionKey } from "../shared/types";
-import { type FileView, openFile } from "./file";
-import { describe, fileIcon, files, icon, rowKeys, shared } from "./panel";
+import { $, keep, kept } from "../shared/dom";
+import type { FileView } from "./file";
+import { drawLinks, refreshLinks } from "./links";
+import { icon, rowKeys, shared } from "./panel";
+import { changedCount, drawSource, refreshSource, setupSource } from "./source";
 
-const LINKS_MOST = 40; // The most files the links list.
-const folded = new Set<string>(JSON.parse(kept("folder-parts") ?? "[]")); // The parts folded away.
-let links = { path: "", found: [] as Match[] }; // The places that link to the file in front.
-let asked = 0; // Counts the searches for links, so only the latest shows.
-let writers = { path: "", found: [] as (SessionKey & { title: string })[] }; // The sessions whose agents wrote the file in front.
+type Tab = "files" | "changes" | "links";
+/** Each tab's sign, which stands for its name. */
+const SIGNS = { files: "files", changes: "branch", links: "link" } as const;
+let tab = (kept("folder-tab") as Tab | null) ?? "files";
 
-const partOf = (name: string) => $("folder-bar").querySelector<HTMLElement>(`[data-part="${name}"]`)!;
+const foldered = () => document.body.classList.contains("foldered");
 
-/** Fills a part with `rows`, and leaves it out with none. */
-function fill(name: string, rows: HTMLElement[]) {
-  const part = partOf(name);
-  const shut = folded.has(name);
-  part.hidden = !rows.length;
-  part.querySelector("ul")!.replaceChildren(...rows);
-  part.querySelector("ul")!.hidden = shut;
-  part.querySelector("h3")!.classList.toggle("folded", shut);
-  part.querySelector(".fold")!.setAttribute("aria-expanded", String(!shut));
-}
+/** What the Links tab was read for: the file in front, and the folder's changes, which a write to a note shows in. */
+const linksKey = (path: string | null) => `${shared.panel.root}\n${path}\n${JSON.stringify(shared.panel.changes?.files.map((change) => change.stamp))}`;
 
-const row = (title: string, ...children: (Node | string)[]) => el("li", { className: "side-row", title, tabIndex: -1 }, ...children);
-
-/** What links to a file: its name written in another, or for a note its name without the ending, as a wiki link has it. */
-async function findLinks(root: string, doc: FileView | null) {
-  const path = doc?.path ?? "";
-  if (path === links.path) return;
-  links = { path, found: [] };
-  const name = nameOf(path);
-  const stem = name.replace(/\.(md|markdown)$/i, "");
-  if (!doc || stem.length < 3) return;
-  const turn = ++asked;
-  const reply = await files("grep", { folder: root, text: stem }).catch(() => null);
-  if (turn !== asked || links.path !== path) return;
-  const seen = new Set<string>();
-  const linking = (text: string) => text.includes(name) || (stem !== name && (text.includes(`[[${stem}`) || text.includes(`${stem})`)));
-  links.found = (reply?.matches ?? []).filter((match) => `${root}/${match.path}` !== path && linking(match.text) && !seen.has(match.path) && seen.add(match.path)).slice(0, LINKS_MOST);
+/** Shows the tab `to` of the list. */
+export function showTab(to: Tab) {
+  if (tab === to) return;
+  tab = to;
+  keep("folder-tab", to);
   drawBar();
 }
 
-/**
- * The sessions whose agents wrote a file, of the latest that worked in the
- * folder: the core tells what each one wrote, from its record.
- */
-async function findWriters(root: string, doc: FileView | null) {
-  const path = doc?.path ?? "";
-  if (path === writers.path) return;
-  writers = { path, found: [] };
-  if (!doc) return;
-  const wrote = await Promise.all((await shared.lent.sessionsAt(root)).map(async (session) => {
-    const changes = (await files("changes", { folder: root, session: { agent: session.agent, id: session.id } }).catch(() => null))?.changes;
-    return changes?.written?.some((written) => `${changes.root}/${written}` === path) ? session : null;
-  }));
-  if (writers.path !== path) return;
-  writers.found = wrote.filter((session) => session !== null);
-  drawBar();
+/** Marks the tab in front, and counts the files changed on Changes. */
+function drawTabs() {
+  $("folder-bar").dataset.tab = tab;
+  for (const button of $("folder-tabs").querySelectorAll<HTMLElement>("button")) {
+    const on = button.dataset.tab === tab;
+    button.classList.toggle("on", on);
+    button.setAttribute("aria-selected", String(on));
+  }
+  const count = changedCount();
+  $("folder-tabs").querySelector(".count")!.textContent = count > 99 ? "99+" : count ? String(count) : "";
 }
 
-/** Draws the parts for the folder's panel on screen. */
+/** Draws the list for the folder's panel on screen. The Links tab reads the file in front's links while it shows. */
 export function drawBar() {
   const panel = shared.panel;
-  const root = panel.root;
-  if (root === undefined || !document.body.classList.contains("foldered")) return;
-  const changes = panel.changes;
-  fill("changes", (changes?.files ?? []).map((change) => {
-    // As the tree marks a changed file: its name in the change's colour, and the letter at the row's end.
-    const [mark, name, folder, lines] = describe(change);
-    const made = row(change.path, fileIcon(change.path), name, folder, lines, mark);
-    made.dataset.kind = change.kind;
-    made.addEventListener("click", () => openFile(panel, `${changes!.root}/${change.path}`, { mode: "diff" }));
-    return made;
-  }));
+  if (panel.root === undefined || !foldered()) return;
+  drawTabs();
+  drawSource(panel);
+  if (tab !== "links") return;
   const doc = panel.front?.kind === "file" ? (panel.front as FileView) : null;
-  findWriters(root, doc);
-  fill("sessions", writers.found.map((session) => {
-    const made = row(session.title, icon("chat"), el("span", { className: "name", textContent: session.title }));
-    made.addEventListener("click", () => shared.lent.openSession(session));
-    return made;
-  }));
-  findLinks(root, doc);
-  fill("links", links.found.map((match) => {
-    const made = row(match.path, fileIcon(match.path), el("span", { className: "name", textContent: nameOf(match.path) }), el("span", { className: "folder", textContent: `:${match.line}` }));
-    made.addEventListener("click", () => openFile(panel, `${root}/${match.path}`, { line: match.line }));
-    return made;
-  }));
-  $("folder-parts").hidden = !$("folder-parts").querySelector(".part:not([hidden])");
+  drawLinks(panel);
+  refreshLinks(panel, doc?.path ?? null, linksKey(doc?.path ?? null));
 }
 
-/** Sets the parts up: each folds at its heading, and `compare` opens the whole comparison. */
+/** Reads the folder's repository again, as the panel looks again every few seconds. */
+export async function refreshBar() {
+  const panel = shared.panel;
+  if (panel.root === undefined || !foldered()) return;
+  await refreshSource(panel);
+  drawTabs();
+}
+
+/** Sets the tabs up, and `compare` on the button that reviews every change. */
 export function setupBar(compare: () => unknown) {
-  for (const part of $("folder-bar").querySelectorAll<HTMLElement>(".part")) {
-    const name = part.dataset.part!;
-    rowKeys(part.querySelector("ul")!);
-    part.querySelector(".fold")!.addEventListener("click", () => {
-      if (!folded.delete(name)) folded.add(name);
-      keep("folder-parts", JSON.stringify([...folded]));
-      drawBar();
-    });
+  for (const button of $("folder-tabs").querySelectorAll<HTMLElement>("button")) {
+    button.prepend(icon(SIGNS[button.dataset.tab as Tab]));
+    button.addEventListener("click", () => showTab(button.dataset.tab as Tab));
   }
+  for (const body of $("folder-bar").querySelectorAll<HTMLElement>(".tab-body")) rowKeys(body);
+  setupSource(() => shared.panel);
   $("folder-compare").addEventListener("click", compare);
 }

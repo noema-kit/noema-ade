@@ -23,7 +23,7 @@ use super::{Listing, Stamp, stamp};
 use crate::pane::known_environment;
 
 /// The most changes listed. A repository with more says how many it left out.
-const CHANGES_MOST: usize = 1000;
+pub(super) const CHANGES_MOST: usize = 1000;
 /// The largest new file whose lines are counted.
 const COUNTED_MOST: u64 = 1 << 20;
 /// The most places a search answers with.
@@ -118,7 +118,7 @@ pub struct Match {
 
 /// Runs `git` in `folder` with `args`. `input` is written from a thread of
 /// its own, since `check-ignore` answers while it still reads.
-fn git(folder: &Path, args: &[&str], input: Option<&[u8]>) -> Result<Output> {
+pub(super) fn git(folder: &Path, args: &[&str], input: Option<&[u8]>) -> Result<Output> {
     let mut child = command(folder, args)
         .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stderr(Stdio::piped())
@@ -136,7 +136,7 @@ fn git(folder: &Path, args: &[&str], input: Option<&[u8]>) -> Result<Output> {
 /// `git` in `folder` with `args`, in the login shell's environment once it is
 /// known. Git's optional locks are never taken, and neither a repository's
 /// file monitor nor a person's wish to reach into submodules is followed.
-fn command(folder: &Path, args: &[&str]) -> Command {
+pub(super) fn command(folder: &Path, args: &[&str]) -> Command {
     let mut command = Command::new("git");
     if let Some(login) = known_environment() {
         command.envs(login.iter().map(|(name, value)| (name, value)));
@@ -152,7 +152,7 @@ fn command(folder: &Path, args: &[&str]) -> Command {
 }
 
 /// What `git` printed in `folder`, failing with what it said when it failed.
-fn run(folder: &Path, args: &[&str]) -> Result<Vec<u8>> {
+pub(super) fn run(folder: &Path, args: &[&str]) -> Result<Vec<u8>> {
     let output = git(folder, args, None)?;
     if !output.status.success() {
         let said = String::from_utf8_lossy(&output.stderr);
@@ -162,13 +162,13 @@ fn run(folder: &Path, args: &[&str]) -> Result<Vec<u8>> {
 }
 
 /// What `git` printed in `folder`, if it succeeded.
-fn said(folder: &Path, args: &[&str]) -> Option<String> {
+pub(super) fn said(folder: &Path, args: &[&str]) -> Option<String> {
     let output = git(folder, args, None).ok()?;
     output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim_end().to_owned())
 }
 
 /// The fields of Git's `-z` output.
-fn fields(output: &[u8]) -> impl Iterator<Item = Cow<'_, str>> {
+pub(super) fn fields(output: &[u8]) -> impl Iterator<Item = Cow<'_, str>> {
     output.split(|&byte| byte == 0).filter(|field| !field.is_empty()).map(String::from_utf8_lossy)
 }
 
@@ -179,7 +179,7 @@ pub(super) fn root(folder: &Path) -> Option<PathBuf> {
 
 /// The nearest folder at or above `folder` that holds a `.git`, found without
 /// running Git: a repository's top folder, or a worktree's or submodule's.
-fn top_of(folder: &Path) -> Option<&Path> {
+pub(super) fn top_of(folder: &Path) -> Option<&Path> {
     folder.ancestors().find(|folder| folder.join(".git").exists())
 }
 
@@ -211,7 +211,7 @@ fn head(folder: &Path) -> Option<Head> {
 
 /// What the repository at `top` is called: the last part of its `origin`
 /// remote's address, as `noema-ade`, else its folder's name. Asked once.
-fn name(top: &Path) -> String {
+pub(super) fn name(top: &Path) -> String {
     static NAMES: LazyLock<Mutex<HashMap<PathBuf, String>>> = LazyLock::new(Mutex::default);
     if let Some(name) = NAMES.lock().get(top) {
         return name.clone();
@@ -246,13 +246,20 @@ fn default_branch(top: &Path) -> Option<String> {
 
 /// The commit `base` compares against, none for the index or before the
 /// first commit, and for [`Base::Branch`] the branch the work left, when
-/// where it left was found.
-fn compared(top: &Path, born: bool, base: Base) -> (Option<String>, Option<String>) {
+/// where it left was found: `against`, else the default branch.
+fn compared(
+    top: &Path,
+    born: bool,
+    base: Base,
+    against: Option<&str>,
+) -> (Option<String>, Option<String>) {
     if !born || base == Base::Unstaged {
         return (None, None);
     }
     if base == Base::Branch {
-        let fork = default_branch(top)
+        let fork = against
+            .map(str::to_owned)
+            .or_else(|| default_branch(top))
             .and_then(|branch| Some((said(top, &["merge-base", "HEAD", &branch])?, branch)));
         if let Some((fork, branch)) = fork {
             return (Some(fork), Some(branch));
@@ -263,12 +270,12 @@ fn compared(top: &Path, born: bool, base: Base) -> (Option<String>, Option<Strin
 
 /// The changes of the repository holding `folder` against `base`, each
 /// counted in lines, with the files Git does not track yet where the base
-/// takes in the work tree.
-pub(super) fn changes(folder: &Path, base: Base) -> Result<Changes> {
+/// takes in the work tree. A branch's changes are since it left `against`.
+pub(super) fn changes(folder: &Path, base: Base, against: Option<&str>) -> Result<Changes> {
     let Some(Head { top, branch, born }) = head(folder) else {
         return Ok(Changes { base, ..Changes::default() });
     };
-    let (commit, against) = compared(&top, born, base);
+    let (commit, against) = compared(&top, born, base, against);
     let mut args = vec!["diff", "--raw", "--numstat", "-z", "-M", "--ignore-submodules=dirty"];
     let commit = match base {
         // Before the first commit, Git compares the index with nothing itself.
@@ -360,7 +367,7 @@ fn parse_diff(output: &[u8]) -> Vec<Change> {
     files
 }
 
-fn change(path: String, from: Option<String>, kind: Kind) -> Change {
+pub(super) fn change(path: String, from: Option<String>, kind: Kind) -> Change {
     Change { path, from, kind, added: None, removed: None, stamp: None }
 }
 
@@ -432,7 +439,12 @@ fn placed(path: &Path) -> Result<Option<(PathBuf, String)>> {
 /// name `from` if it was renamed, or `None` when it is new there; and for
 /// [`Base::Staged`] its bytes in the index after, since the work tree is not
 /// what is compared then.
-pub(super) fn versions(path: &Path, from: Option<&str>, base: Base) -> Result<Versions> {
+pub(super) fn versions(
+    path: &Path,
+    from: Option<&str>,
+    base: Base,
+    against: Option<&str>,
+) -> Result<Versions> {
     let Some((top, now)) = placed(path)? else { return Ok((None, None)) };
     let before = from.unwrap_or(&now);
     // `cat-file` refuses what is not a file, as a folder at that commit.
@@ -444,7 +456,7 @@ pub(super) fn versions(path: &Path, from: Option<&str>, base: Base) -> Result<Ve
         return Ok((blob(format!(":{before}"))?, None));
     }
     let born = said(&top, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_some();
-    let (commit, _) = compared(&top, born, base);
+    let (commit, _) = compared(&top, born, base, against);
     let old = commit.map(|commit| blob(format!("{commit}:{before}"))).transpose()?.flatten();
     let new = if base == Base::Staged { blob(format!(":{now}"))? } else { None };
     Ok((old, new))
@@ -464,8 +476,10 @@ pub(super) fn repos(folder: &Path, more: &[PathBuf]) -> Vec<Repo> {
     let mut repos: Vec<Repo> = Vec::new();
     for top in tops {
         let Some(listed) = said(&top, &["worktree", "list", "--porcelain"]) else { continue };
-        let called = name(&top);
-        for mut repo in parse_worktrees(&listed) {
+        let worktrees = parse_worktrees(&listed);
+        // Named from the repository's own folder, which a worktree's may not be.
+        let called = name(worktrees.first().map_or(top.as_path(), |main| Path::new(&main.root)));
+        for mut repo in worktrees {
             if !repos.iter().any(|known| known.root == repo.root) {
                 repo.name.clone_from(&called);
                 repos.push(repo);
@@ -694,13 +708,13 @@ mod tests {
         fs::create_dir(top.join("build"))?;
 
         let seen = |base| -> Result<Vec<(String, Kind, Option<u64>)>> {
-            Ok(changes(&top, base)?
+            Ok(changes(&top, base, None)?
                 .files
                 .into_iter()
                 .map(|change| (change.path, change.kind, change.added))
                 .collect())
         };
-        let uncommitted = changes(&top, Base::Uncommitted)?;
+        let uncommitted = changes(&top, Base::Uncommitted, None)?;
         assert_eq!(uncommitted.root.as_deref(), Some(top.display().to_string().as_str()));
         assert_eq!(uncommitted.branch.as_deref(), Some("work"));
         assert_eq!(
@@ -719,7 +733,7 @@ mod tests {
                 ("new.md".into(), Kind::Untracked, Some(3))
             ]
         );
-        let branch = changes(&top, Base::Branch)?;
+        let branch = changes(&top, Base::Branch, None)?;
         assert_eq!(branch.against.as_deref(), Some("main"));
         assert!(
             branch
@@ -730,22 +744,22 @@ mod tests {
         );
 
         assert_eq!(
-            versions(&top.join("note.md"), None, Base::Uncommitted)?.0.as_deref(),
+            versions(&top.join("note.md"), None, Base::Uncommitted, None)?.0.as_deref(),
             Some(b"one\n" as &[u8])
         );
-        assert_eq!(versions(&top.join("new.md"), None, Base::Uncommitted)?.0, None);
+        assert_eq!(versions(&top.join("new.md"), None, Base::Uncommitted, None)?.0, None);
         assert_eq!(
-            versions(&top.join("staged.md"), None, Base::Staged)?,
+            versions(&top.join("staged.md"), None, Base::Staged, None)?,
             (None, Some(b"a\n".to_vec()))
         );
-        assert_eq!(versions(&top.join("done.md"), None, Base::Branch)?.0, None);
+        assert_eq!(versions(&top.join("done.md"), None, Base::Branch, None)?.0, None);
         // A file whose folder is gone is still found where it was.
         fs::create_dir(top.join("old"))?;
         fs::write(top.join("old/kept.md"), "kept\n")?;
         commit(&top, "Third")?;
         fs::remove_dir_all(top.join("old"))?;
         assert_eq!(
-            versions(&top.join("old/kept.md"), None, Base::Uncommitted)?.0.as_deref(),
+            versions(&top.join("old/kept.md"), None, Base::Uncommitted, None)?.0.as_deref(),
             Some(b"kept\n" as &[u8])
         );
         run(&top, &["checkout", "-q", "--", "old"])?;
@@ -763,7 +777,7 @@ mod tests {
         );
         assert_eq!(repos(&top, &[])[0].root, top.display().to_string());
         assert_eq!(
-            changes(&std::env::temp_dir().join("noema-ade-nowhere"), Base::Uncommitted)?,
+            changes(&std::env::temp_dir().join("noema-ade-nowhere"), Base::Uncommitted, None)?,
             Changes::default()
         );
         Ok(())
