@@ -194,10 +194,15 @@ export function makeComposer(lent: ComposerLent): Composer {
   }
 
   /** Fits the box's height to what is typed at its width. Out of sight it has
-      no height to measure, and keeps the one it had. */
+      no height to measure, and keeps the one it had. The frame holds its own
+      height while the box is measured at one line: otherwise the transcript
+      above is laid out taller and shorter again at every key, and WebKit,
+      which moves a view at its end to fit, shakes what is read. */
   function grow() {
+    frame.style.height = `${frame.offsetHeight}px`;
     box.style.height = "auto";
     if (box.scrollHeight) box.style.height = `${box.scrollHeight}px`;
+    frame.style.height = "";
   }
   let wide = 0;
   new ResizeObserver(([seen]) => wide !== seen.contentRect.width && ((wide = seen.contentRect.width), grow())).observe(box);
