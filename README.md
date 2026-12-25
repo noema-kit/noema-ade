@@ -26,48 +26,66 @@
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/map-dark.jpg">
-  <img src="docs/images/map-light.jpg" alt="The domain tree on the left, the map of domains in the middle and the Kernel domain's sessions on the right">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/chat-dark.jpg">
+  <img src="docs/images/chat-light.jpg" alt="A Claude Code session as a chat, between the sessions sorted by domain and the change its agent made">
 </picture>
 
 ## Why an ADE
 
-An IDE is built around files: you write the code and tools assist. In the age of agents, agents write and run the code, and the work lives in their sessions, which each agent keeps as a flat history of its own.
+An IDE is built around files: you write the code and tools assist. Now agents write and run the code, and the work lives in their sessions, which each agent keeps as a flat history of its own.
 
-Noema ADE, an agentic development environment, puts the agent session at the centre. It adds one idea, **domains**, to sort every agent's sessions by topic, and runs each session in one window beside the files, changes and machine it works on.
+Noema ADE puts the session at the centre. It adds one idea, **domains**, to sort every agent's sessions by topic, and runs each session in one window beside the files, changes and machine it works on.
 
 | | |
 | --- | --- |
-| **Topic map** | Sessions of every agent in nested domains. Size shows how many, colour how recent. |
+| **Sorted by topic** | Sessions of every agent in nested domains, as a tree and as a map. |
 | **Agent-native** | Your agents' own CLIs and records, with your own sign-in. No copies, no wrappers. |
 | **Chat or terminal** | One session, two faces, one key (⇧⌘J). Read any past session as a chat at once. |
-| **Keeps working** | An agent finishes its turn after ADE quits, and a shell in the background runs on. Tabs come back as you left them. |
-| **One window** | Changes, files, served pages, monitor and usage beside the agent. |
+| **Keeps working** | An agent finishes its turn after ADE quits, and tabs come back as you left them. |
+| **One window** | Files, Source Control, links, search, hosts, monitor and usage beside the agent. |
 | **Local** | One SQLite file. Passwords in the Keychain only. Nothing installed on hosts. |
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/chat-dark.jpg">
-  <img src="docs/images/chat-light.jpg" alt="A Claude Code session as a chat: the question, the agent's work folded to one line, a reply with a list and code, and the composer; beside it, Changes shows the edit">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/map-dark.jpg">
+  <img src="docs/images/map-light.jpg" alt="The domain tree in the list, the map of domains in the middle and the Kernel domain's sessions on the right">
 </picture>
 
 ## Features
 
 | | |
 | --- | --- |
-| **Map** | Nested domains with several parents · recency colours · arrange by depth · drag to assign · a menu per session · a command center that remembers |
-| **Chat** | Smooth streaming · work folded per reply, with its screenshots · task list with sub-agents and background work · live activity · question cards and asks answered in place · Codex's Plan mode · model changes with the next message · `/` commands · `@` files · pictures · fork from any turn · put files back · a ring for the model's plan limit · Codex's citations and thought headings |
-| **Scheduled** | Prompts on a schedule: hourly, daily or monthly on the days chosen, or `cron`, said in words with the next run · a prompt from a file or a skill · each run a new chat in its domain · a missed time runs once ADE is back · run now, pause and history · a run that asks waits for you in a tab |
-| **Terminal** | Tabs and tiles · a + for a shell or any agent where a tab works · drag to split · shells in the background · reopened on start · agents' colours follow light and dark · your prompt's colours kept |
-| **Side panel** | A panel of tabs for each pane · Changes against any base or worktree, with line notes for the agent · Files with Markdown preview, live editing and Vim keys · Served pages |
+| **Domains** | Nested, with several parents · on the map, size shows how many sessions and colour how recent · drag to assign |
+| **Chat** | Smooth streaming · work folded per reply · tasks, sub-agents and questions answered in place · `/` commands, `@` files and pictures · fork from any turn |
+| **Terminal** | The agent's own CLI in tabs and tiles · drag to split · shells that run on in the background · reopened on start |
+| **Side panel** | For each pane: changes against any base, with line notes for the agent · files with Markdown preview and Vim keys · served pages |
+| **Folders** | A folder's files in the middle, its sessions beside · on the rail: Files, Source Control, Links and Search |
+| **Source Control** | Stage, discard and commit · switch branch or add a worktree · the history as a graph |
+| **Scheduled** | Prompts on a schedule, said in words or as `cron` · each run a new chat in its domain · a missed time runs once ADE is back |
 | **Hosts** | Your `ssh` config · one shared connection · Keychain passwords · Claude Code chats and the monitor on a host |
-| **Search** | Titles and everything said, across agents |
-| **Monitor** | Processors, memory, graphics, disks and network · busiest processes · per pane |
-| **Usage** | Plan limits · tokens by day, model and session · a year of activity |
-| **Look** | Light, dark and Galaxy · any installed font · chat text size and width · zoom · rebindable keys |
-| **Agent tools** | Show a file, the changes or a page beside the agent · run the servers of `.claude/launch.json` · read, type into and wait on other panes · read other sessions · `noema-ade` commands, and an MCP server in every chat |
-| **CLI** | List, search, open, rename and assign sessions · routines · tokens · the machine |
+| **Search** | Session titles and everything said, files and text, in one list |
+| **Monitor and usage** | Processors, memory, disks and network, per pane · plan limits · tokens by day, model and session |
+| **Agent tools** | An MCP server and `noema-ade` commands in every chat: show a file, the changes or a page, run dev servers, read other panes and sessions |
+| **Look** | Light, dark and Galaxy · any installed font · zoom · rebindable keys |
 
 <table>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/folders-dark.jpg">
+        <img src="docs/images/folders-light.jpg" alt="The Folders view: a folder's tree, a file in the middle and its session beside">
+      </picture>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/source-dark.jpg">
+        <img src="docs/images/source-light.jpg" alt="Source Control: the changed file, the history as a graph, and the change compared in the middle">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><b>Folders</b><br>A folder's files in the middle, its sessions beside.</td>
+    <td align="center"><b>Source Control</b><br>Stage and commit, with the history as a graph.</td>
+  </tr>
   <tr>
     <td width="50%">
       <picture>
@@ -120,9 +138,9 @@ cargo run -- --help         # the command-line tool
 
 ## Get started
 
-1. **Add a domain.** Double-click the map. A folder path imports its tree.
-2. **Add sessions.** **New session** (⌘N) with any agent, a strip's **+** where its tab works, or **Add existing**.
-3. **Work.** Click a session to open it. ⇧⌘J turns chat and terminal, ⌃⌘V splits, ⇧⌘P runs a command, ⌘P goes to a tab, ⌘/ lists every shortcut.
+1. **Add a domain.** The **+** on Domains, or double-click the map. A folder path imports its tree.
+2. **Add sessions.** **New session** (⌘N) with any agent, a strip's **+**, or **Add existing**.
+3. **Work.** Click a session to open it. ⇧⌘J turns chat and terminal, ⌃⌘V splits, ⇧⌘E lists its folder's files, ⇧⌘P runs a command, ⌘/ lists every shortcut.
 
 ## How it works
 
