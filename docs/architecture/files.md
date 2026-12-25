@@ -10,8 +10,9 @@ The `files` route lists folders, reads, stats and writes files, asks Git about a
 | `read` | Text up to 4 MB, a picture up to 8 MB as a `data:` address, or neither for what is larger or not text: a zero byte in the first 8,000, as Git judges. Text that does not read back as the same bytes cannot be saved |
 | `stat` | Each file's modification time, to the millisecond, and length |
 | `write` | Saves over the file in place, keeping its permissions and links, unless its time or length differs from when it was read; then it answers `conflict` and writes nothing, unless told to `force` |
-| `changes` | Against a base, a branch's since any branch named, one `git diff --raw --numstat -M`, with the files Git does not track yet where the work tree counts: the repository's name, its branch, and each change, its kind and lines added and removed, up to 1,000. With a session, the files its agent wrote |
-| `diff` | The file before, against the base and under its old name if it was renamed, and after: in the work tree, or in the index when what is staged is compared |
+| `changes` | Against a base, a branch's since any branch named, or a commit's against the commit before, one `git diff --raw --numstat -M`, with the files Git does not track yet where the work tree counts: the repository's name, its branch, and each change, its kind and lines added and removed, up to 1,000. With a session, the files its agent wrote |
+| `diff` | The file before, against the base and under its old name if it was renamed, and after: in the work tree, in the index when what is staged is compared, or in the commit when one is |
+| `log` | One `git log`: the folder's last 200 commits, each with its ID, subject, author, time and the branches and tags on it, and whether there are more |
 | `repos` | The repository holding a folder, those holding the files a session wrote, and each one's linked worktrees |
 | `status` | One `git status --porcelain=v2 --branch`: the branch, its upstream and how far apart they are, and what is staged, unstaged, untracked or unmerged, up to 1,000 |
 | `branches` | One `git for-each-ref`: local and remote branches, the latest first, each with the worktree it is checked out in |
@@ -28,7 +29,7 @@ Paths may start with `~`, as a session's folder is listed.
 
 - **Git** is the person's own, run in the login shell's environment once that is known, with `GIT_OPTIONAL_LOCKS=0`, so a look never holds a lock an agent's own command needs, and without a repository's file monitor or a wish to reach into submodules. A look at the changes starts three processes: `rev-parse` for the top folder, branch and first commit, the diff, and `ls-files` for new files; a repository's name is asked once. A folder in no repository answers no changes; a Git that fails says why.
 - **Folders opened from elsewhere** run no Git until the person asks, as a repository's own settings can name commands that `git diff` runs, such as a clean filter, and a page can ask ADE to open a folder it unpacked.
-- **Bases.** Uncommitted compares the work tree with `HEAD`, unstaged with the index, staged the index with `HEAD`, and a branch the work tree with its merge base with the remote's default branch, else `main` or `master`, or with `HEAD` when there is none. A repository with no commit compares with an empty tree. A repository is named by its `origin` remote, else its folder.
+- **Bases.** Uncommitted compares the work tree with `HEAD`, unstaged with the index, staged the index with `HEAD`, and a branch the work tree with its merge base with the remote's default branch, else `main` or `master`, or with `HEAD` when there is none. A commit, named by its hexadecimal ID alone, compares with its first parent, and the first commit, as a repository with none, with an empty tree. A repository is named by its `origin` remote, else its folder.
 
 ## Source Control
 

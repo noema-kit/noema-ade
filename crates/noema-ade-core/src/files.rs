@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 pub(crate) use self::written::Written;
 pub use self::{
     choose::{Panel, choose},
-    git::{Base, Change, Changes, Kind, Match, Repo},
+    git::{Base, Change, Changes, Commit, Kind, Match, Repo},
     links::{Links, Mention, Outgoing},
     scm::{Act, Branch, Status},
     target::Target,
@@ -69,8 +69,9 @@ pub enum Request {
         force: bool,
     },
     /// The changes of the repository that holds `folder` against `base`, a
-    /// branch's since it left `against`, and with `session`, the files that
-    /// session's agent wrote.
+    /// branch's since it left `against` and a commit's being those of the
+    /// commit `against`, and with `session`, the files that session's agent
+    /// wrote.
     Changes {
         folder: String,
         session: Option<SessionKey>,
@@ -92,6 +93,9 @@ pub enum Request {
     Status { folder: String },
     /// The branches of the repository that holds `folder`.
     Branches { folder: String },
+    /// The commits of the branch checked out in the repository that holds
+    /// `folder`, the latest first.
+    Log { folder: String },
     /// Does `act` in the repository that holds `folder`.
     Git { folder: String, act: Act },
     /// The links of the note at `path` both ways, among the files under `folder`.
@@ -141,6 +145,9 @@ pub struct Reply {
     pub status: Option<Status>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub branches: Option<Vec<Branch>>,
+    /// A repository's commits, or nothing for a folder in none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commits: Option<Vec<Commit>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub links: Option<Links>,
     /// Where a new worktree was made.
@@ -150,7 +157,7 @@ pub struct Reply {
     pub names: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub matches: Option<Vec<Match>>,
-    /// How many names were left out, or whether more places were found.
+    /// How many names were left out, or whether more places or commits were found.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub more: Option<usize>,
     /// The folder or file chosen, unless the person cancelled.
@@ -215,7 +222,8 @@ pub struct Diff {
     /// Whether the version before is not text.
     pub binary: bool,
     /// The file after, or `None` when it was deleted: the work tree's, or the
-    /// index's when what is staged is compared, which cannot be saved.
+    /// index's or a commit's when that is what is compared, which cannot be
+    /// saved.
     pub file: Option<File>,
 }
 
@@ -274,6 +282,11 @@ pub fn handle(
         }
         Request::Status { folder } => reply.status = Some(scm::status(&from_label(&folder))?),
         Request::Branches { folder } => reply.branches = Some(scm::branches(&from_label(&folder))?),
+        Request::Log { folder } => {
+            if let Some((commits, more)) = git::log(&from_label(&folder))? {
+                (reply.commits, reply.more) = (Some(commits), Some(usize::from(more)));
+            }
+        }
         Request::Git { folder, act } => reply.place = scm::act(&from_label(&folder), act)?,
         Request::Links { folder, path } => {
             reply.links = Some(links::links(&from_label(&folder), Path::new(&path))?);
@@ -402,7 +415,7 @@ fn diff(path: &Path, from: Option<&str>, base: Base, against: Option<&str>) -> R
             text: text_of(bytes).map(|(text, _)| text),
             ..File::default()
         }),
-        None if base == Base::Staged => None,
+        None if matches!(base, Base::Staged | Base::Commit) => None,
         None => path.exists().then(|| read(path)).transpose()?,
     };
     let (before, binary) = match before.map(text_of) {

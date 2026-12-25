@@ -1,6 +1,7 @@
 //! What Git says of a folder: the repository holding it and its worktrees,
-//! what changed against a base, which entries it ignores, a file's text at a
-//! commit or in the index, every file it knows of, and where text occurs.
+//! what changed against a base, its commits, which entries it ignores, a
+//! file's text at a commit or in the index, every file it knows of, and where
+//! text occurs.
 //!
 //! ADE asks the `git` the person uses, in their login shell's environment,
 //! and never takes Git's optional locks, so a look every few seconds never
@@ -30,6 +31,8 @@ const COUNTED_MOST: u64 = 1 << 20;
 const MATCHES_MOST: usize = 500;
 /// The most files a folder's list of names holds.
 const NAMES_MOST: usize = 50_000;
+/// The most commits a history lists, the latest first.
+const COMMITS_MOST: usize = 200;
 
 /// What the work is compared against.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +47,8 @@ pub enum Base {
     Unstaged,
     /// Everything since the branch left the default branch, committed or not.
     Branch,
+    /// What one commit changed, against the commit before it.
+    Commit,
 }
 
 /// The changes of the repository that holds a folder, against a base.
@@ -95,6 +100,20 @@ pub enum Kind {
     Untracked,
     /// Left unmerged by a merge or a rebase.
     Conflicted,
+}
+
+/// A commit, as a history lists it.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Commit {
+    pub id: String,
+    /// The ID as Git shortens it.
+    pub short: String,
+    pub subject: String,
+    pub author: String,
+    /// When it was written, in seconds.
+    pub time: i64,
+    /// The branches and tags that name it, as `main` and `origin/main`.
+    pub refs: Vec<String>,
 }
 
 /// A repository, or a worktree of one, that a view can compare in.
@@ -268,31 +287,52 @@ fn compared(
     (Some("HEAD".into()), None)
 }
 
+/// A tree with nothing in it, to compare against where no commit comes
+/// before. Its ID depends on the repository's hash.
+fn empty_tree(top: &Path) -> Option<String> {
+    said(top, &["hash-object", "-t", "tree", "/dev/null"])
+}
+
+/// The commit `id` names, and what it is compared against: the commit before
+/// it, or for a first commit an empty tree. Only an ID is taken, so that
+/// nothing reaches Git as one of its options.
+fn commit_and_before(top: &Path, id: Option<&str>) -> Result<(String, String)> {
+    let id = id.filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    let named = |spec: String| said(top, &["rev-parse", "--verify", "--quiet", &spec]);
+    let commit = id.and_then(|id| named(format!("{id}^{{commit}}"))).context("No such commit")?;
+    let before = named(format!("{commit}^")).or_else(|| empty_tree(top));
+    Ok((commit, before.context("Nothing to compare the commit with")?))
+}
+
 /// The changes of the repository holding `folder` against `base`, each
 /// counted in lines, with the files Git does not track yet where the base
-/// takes in the work tree. A branch's changes are since it left `against`.
+/// takes in the work tree. A branch's changes are since it left `against`,
+/// and for [`Base::Commit`] `against` is the commit whose changes they are.
 pub(super) fn changes(folder: &Path, base: Base, against: Option<&str>) -> Result<Changes> {
     let Some(Head { top, branch, born }) = head(folder) else {
         return Ok(Changes { base, ..Changes::default() });
     };
-    let (commit, against) = compared(&top, born, base, against);
     let mut args = vec!["diff", "--raw", "--numstat", "-z", "-M", "--ignore-submodules=dirty"];
-    let commit = match base {
-        // Before the first commit, Git compares the index with nothing itself.
-        Base::Staged => {
-            args.push("--cached");
-            commit
-        }
-        Base::Unstaged => None,
-        // Before it, the work tree is compared with an empty tree, whose ID
-        // depends on the repository's hash.
-        Base::Uncommitted | Base::Branch => {
-            commit.or_else(|| said(&top, &["hash-object", "-t", "tree", "/dev/null"]))
-        }
+    let (compared, against): (Vec<String>, _) = if base == Base::Commit {
+        let (commit, before) = commit_and_before(&top, against)?;
+        (vec![before, commit], None)
+    } else {
+        let (commit, against) = compared(&top, born, base, against);
+        let commit = match base {
+            // Before the first commit, Git compares the index with nothing itself.
+            Base::Staged => {
+                args.push("--cached");
+                commit
+            }
+            Base::Unstaged => None,
+            // Before it, the work tree is compared with an empty tree.
+            _ => commit.or_else(|| empty_tree(&top)),
+        };
+        (commit.into_iter().collect(), against)
     };
-    args.extend(commit.as_deref());
+    args.extend(compared.iter().map(String::as_str));
     let mut files = parse_diff(&run(&top, &args)?);
-    if base != Base::Staged {
+    if !matches!(base, Base::Staged | Base::Commit) {
         let untracked = run(&top, &["ls-files", "--others", "--exclude-standard", "-z"])?;
         files.extend(
             fields(&untracked).map(|name| change(name.into_owned(), None, Kind::Untracked)),
@@ -300,12 +340,15 @@ pub(super) fn changes(folder: &Path, base: Base, against: Option<&str>) -> Resul
     }
     let more = files.len().saturating_sub(CHANGES_MOST);
     files.truncate(CHANGES_MOST);
-    for change in &mut files {
-        let path = top.join(&change.path);
-        change.stamp = stamp(&path);
-        if change.kind == Kind::Untracked {
-            change.added = lines_in(&path);
-            change.removed = change.added.map(|_| 0);
+    // A commit's files are as it left them, whatever the work tree holds now.
+    if base != Base::Commit {
+        for change in &mut files {
+            let path = top.join(&change.path);
+            change.stamp = stamp(&path);
+            if change.kind == Kind::Untracked {
+                change.added = lines_in(&path);
+                change.removed = change.added.map(|_| 0);
+            }
         }
     }
     Ok(Changes {
@@ -436,9 +479,9 @@ fn placed(path: &Path) -> Result<Option<(PathBuf, String)>> {
 }
 
 /// The file at `path` as `base` compares it: its bytes before, under its old
-/// name `from` if it was renamed, or `None` when it is new there; and for
-/// [`Base::Staged`] its bytes in the index after, since the work tree is not
-/// what is compared then.
+/// name `from` if it was renamed, or `None` when it is new there; and its
+/// bytes after where the work tree is not what is compared, in the index for
+/// [`Base::Staged`] and in the commit `against` for [`Base::Commit`].
 pub(super) fn versions(
     path: &Path,
     from: Option<&str>,
@@ -455,11 +498,57 @@ pub(super) fn versions(
     if base == Base::Unstaged {
         return Ok((blob(format!(":{before}"))?, None));
     }
+    if base == Base::Commit {
+        let (commit, parent) = commit_and_before(&top, against)?;
+        return Ok((blob(format!("{parent}:{before}"))?, blob(format!("{commit}:{now}"))?));
+    }
     let born = said(&top, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_some();
     let (commit, _) = compared(&top, born, base, against);
     let old = commit.map(|commit| blob(format!("{commit}:{before}"))).transpose()?.flatten();
     let new = if base == Base::Staged { blob(format!(":{now}"))? } else { None };
     Ok((old, new))
+}
+
+/// The commits of the branch checked out in the repository holding `folder`,
+/// the latest first, and whether older ones were left out; `None` for a
+/// folder in no repository. Read whatever the person's own settings add to a
+/// log.
+pub(super) fn log(folder: &Path) -> Result<Option<(Vec<Commit>, bool)>> {
+    let Some(Head { top, born, .. }) = head(folder) else { return Ok(None) };
+    if !born {
+        return Ok(Some((Vec::new(), false)));
+    }
+    let most = (COMMITS_MOST + 1).to_string();
+    let format = "--format=%H%x1f%h%x1f%s%x1f%an%x1f%at%x1f%D";
+    let args = ["log", "-z", "-n", &most, "--decorate=short", "--no-show-signature", format];
+    let mut commits: Vec<_> =
+        fields(&run(&top, &args)?).filter_map(|line| parse_commit(&line)).collect();
+    let more = commits.len() > COMMITS_MOST;
+    commits.truncate(COMMITS_MOST);
+    Ok(Some((commits, more)))
+}
+
+/// A commit from a line of [`log`]: its fields apart, and last what names
+/// it, as `HEAD -> main, tag: v1, origin/main`.
+fn parse_commit(line: &str) -> Option<Commit> {
+    let mut parts = line.split('\x1f');
+    let (id, short, subject, author, time, names) =
+        (parts.next()?, parts.next()?, parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    let refs = names
+        .split(", ")
+        .map(|name| name.trim_start_matches("HEAD -> ").trim_start_matches("tag: "))
+        // `HEAD` itself, and a remote's, only point at a branch listed too.
+        .filter(|name| !name.is_empty() && *name != "HEAD" && !name.ends_with("/HEAD"))
+        .map(str::to_owned)
+        .collect();
+    Some(Commit {
+        id: id.to_owned(),
+        short: short.to_owned(),
+        subject: subject.to_owned(),
+        author: author.to_owned(),
+        time: time.parse().ok()?,
+        refs,
+    })
 }
 
 /// The repositories a view can compare in: the one holding `folder`, those
@@ -658,6 +747,61 @@ mod tests {
                 ("picture.png".into(), None, Kind::Modified, None),
             ]
         );
+    }
+
+    #[test]
+    fn a_history_lists_commits_and_what_each_changed() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let top = folder.path().canonicalize()?;
+        run(&top, &["init", "-q", "-b", "main"])?;
+        fs::write(top.join("note.md"), "one\n")?;
+        commit(&top, "First")?;
+        run(&top, &["tag", "v1"])?;
+        fs::write(top.join("note.md"), "one\ntwo\n")?;
+        fs::write(top.join("more.md"), "more\n")?;
+        commit(&top, "Second")?;
+        // The work tree moves on, which a commit's changes do not follow.
+        fs::write(top.join("note.md"), "later\n")?;
+
+        let (commits, more) = log(&top)?.context("a repository has a history")?;
+        let told: Vec<_> = commits
+            .iter()
+            .map(|commit| (commit.subject.as_str(), commit.author.as_str(), commit.refs.clone()))
+            .collect();
+        assert_eq!(
+            (told, more),
+            (
+                vec![("Second", "ADE", vec!["main".into()]), ("First", "ADE", vec!["v1".into()])],
+                false
+            )
+        );
+        let seen = |id: &str| -> Result<Vec<(String, Kind, Option<u64>)>> {
+            Ok(changes(&top, Base::Commit, Some(id))?
+                .files
+                .into_iter()
+                .map(|change| (change.path, change.kind, change.added))
+                .collect())
+        };
+        assert_eq!(
+            seen(&commits[0].id)?,
+            [("more.md".into(), Kind::Added, Some(1)), ("note.md".into(), Kind::Modified, Some(1))]
+        );
+        assert_eq!(seen(&commits[1].short)?, [("note.md".into(), Kind::Added, Some(1))]);
+        let note = top.join("note.md");
+        assert_eq!(
+            versions(&note, None, Base::Commit, Some(&commits[0].id))?,
+            (Some(b"one\n".to_vec()), Some(b"one\ntwo\n".to_vec()))
+        );
+        assert_eq!(
+            versions(&note, None, Base::Commit, Some(&commits[1].id))?,
+            (None, Some(b"one\n".to_vec()))
+        );
+        // Only an ID names a commit.
+        assert!(changes(&top, Base::Commit, Some("--output=escaped")).is_err());
+        assert!(changes(&top, Base::Commit, None).is_err());
+        assert!(!top.join("escaped").exists());
+        assert_eq!(log(&std::env::temp_dir().join("noema-ade-nowhere"))?, None);
+        Ok(())
     }
 
     #[test]
