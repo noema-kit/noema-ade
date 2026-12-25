@@ -4,7 +4,6 @@
 interface Parts {
   map: HTMLCanvasElement;
   theme: HTMLLinkElement;
-  "list-search": HTMLInputElement;
   "process-search": HTMLInputElement;
   "domain-name": HTMLInputElement;
   nested: HTMLInputElement;
@@ -17,7 +16,7 @@ interface Parts {
   "profile-name": HTMLInputElement;
   "font-search": HTMLInputElement;
   "namer-input": HTMLInputElement;
-  "files-filter": HTMLInputElement;
+  "search-text": HTMLInputElement;
   "connect-input": HTMLInputElement;
   "commands-input": HTMLInputElement;
   "host-name": HTMLInputElement;
@@ -85,6 +84,42 @@ export function svg(tag: string, attributes: Record<string, string | number> = {
 /** Makes `node` hold `children` in place of what it held. */
 export function hold(node: Element, ...children: Child[]) {
   node.replaceChildren(...(children.filter(Boolean) as (Node | string)[]));
+}
+
+/** A row of a list that `fillRows` keeps: what it shows, and how it is brought up to date. */
+export type Row = HTMLElement & { shows?: string; mark?: () => void };
+export type Wanted = [shows: string, make: () => Row];
+
+/**
+ * Fills a list with rows, each given as what it shows and how to make it,
+ * and leaves in place every row already there that shows the same.
+ * A row's `mark`, if it has one, brings it up to date, and a row that stays
+ * has settled in, so it drops the `enter` it was made with.
+ * Rows out of sight are not laid out, and the list knows how tall one is only
+ * while it stays in the list. Made again, the rows above the reader would take
+ * a guessed height, and the list would slide under them at every refresh.
+ */
+export function fillRows(list: HTMLElement, wanted: Wanted[]) {
+  const there = new Map(([...list.children] as Row[]).map((row) => [row.shows, row]));
+  const rows = wanted.map(([shows, make]) => {
+    const kept = there.get(shows);
+    kept?.classList.remove("enter");
+    return kept ?? Object.assign(make(), { shows });
+  });
+  // The rows no longer wanted go first, so the ones kept need not move around them: a row moved is forgotten as one made anew is.
+  const staying = new Set(rows);
+  for (const row of [...list.children] as Row[]) if (!staying.has(row)) row.remove();
+  let next = list.firstElementChild;
+  for (const row of rows) row === next ? (next = next.nextElementSibling) : list.insertBefore(row, next);
+  // What passes without a row's own changing, such as a session's age, is written again on the rows kept.
+  for (const row of rows) row.mark?.();
+}
+
+/** Sets a list's `row` `depth` levels in, with a line for each level it lies in. */
+export function indent<T extends HTMLElement>(row: T, depth: number) {
+  row.style.setProperty("--depth", String(depth));
+  if (depth) row.prepend(el("span", { className: "guides" }, ...Array.from({ length: depth }, () => el("i"))));
+  return row;
 }
 
 /** A button that does `act` and names it under the pointer, as an icon alone does not. */

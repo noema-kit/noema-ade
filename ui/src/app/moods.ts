@@ -52,11 +52,12 @@ export function tick() {
     moods.add(mood);
     const waiting = mood === "blocked" ? waits(pane.status.now!) : "";
     for (const dot of pane.dots) {
-      dot.className = `dot ${mood}`;
-      dot.parentElement!.title = waiting || (pane.away ? "Running in the background" : "");
+      const said = waiting || (pane.away ? "Running in the background" : "");
+      if (dot.className !== `dot ${mood}`) dot.className = `dot ${mood}`;
+      if (dot.parentElement!.title !== said) dot.parentElement!.title = said;
     }
     // Its tab says the same.
-    pane.mood.className = `dot ${mood}`;
+    if (pane.mood.className !== `dot ${mood}`) pane.mood.className = `dot ${mood}`;
     if (mood === "active") live.push(...(sessionByKey(pane.key)?.domains ?? []));
   }
   // The terminal's button says that a session waits, else that one finished out of sight.

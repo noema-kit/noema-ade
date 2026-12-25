@@ -15,7 +15,7 @@ import { closePane } from "./panes";
 import { holdRedraw, placeOf, REDRAW, showRedraw, waitRedraw } from "./redraw";
 import { paneCall, tauri } from "./requests";
 import { type Pane, paned, panes, shown, type TermPane, timing } from "./state";
-import { arrange } from "./tiling";
+import { arrange, KEPT } from "./tiling";
 import { watchTyped } from "./typed";
 
 /**
@@ -24,7 +24,6 @@ import { watchTyped } from "./typed";
  * instant. Each holds a context of its own with its glyphs as pictures, tens
  * of megabytes, so the rest give theirs back and take one again when they show.
  */
-const DRAWERS = 4;
 let lastSeen: TermPane[] = []; // The terminals that showed, the last first.
 
 /**
@@ -37,7 +36,8 @@ export function drawers() {
   const inSight = paned() ? (shown as TermPane[]).filter((pane) => !pane.body.hidden) : [];
   lastSeen = [...inSight, ...lastSeen.filter((pane) => !inSight.includes(pane) && panes.includes(pane))];
   lastSeen.forEach((pane, at) => {
-    if (at >= Math.max(DRAWERS, inSight.length)) {
+    // The tab in front and those kept laid out behind it.
+    if (at >= Math.max(KEPT + 1, inSight.length)) {
       pane.drawer?.dispose();
       if (pane.drawer) pane.drawer = undefined;
       return;

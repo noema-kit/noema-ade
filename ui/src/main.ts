@@ -7,7 +7,9 @@
 
 import { showChat } from "./app/chats";
 import { agentMark, AGENTS, icon, type ICONS } from "./app/icons";
-import { arrangeParts, partsFrom } from "./app/list";
+import { arrangeParts, foundSessions, hostPanes, partsFrom } from "./app/list";
+import { beginSearch } from "./app/search";
+import { ago } from "./app/rows";
 import { tick } from "./app/moods";
 import { answerCalls } from "./app/control";
 import { inside, slash } from "./shared/path";
@@ -17,10 +19,10 @@ import { findStrays, rememberSoon, reopen } from "./app/restore";
 import { paneName, readable } from "./app/sessions";
 import { run } from "./app/snapshot";
 import { openStarter } from "./app/starter";
-import { choices, map, type Opening, panes, sessionByKey, state, type TermPane } from "./app/state";
+import { choices, type ListName, map, type Opening, panes, sessionByKey, state, type TermPane } from "./app/state";
 import { arrange, toggleDock } from "./app/tiling";
 import { toast } from "./app/toast";
-import { fit, setWidth, show, showList, ZOOMS, zoomTo } from "./app/views";
+import { fit, pickList, setWidth, show, showList, toggleMap, ZOOMS, zoomTo } from "./app/views";
 import { restyleMonitor, setupMonitor, watchHost } from "./monitor/monitor";
 import { setupAgents } from "./settings/agents";
 import { listedHosts, setupHosts } from "./settings/hosts";
@@ -35,21 +37,32 @@ import "./shared/tip";
 import type { FilesReply, HostsReply, Target } from "./shared/types";
 import { openTarget, restoreSide, setupSide, sideCarry } from "./side/side";
 
+/** Each list's sign on the rail. */
+const RAIL_SIGNS: Record<ListName, keyof typeof ICONS> = { sessions: "chat", files: "files", changes: "branch", links: "link", search: "search", hosts: "host" };
+
 // What the self-test and the screenshot script reach through
 // `window.adeTest`. The self-test imports it from here, so it waits for the
 // page to start.
 export type { Face, Pane, TermPane } from "./app/state";
 export { map, panes, state, timing } from "./app/state";
 export { send } from "./app/requests";
-export { setWidth, show, showList } from "./app/views";
+export { pickList, setWidth, show, showList } from "./app/views";
 export { reopen } from "./app/restore";
 export { screenText } from "./app/terminal";
 export { dropFiles } from "./app/links";
 
-for (const view of ["map", "monitor"] as const) $(`show-${view}`).addEventListener("click", () => show(view));
+// The monitor, and the sessions' map, which its button also leaves, for the panes.
+$("show-monitor").addEventListener("click", () => show(state.view === "monitor" ? "shell" : "monitor"));
+$("show-map").addEventListener("click", toggleMap);
 // The switch: the panes with the active one's panel, or a folder's files with the panes beside, which takes the folder the active pane works in.
+$("show-list").addEventListener("click", () => showList(!state.listed));
 $("show-shell").addEventListener("click", () => show("shell", false));
 $("show-folders").addEventListener("click", () => (show("shell", true), sideCarry()));
+// The rail: each sign shows its list, and hides the column when its list shows already.
+for (const sign of $("rail-lists").querySelectorAll<HTMLElement>("button")) {
+  sign.prepend(icon(RAIL_SIGNS[sign.dataset.list as ListName]));
+  sign.addEventListener("click", () => pickList(sign.dataset.list as ListName, true));
+}
 window.addEventListener("focus", () => {
   run("refresh");
   tick();
@@ -108,6 +121,11 @@ setupSettings({
       }
       return choices.editorKeys;
     },
+    "list-size-choice": (chosen) => {
+      if (chosen) keep("list-size", (choices.listSize = chosen));
+      document.documentElement.style.setProperty("--list-size", `${choices.listSize}px`);
+      return choices.listSize;
+    },
     "chat-size-choice": (chosen) => {
       if (chosen) keep("chat-size", (choices.chatSize = chosen));
       document.documentElement.style.setProperty("--chat-size", `${choices.chatSize}px`);
@@ -163,6 +181,7 @@ setupHosts({
     openStarter($("new-session"), null, { host });
   },
   settings: () => openSettings("hosts"),
+  panes: hostPanes,
   inSettings: () => !$("settings").hidden,
   tell: toast,
   icon,
@@ -172,12 +191,16 @@ steadyMotion();
 const numbered = (serial: number | null) => panes.find((pane) => pane.serial === serial) ?? null;
 setupSide({
   files: (command, args) => send<FilesReply>("files", { command, args }),
+  sessions: { begin: beginSearch, found: foundSessions },
   toast,
   icon: (name) => icon(name as keyof typeof ICONS),
-  showTerminal: () => state.view !== "shell" && show("shell"),
+  // From the map, which is the sessions' own, to their panes.
+  showTerminal: () => state.view !== "shell" && show("shell", state.view === "monitor" && state.folders),
   showFolders: () => (state.view === "shell" && state.folders) || show("shell", true),
-  showList: () => state.listed || showList(true),
+  showList: (name) => pickList(name),
   dock: () => toggleDock(),
+  docked: () => state.docked,
+  ago,
   choose: (start) => choose(start),
   paneFolders: () => [...new Set(panes.filter((pane) => !pane.host && pane.folder).map((pane) => pane.folder!))],
   async sessionsAt(root) {
@@ -232,7 +255,7 @@ const zoom = Number(kept("zoom"));
 if (tauri && zoom !== 1 && ZOOMS.includes(zoom)) zoomTo(zoom);
 setWidth("list", Number(kept("list-width")));
 setWidth("panel", Number(kept("panel-width")));
-showList(kept("list") !== "hidden");
+state.listed = kept("list") !== "hidden";
 try {
   state.unfolded = new Set(JSON.parse(kept("tree") ?? "[]"));
   state.folded = new Set(JSON.parse(kept("sections") ?? "[]"));
@@ -245,6 +268,7 @@ labelKeys();
 state.folders = kept("view") === "folders";
 state.docked = kept("dock") !== "hidden";
 show("map");
+showList(state.listed);
 restoreSide();
 if ((await run("snapshot")) && map.fresh) fit();
 // Once the panes kept are found again, so are shells no pane was kept for.

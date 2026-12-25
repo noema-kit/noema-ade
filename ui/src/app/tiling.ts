@@ -2,9 +2,9 @@
 // each showing the tab in front, and the page built for them.
 
 import { look } from "../settings/theme";
-import { $, button, dragging, el, keep } from "../shared/dom";
+import { $, button, dragging, el, keep, targetOf } from "../shared/dom";
 import type { Direction } from "../shared/types";
-import { sideFollow, toggleSide, unseenIn } from "../side/side";
+import { sideFollow, sidePlace, toggleSide, unseenIn } from "../side/side";
 import { reopens } from "./dress";
 import { icon } from "./icons";
 import { renderList } from "./list";
@@ -202,7 +202,7 @@ const sideToggle = button("side-toggle", icon("side"), "Side panel", () => toggl
 export function toggleDock(on = !state.docked) {
   if (on === state.docked) return;
   state.docked = on;
-  document.body.classList.toggle("docked", on);
+  sidePlace();
   keep("dock", on ? "shown" : "hidden");
   if (!on && $("shell").contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   arrange();
@@ -251,6 +251,15 @@ const shape = (node: Tile<Sheet> | null, tabs = true): string =>
   !node ? "" : node.tabs ? `[${tabs ? node.tabs.map((pane) => pane.serial).join(" ") : ""}]` : `${node.dir}(${node.items.map((item) => shape(item, tabs)).join(",")})`;
 
 /**
+ * How many tabs behind the one in front stay laid out, moved out of view, on
+ * each board: the last seen. WebKit builds a tab's boxes again each time it
+ * shows, a tenth of a second for a long chat, so going between a few tabs
+ * would stall at every step. The rest are not laid out at all.
+ */
+export const KEPT = 5;
+const seen = new Map<object, Sheet[]>(); // Each board's tabs that were in front, the last first.
+
+/**
  * Draws a board's groups where it is drawn, as its layout tiles them, each
  * showing the tab in front. A layout of another shape is built again, around
  * what `moving` gives to do once it is: putting back what moving a body loses.
@@ -279,17 +288,24 @@ export function draw<P extends Sheet>(board: Board<P>, moving?: () => () => void
     // Rows the new width wraps again settle once laid out.
     if (back) requestAnimationFrame(back);
   }
+  const fronts = all.map((group) => group.front);
+  const near = (seen.get(board) ?? []).filter((pane) => !fronts.includes(pane) && all.some((group) => group.tabs.includes(pane))).slice(0, KEPT);
+  seen.set(board, [...fronts, ...near]);
   for (const group of all) {
     group.box!.node.classList.toggle("active", group.tabs.includes(board.active!) && all.length > 1);
     if (group.box!.slot.firstChild !== group.front.tools) group.box!.slot.replaceChildren(group.front.tools);
     for (const pane of group.tabs) {
       const front = pane === group.front;
       pane.node.hidden = !front;
+      pane.node.classList.toggle("kept", near.includes(pane));
       pane.tab.classList.toggle("front", front);
       pane.tab.setAttribute("aria-selected", String(front));
     }
   }
 }
+
+// A tab kept laid out behind the one in front takes no keys: Tab would walk into it, out of view.
+document.addEventListener("focusin", (event) => targetOf(event).closest(".pane.kept") && state.active?.face.focus());
 
 /** Puts the groups on screen as the layout tiles them, each showing the tab in front, and keeps the rest running behind it. */
 export function arrange() {

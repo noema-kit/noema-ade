@@ -10,7 +10,7 @@ import type { Editor } from "./editor";
 import { counts, describe, empty, fileMenu, files, icon, makeView, note, type Panel, rowKeys, same, setChanges, shared, type View } from "./panel";
 import { menu, menuHeading, menuItem } from "../shared/menu";
 import { nameOf, shortPath } from "../shared/path";
-import type { Base, Branch, Change, Changes, Repo, Stamp } from "../shared/types";
+import type { Base, Branch, Change, Changes, Commit, Repo, Stamp } from "../shared/types";
 
 /** What the tab asks of its panel. */
 export interface ChangesHost {
@@ -46,9 +46,14 @@ interface Shown {
 /** What the person noted on lines of the changes, by repository, file and line, until sent: whichever tab shows that repository shows them. */
 const notes: { root: string; path: string; line: number; text: string; note: string }[] = [];
 
-/** A tab of `home` for the changes of the folder it follows, or of a repository picked there. */
-export function makeChanges(home: Panel, host: ChangesHost): View {
-  const view = makeView(home, "changes", "changes", "Changes");
+/** A tab of changes, which also shows what one commit changed. */
+export interface ChangesView extends View {
+  /** Shows what `commit` changed in the followed folder's repository, until another comparison is chosen. */
+  compare(commit: Commit): void;
+}
+
+export function makeChanges(home: Panel, host: ChangesHost): ChangesView {
+  const view = makeView(home, "changes", "Changes") as ChangesView;
   const picker = el("button", { className: "picker", type: "button", title: "Repository and what to compare" });
   const summary = el("div", { className: "section-bar changes-summary" });
   const index = el("ul", { className: "side-list changes-index", hidden: true });
@@ -58,7 +63,8 @@ export function makeChanges(home: Panel, host: ChangesHost): View {
   let followed: string | null = null; // The folder its changes were last read for.
   const state = {
     base: "uncommitted" as Base,
-    against: null as string | null, // For a branch's changes, the branch they are since, rather than the default one.
+    against: null as string | null, // For a branch's changes, the branch they are since, rather than the default one; for a commit's, its ID.
+    commit: null as Commit | null, // The commit whose changes show, while one's do.
     repo: null as string | null, // A repository chosen in the picker, rather than the followed folder's.
     own: null as string | null, // The followed folder's repository.
     sessionOnly: true,
@@ -91,6 +97,8 @@ export function makeChanges(home: Panel, host: ChangesHost): View {
     const where = folder();
     // Another folder to follow starts it again from that folder's own repository.
     if (!state.repo && where !== followed) {
+      // A commit is one repository's, so another folder shows its own changes.
+      if (state.commit && followed !== null) Object.assign(state, { base: "uncommitted", against: null, commit: null });
       followed = where;
       restart();
     }
@@ -98,8 +106,10 @@ export function makeChanges(home: Panel, host: ChangesHost): View {
       draw();
       return false;
     }
+    // What a commit changed stays as it was read.
+    if (state.commit && state.changes) return false;
     const turn = ++state.asked;
-    const session = state.repo ? null : home.context?.session;
+    const session = state.repo || state.commit ? null : home.context?.session;
     const reply = await files("changes", { folder: where, session, base: state.base, against: state.against }).catch((error: Error) => ({ error }));
     if (turn !== state.asked || where !== folder()) return false;
     if ("error" in reply) {
@@ -248,11 +258,12 @@ export function makeChanges(home: Panel, host: ChangesHost): View {
       unstaged: ["index", "working tree"],
       staged: [branch, "index"],
       branch: [changes?.against ?? "base", "working tree"],
+      commit: ["before", state.commit?.short ?? "commit"],
     }[state.base];
     const name = el("span", { className: "repo", textContent: changes?.name ?? (root ? nameOf(root) : "Changes") });
-    if (changes && !changes.root) picker.replaceChildren(name, el("span", { className: "to", textContent: "not in Git" }), icon("fold"));
-    else picker.replaceChildren(name, el("span", { className: "from", textContent: from }), el("span", { className: "arrow", textContent: "→" }), el("span", { className: "to", textContent: to }), icon("fold"));
-    picker.title = root ? `${shortPath(root)}: ${BASES.find(([base]) => base === state.base)![1].toLowerCase()}` : "";
+    if (changes && !changes.root) picker.replaceChildren(name, el("span", { className: "to", textContent: "not in Git" }));
+    else picker.replaceChildren(name, el("span", { className: "from", textContent: from }), el("span", { className: "arrow", textContent: "→" }), el("span", { className: "to", textContent: to }));
+    picker.title = root ? `${shortPath(root)}: ${state.commit?.subject ?? BASES.find(([base]) => base === state.base)![1].toLowerCase()}` : "";
   }
 
   /** Offers the repositories and worktrees to compare in, and what to compare against. */
@@ -281,11 +292,9 @@ export function makeChanges(home: Panel, host: ChangesHost): View {
   }
 
   /** Compares in `repo`, or the followed folder's own with null, against `base`, a branch's since `against`. */
-  function choose(repo: string | null, base: Base, against: string | null = null) {
+  function choose(repo: string | null, base: Base, against: string | null = null, commit: Commit | null = null) {
     if (repo === state.repo && base === state.base && against === state.against) return;
-    state.repo = repo;
-    state.base = base;
-    state.against = against;
+    Object.assign(state, { repo, base, against, commit });
     restart();
     refresh();
   }
@@ -357,8 +366,8 @@ export function makeChanges(home: Panel, host: ChangesHost): View {
       text: diff.file?.text ?? "",
       original: diff.before,
       writable: false,
-      // What was staged cannot be taken back here; every other change can, into the work tree.
-      revertable: base !== "staged" && Boolean(diff.file?.writable),
+      // What was staged or committed cannot be taken back here; every other change can, into the work tree.
+      revertable: base !== "staged" && base !== "commit" && Boolean(diff.file?.writable),
       reverted: () => (shown.saving = shown.saving.then(() => saveRevert(shown))),
       opened: (line) => host.open(path, line),
       noted: (line, text) => addNote(shown.change.path, line, text),
@@ -473,6 +482,7 @@ export function makeChanges(home: Panel, host: ChangesHost): View {
       },
     };
     view.refresh = refresh;
+    view.compare = (commit) => choose(null, "commit", commit.id, commit);
     view.shows = () => false;
     view.kept = () => ({ kind: "changes" });
     draw();

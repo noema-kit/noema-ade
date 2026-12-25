@@ -1,4 +1,4 @@
-// The Folders list's Links tab, Obsidian's Backlinks and Outgoing links as
+// The Links list, Obsidian's Backlinks and Outgoing links as
 // one list about the file in front: the notes that link to it, each place
 // with the link marked; the files it links to, faint where none is yet; and
 // the sessions whose agents wrote it. The core finds the links, resolving each as the Markdown view
@@ -7,8 +7,8 @@
 import { $, el, keep, kept } from "../shared/dom";
 import { nameOf, parentOf } from "../shared/path";
 import type { Mention, NoteLinks, Outgoing, SessionKey } from "../shared/types";
-import { openFile } from "./file";
-import { empty, fileIcon, files, groupHead, icon, type Panel, shared } from "./panel";
+import { showFile } from "./file";
+import { empty, fileIcon, files, groupHead, icon, type Panel, rootOf, shared } from "./panel";
 
 type Writer = SessionKey & { title: string };
 
@@ -24,7 +24,7 @@ const state = {
 
 /** Reads the links of the file `path` in front of `panel`, unless they were read for `key` already. */
 export async function refreshLinks(panel: Panel, path: string | null, key: string) {
-  const root = panel.root;
+  const root = rootOf(panel);
   if (!root || key === state.key) return;
   const turn = ++state.asked;
   state.key = key;
@@ -51,7 +51,7 @@ function noteRow(panel: Panel, path: string, count = 1, line: number | null = nu
     el("span", { className: "folder", textContent: path.includes("/") ? parentOf(path) : "" }),
     count > 1 ? el("span", { className: "count", textContent: String(count) }) : "",
   );
-  made.addEventListener("click", () => openFile(panel, `${panel.root}/${path}`, { line }));
+  made.addEventListener("click", () => showFile(panel, `${rootOf(panel)}/${path}`, { line }));
   return made;
 }
 
@@ -61,7 +61,7 @@ function placeRow(panel: Panel, mention: Mention) {
   const made = el("li", { className: "side-row link-place", title: `${nameOf(mention.path)}:${mention.line}`, tabIndex: -1 },
     el("span", { className: "found-text" }, text.slice(0, from), el("mark", { textContent: text.slice(from, to) }), text.slice(to)),
   );
-  made.addEventListener("click", () => openFile(panel, `${panel.root}/${mention.path}`, { line: mention.line }));
+  made.addEventListener("click", () => showFile(panel, `${rootOf(panel)}/${mention.path}`, { line: mention.line }));
   return made;
 }
 
@@ -109,6 +109,6 @@ export function drawLinks(panel: Panel) {
     };
     return [groupHead(title, count, shut, toggle), el("ul", { className: "side-list", hidden: shut }, ...rows)];
   });
-  if (!shown.length) shown.push(el("ul", { className: "side-list" }, path ? empty("No links", "Nothing links here, and it links nowhere.") : empty("No file open", "Open a note to see what links to it.")));
+  if (!shown.length) shown.push(el("ul", { className: "side-list" }, path ? empty("No links") : empty("No file open")));
   $("folder-linked").replaceChildren(...shown);
 }

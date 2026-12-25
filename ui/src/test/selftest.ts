@@ -94,6 +94,16 @@ const onTop = () => panes.find((pane) => !pane.node.hidden);
 
 /** Clicks the item of the open menu that says `label`. */
 const choose = (label: string) => all(".side-menu .item").find((node) => node.querySelector(".label")!.textContent === label)!.click();
+/** Opens a shell from the sessions' own +, which offers a session or a shell. */
+function newShell() {
+  $("new-session").click();
+  choose("New shell");
+}
+/** A list's sign on the rail. */
+const sign = (name: string) => one(`#rail-lists [data-list="${name}"]`);
+const hostNames = () => all("#host-list .host .title").map((title) => title.textContent);
+/** Whether the column beside the rail shows the list `name`, its sign lit. */
+const listed = (name: string) => state.listed && $("list").dataset.list === name && sign(name).classList.contains("on") && all("#rail-lists .on").length === 1;
 /** What the open menu offers, in its order. */
 const offered = () => all(".side-menu .item .label").map((node) => node.textContent).join();
 
@@ -385,23 +395,27 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     const parents = all(".go", $("domain-links")).map((node) => node.textContent);
     expect(parents.sort().join() === "AI,System", `parents were ${parents}`);
   }],
-  ["a search finds a session by what was said in it, in the list and in the history", async () => {
-    const search = (box: "list-search" | "picker-search", text: string) => {
+  ["a search finds a session by what was said in it, in the Search list and in the history", async () => {
+    const search = (box: "search-text" | "picker-search", text: string) => {
       $(box).focus();
       $(box).value = text;
       $(box).dispatchEvent(new Event("input", { bubbles: true }));
     };
     // A title matches as it is typed, with nothing to wait for.
-    search("list-search", "alp");
-    expect(leaves().length > 0 && leaves().every((title) => title === "Alpha"), `a title found ${leaves()}`);
+    const found = () => all("#search-found .node.leaf .title").map((title) => title.textContent);
+    sign("search").click();
+    search("search-text", "alp");
+    expect(found().length > 0 && found().every((title) => title === "Alpha"), `a title found ${found()}`);
     // What the agent answered in Beta, in other letters' case, comes a moment later with the place it was said.
-    search("list-search", "REPLAYED once");
-    await until("the session that said it", () => leaves().length > 0 && leaves().every((title) => title === "Beta"));
-    const quote = one(".quote .said", $("tree"));
-    expect(one("mark", quote).textContent === "replayed once", `the list marked "${quote.textContent}"`);
-    expect(quote.textContent === "It is replayed once per mount.", `the list quoted "${quote.textContent}"`);
-    search("list-search", "");
-    expect(leaves().sort().join() === "Alpha,Beta" && !$("tree").querySelector(".quote"), `the list kept ${leaves()}`);
+    search("search-text", "REPLAYED once");
+    await until("the session that said it", () => found().length > 0 && found().every((title) => title === "Beta"));
+    const quote = one(".quote .said", $("search-found"));
+    expect(one("mark", quote).textContent === "replayed once", `the search marked "${quote.textContent}"`);
+    expect(quote.textContent === "It is replayed once per mount.", `the search quoted "${quote.textContent}"`);
+    search("search-text", "");
+    expect(!$("search-found").children.length, `an empty search kept ${found()}`);
+    sign("sessions").click();
+    expect(leaves().sort().join() === "Alpha,Beta", `the list kept ${leaves()}`);
 
     // The history finds a session of another agent the same way.
     $("add-existing").click();
@@ -474,9 +488,20 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     key("2", { ctrlKey: true, metaKey: true });
     expect(!$("shell").hidden, "the terminal did not come back");
     key("h", { metaKey: true });
-    expect($("shell").getBoundingClientRect().left === 0, "the list stayed");
+    expect($("shell").getBoundingClientRect().left === 44, "the list stayed");
     key("h", { metaKey: true });
-    expect($("shell").getBoundingClientRect().left === 264, "the list did not come back");
+    expect($("shell").getBoundingClientRect().left === 284, "the list did not come back");
+    // Its button does the same, and its edge dragged to the rail hides it, and dragged out again shows it.
+    $("show-list").click();
+    expect($("shell").getBoundingClientRect().left === 44, "the button did not hide the list");
+    $("show-list").click();
+    pointer($("list-edge"), "pointerdown", [284, 300]);
+    pointer($("list-edge"), "pointermove", [70, 300]);
+    expect(!state.listed && $("shell").getBoundingClientRect().left === 44, "the edge dragged to the rail left the list");
+    pointer($("list-edge"), "pointermove", [250, 300]);
+    pointer($("list-edge"), "pointerup", [250, 300]);
+    expect(state.listed && $("shell").getBoundingClientRect().left === 250, "the edge dragged out did not bring the list back");
+    setWidth("list");
   }],
   ["⌃⌘4 shows what the machine is doing, and what the open pane's processes add up to", async () => {
     key("4", { ctrlKey: true, metaKey: true });
@@ -526,7 +551,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     pointer(divider, "pointerup", [box.left + box.width * 0.3, 300]);
     const share = first.getBoundingClientRect().width / box.width;
     expect(Math.abs(share - 0.3) < 0.02, `the first pane took ${share.toFixed(2)} of the width`);
-    pointer($("list-edge"), "pointerdown", [264, 300]);
+    pointer($("list-edge"), "pointerdown", [284, 300]);
     pointer($("list-edge"), "pointermove", [300, 300]);
     pointer($("list-edge"), "pointerup", [300, 300]);
     expect($("shell").getBoundingClientRect().left === 300, "the list kept its width");
@@ -617,8 +642,10 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     key("n", { metaKey: true });
     const listed = await place();
     expect(hidden === listed && hidden.startsWith("0 "), `the starter stood at ${listed} with the list, at ${hidden} without`);
-    // The list's own New session opens it under its row.
+    // The sessions' own + offers a session or a shell, and New session opens the starter under it.
     $("new-session").click();
+    expect(offered() === "New session,New shell", `the + offered ${offered()}`);
+    choose("New session");
     await until("the starter under the row", () => !$("starter").hidden && document.activeElement === $("starter-name"));
     const [form, row] = [$("starter").getBoundingClientRect(), $("new-session").getBoundingClientRect()];
     expect(!$("starter").classList.contains("centred") && form.top >= row.bottom && Math.abs(form.left - row.left) < 2 && $("new-session").getAttribute("aria-expanded") === "true", `the starter stood ${Math.round(form.top - row.bottom)} px under the list's row and ${Math.round(form.left - row.left)} px from its left`);
@@ -831,7 +858,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
   ["what an input method types reaches the pane however late its text comes", async () => {
-    $("new-shell").click();
+    newShell();
     await until("a shell", () => panes.at(-1)?.id != null);
     const pane = newest();
     const area = pane.term.textarea!;
@@ -885,7 +912,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the map", () => $("shell").hidden && !panes.includes(pane));
   }],
   ["⌘-click opens a path or a web address in a pane's text, also under a program with the mouse", async () => {
-    $("new-shell").click();
+    newShell();
     await until("a shell", () => panes.at(-1)?.id != null);
     const pane = newest();
     const { term } = pane;
@@ -899,13 +926,12 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     const texts = links.map((link) => link.text).join();
     expect(texts === "https://example.com/x,topics/os/kernel", `the links found were ${texts}`);
 
-    // With ⌥ held too, a folder opens in the Finder; without, in the side panel,
-    // which narrows the pane, so this click comes last.
+    // With ⌥ held too, a folder opens in the Finder; without, as the tree of the Files list.
     const kernel = links.find((link) => link.text === "topics/os/kernel")!;
     expect(!(await clickLink(term, kernel, { altKey: true })).includes("\x1b[<"), "the program heard the click");
     expect(!(await clickLink(term, kernel)).includes("\x1b[<"), "the program heard the click");
-    await until("the folder in the side panel", () => !$("side").hidden && $("files-root").title.endsWith("/topics/os/kernel"));
-    side(false);
+    await until("the folder in the Files list", () => listed("files") && $("files-pick").title.endsWith("/topics/os/kernel") && $("side").hidden);
+    sign("sessions").click();
 
     // The opener's stand-in notes what it was given, and the shell shows it.
     typeIn(term.textarea!, `printf '\\033[?1000l\\033[?1006l' && clear && until [ -s '${folder}/opened' ]; do sleep 0.1; done && cat '${folder}/opened'\r`);
@@ -914,7 +940,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
   ["a pane's Changes button shows every change against its last commit, and one can be put back and brought back", async () => {
-    $("new-shell").click();
+    newShell();
     await until("a shell", () => panes.at(-1)?.id != null);
     const { term } = newest();
     const folder = state.snapshot.sessions.find((session) => session.folder)?.folder;
@@ -951,24 +977,27 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the change back", async () => (await onDisk(notes)) === "One\nTwo, changed\nThree\n");
     sideClear();
   }],
-  ["the Files button shows a tree, a filter finds files and text, and a file opens in a tab to preview, edit as it reads and save, with Vim's keys too", async () => {
+  ["the Files list shows a tree beside the panes, its filter finds files and Search finds text, and a file opens in a tab to preview, edit as it reads and save, with Vim's keys too", async () => {
     const pane = newest();
     const { term } = pane;
     const repo = (await files("changes", { folder: `${state.snapshot.sessions.find((session) => session.folder)?.folder}/repo` })).changes!.root!;
     const notes = `${repo}/notes.md`;
     side();
-    // Everything on the panel's strip shares one middle: the tree's toggle, the button for one more tab, Fill the window and the panel's toggle.
+    // Everything on the panel's strip shares one middle: the button for whose tabs show, the button for one more tab, Fill the window and the panel's toggle.
     const middle = (node: Element) => {
       const box = node.getBoundingClientRect();
       return box.top + box.height / 2;
     };
-    const level = (what: string, node: Element) => expect(Math.abs(middle(node) - middle($("side-tree-toggle"))) <= 1, `${what} sits ${Math.round(middle(node) - middle($("side-tree-toggle")))} px off the buttons' middle (the strip is ${$("side-strip").clientWidth} px wide, and it shows as ${getComputedStyle(node).display})`);
-    // With no tab open, the panel is the tree.
-    await until("the tree alone", () => !$("side").hidden && $("side").classList.contains("tree-only") && $("side-tree-toggle").classList.contains("on"));
+    const level = (what: string, node: Element) => expect(Math.abs(middle(node) - middle($("side-scope"))) <= 1, `${what} sits ${Math.round(middle(node) - middle($("side-scope")))} px off the buttons' middle (the strip is ${$("side-strip").clientWidth} px wide, and it shows as ${getComputedStyle(node).display})`);
+    // With no tab open, the panel says what to do next. The tree is the Files list's, which the rail shows in the sessions' view too.
+    await until("the panel blank", () => !$("side").hidden && $("side").classList.contains("blank") && $("blank-search").offsetParent !== null && $("blank-choose").offsetParent === null);
+    expect(listed("sessions") && $("folder-bar").offsetParent === null, "the sessions' view did not start on their list");
+    sign("files").click();
+    await until("the Files list", () => listed("files") && $("files-tree").offsetParent !== null && $("list-body").offsetParent === null && $("files-pick").title.endsWith("/repo"));
     for (const [what, node] of [["the button for one more tab", $("side-add")], ["Fill the window", $("side-wide")], ["the panel's toggle", one("#side-strip .side-toggle")]] as const) level(what, node);
     const tree = () => all(".side-row", $("files-tree")).map((row) => `${row.dataset.kind ?? ""} ${row.querySelector(".name")!.textContent}`.trim());
     await until("the tree", () => tree().join() === "untracked new.md,modified notes.md,README.md").catch((error) => {
-      throw new Error(`${error.message}: [${tree().join()}] under ${$("files-root").title}; changes ${JSON.stringify(shared.panel.changes?.files.map((change) => `${change.kind} ${change.path}`))} at ${shared.panel.changes?.root}`);
+      throw new Error(`${error.message}: [${tree().join()}] under ${$("files-pick").title}; changes ${JSON.stringify(shared.panel.changes?.files.map((change) => `${change.kind} ${change.path}`))} at ${shared.panel.changes?.root}`);
     });
 
     // A Markdown file opens as it reads, and its links open in ADE.
@@ -1006,12 +1035,14 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the diagram", () => page()?.querySelector(".diagram svg"), 15000);
     one("a.wiki", page()!).click();
     await until("the linked note in a tab", () => sideNames() === "README.md,notes.md");
-    // Filling the window without the list, the panel's tabs start after the buttons at the top left.
-    $("toggle-list").click();
+    // The lit sign pressed again hides the column. Filling the window without it, the panel's tabs start after the buttons at the top left.
+    sign("files").click();
+    expect(!state.listed && !document.querySelector("#rail-lists .on") && $("list").offsetParent === null, "the lit sign did not hide the column");
     $("side-wide").click();
-    const [start, room] = [$("side-tree-toggle").getBoundingClientRect().left, $("chrome").getBoundingClientRect().right];
+    const [start, room] = [$("side-scope").getBoundingClientRect().left, $("chrome").getBoundingClientRect().right];
     $("side-wide").click();
-    $("toggle-list").click();
+    sign("files").click();
+    expect(listed("files"), "the sign did not bring the column back");
     expect(start >= room, `the tabs began at ${start}, under the buttons at the top left, which end at ${room}`);
     // The tab in front can be closed, by a button that shows.
     expect(getComputedStyle(one(".close", sideFront()!)).opacity === "1", "the tab in front had no close button");
@@ -1098,19 +1129,46 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     key("w", { metaKey: true });
     await until("the tab closed", () => sideNames() === "README.md" && pane.node.isConnected);
 
-    // The filter finds a file by the letters of its name, and after `?`, text in the files.
-    const filter = $("files-filter");
-    const search = (text: string) => {
-      filter.value = text;
-      filter.dispatchEvent(new Event("input", { bubbles: true }));
+    // The tab still open is listed above the tree, as the one in front.
+    expect(all("#files-open .side-row.on .name").map((row) => row.textContent).join() === "README.md", `Open listed ${$("files-open").textContent}`);
+
+    // The line under the Open part drags it shorter, down to a row.
+    const top = $("files-open").getBoundingClientRect().top;
+    pointer($("files-split"), "pointerdown", [100, top + 30]);
+    pointer($("files-split"), "pointermove", [100, top + 4]);
+    pointer($("files-split"), "pointerup", [100, top + 4]);
+    expect(!$("files-split").hidden && $("files-open").style.maxHeight === "36px", `the Open part was dragged to ${$("files-open").style.maxHeight}`);
+    $("files-open").style.maxHeight = "";
+    localStorage.removeItem("noema-deck-files-open-height");
+
+    // Search finds a file by the letters of its name, and text in the folder's files, each place under its file; a place opens the file there.
+    const search = (field: HTMLInputElement, text: string) => {
+      field.value = text;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
     };
-    key("p", { altKey: true, metaKey: true });
-    await until("the filter", () => document.activeElement === filter);
-    search("nts");
-    await until("the name found", () => document.querySelector("#files-tree .found-name .name")?.textContent === "notes.md");
-    search("?five");
-    await until("the text found", () => document.querySelector("#files-tree .found-line .found-text")?.textContent === "Five");
-    search("");
+    sign("search").click();
+    await until("the Search list", () => listed("search") && document.activeElement === $("search-text") && $("files-pick").offsetParent === null);
+    search($("search-text"), "nts");
+    await until("the name found", () => document.querySelector("#search-found .found-name .name")?.textContent === "notes.md");
+    search($("search-text"), "five");
+    const place = await until("the text found", () => document.querySelector<HTMLElement>("#search-found .found-line"));
+    expect(one(".found-text", place).textContent === "Five" && one("mark", place).textContent === "Five" && one("#search-found .found-file .name").textContent === "notes.md", `the search found ${$("search-found").textContent}`);
+    place.click();
+    await until("the file at the place", () => sideFrontName() === "notes.md" && document.querySelector(`${VIEW} .cm-editor`) && sideEditor().state.doc.lineAt(sideEditor().state.selection.main.head).number === 2);
+    one(".close", sideFront()!).click();
+    await until("the tab closed again", () => sideNames() === "README.md");
+
+    // Source Control lists the folder's commits under its changes, and one opens as what it changed, which cannot be put back.
+    sign("changes").click();
+    const commit = await until("the commits", () => (listed("changes") ? document.querySelector<HTMLElement>("#folder-source .side-row.commit") : null));
+    expect(all("#folder-source .side-row.commit .name").map((row) => row.textContent).join() === "First" && one(".ref", commit).textContent === "main" && $("source-branch").textContent === "main", `the history read ${$("folder-source").textContent} on ${$("source-branch").textContent}`);
+    commit.click();
+    await until("what the commit changed", () => sideFrontName() === "Changes" && all(".change-head .name", inView(".changes-list")).map((row) => row.textContent).join() === "README.md,notes.md" && inView(".picker .from").textContent === "before");
+    await until("its comparisons", () => all(".change-editor", inView(".changes-list")).length === 2);
+    expect(!inView(".changes-list").querySelector(".cm-revert") && !document.querySelector(`${VIEW} .session-chip`), "a commit's change offered to be put back, or to show only the session's");
+    one(".close", sideFront()!).click();
+    await until("the tab closed again", () => sideNames() === "README.md");
+    sign("files").click();
 
     // ⌘-click on a path with a line opens the file there.
     typeIn(term.textarea!, `clear && echo 'see notes.md:2'\r`);
@@ -1126,46 +1184,66 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     const { changes } = await files("changes", { folder: repo, session: { agent: alpha.agent, id: alpha.id } });
     expect(changes?.written?.join() === "notes.md", `Alpha wrote ${changes?.written}`);
 
+    // The strip's first button shows the folder's own tabs beside the pane, and the session's again; what the pane's program shows brings the session's back.
+    expect(sideNames() === "README.md,notes.md" && !$("side-scope").classList.contains("on"), `the session's tabs were ${sideNames()}`);
+    $("side-scope").click();
+    await until("the folder's tabs", () => $("side-scope").classList.contains("on") && sideNames() === "" && $("side").classList.contains("blank") && shared.panel.root === repo);
+    all(".side-row", $("files-tree")).find((row) => row.textContent?.includes("new.md"))!.click();
+    await until("a file among the folder's tabs", () => sideNames() === "new.md");
+    typeIn(term.textarea!, "noema-ade show notes.md:1\r");
+    await until("the session's tabs back", () => !$("side-scope").classList.contains("on") && sideFrontName() === "notes.md" && sideNames() === "README.md,notes.md");
+    $("side-scope").click();
+    await until("the folder's tabs kept", () => sideNames() === "new.md");
+    one(".close", sideFront()!).click();
+    $("side-scope").click();
+    await until("the session's tabs", () => !$("side-scope").classList.contains("on") && sideNames() === "README.md,notes.md");
+
+    sign("sessions").click();
+    expect(listed("sessions") && $("list-body").offsetParent !== null, "the sessions' list did not come back");
     sideClear();
     one(".close", pane.tab).click();
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
   ["Folders shows the folder the active pane works in: its tree, changes, links and the sessions that wrote a file in the list, its files in the middle with the keys for search and tabs, and the panes docked beside, where a pane's `show` lands, and Sessions puts all back", async () => {
-    $("new-shell").click();
+    newShell();
     await until("a shell", () => panes.at(-1)?.id != null);
     const pane = newest();
     const { term } = pane;
     typeIn(term.textarea!, `cd "$(dirname "$NOEMA_ADE_STORE")/repo" && clear\r`);
-    side();
-    await until("the pane's folder", () => $("files-root").title.endsWith("/repo"));
-    side(false);
+    await until("the pane's folder", () => $("files-pick").title.endsWith("/repo"));
     const box = (node: Element) => node.getBoundingClientRect();
     const foldered = () => document.body.classList.contains("foldered");
     try {
 
-    // The switch turns to Folders, which takes the folder the pane works in. The list holds its tree in place of the sessions.
+    // The switch turns to Folders, which takes the folder the pane works in, and to the list that view was left on: its tree.
     $("show-folders").click();
-    await until("the Folders view", () => foldered() && $("files-root").title.endsWith("/repo") && $("files-tree-column").parentElement === $("folder-bar"));
+    await until("the Folders view", () => foldered() && $("files-pick").title.endsWith("/repo") && listed("files"));
     expect($("views").dataset.view === "folders" && $("show-folders").classList.contains("on") && !$("show-shell").classList.contains("on"), "the switch did not turn to Folders");
     expect($("list-body").offsetParent === null && $("new-session").offsetParent === null, "the list still showed the sessions");
     const laid = () => Math.abs(box($("side")).left - box($("list")).right) <= 1 && Math.abs(box($("side")).right - box($("shell")).left) <= 1 && Math.abs(box($("shell")).right - innerWidth) <= 1;
     await until("the middle between the list and the panes", laid).catch((error) => {
       throw new Error(`${error.message}: the middle lies from ${box($("side")).left} to ${box($("side")).right}, the panes from ${box($("shell")).left}, the list to ${box($("list")).right}`);
     });
-    expect($("side-wide").offsetParent === null && $("side-tree-toggle").offsetParent === null, "the middle kept the side panel's own buttons");
+    expect($("side-wide").offsetParent === null && $("side-scope").offsetParent === null, "the middle kept the side panel's own buttons");
+    // The edge between the two drags what stands beside wider, here the panes, and a double click gives it its usual width.
+    const drag = (to: number) => ["pointerdown", "pointermove", "pointerup"].forEach((type, nth) => pointer($("board-edge"), type, [nth ? to : box($("board-edge")).left + 3, 300]));
+    const dock = box($("shell")).width;
+    drag(innerWidth - dock - 40);
+    expect(Math.abs(box($("shell")).width - dock - 40) <= 1 && laid(), `the edge left the panes ${box($("shell")).width} px wide, from ${dock}`);
+    $("board-edge").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(Math.abs(box($("shell")).width - 460) < 1 && laid(), `a double click left the panes ${box($("shell")).width} px wide`);
 
-    // The folder heads the list, and ⌘F, the key that searches the sessions, puts the files' filter in its place until it is left empty.
+    // The folder heads the list, and ⌘F puts the keys in the Search list, which finds a file by its name.
     await until("the tree", () => all(".side-row", $("files-tree")).some((row) => row.textContent?.includes("README.md")));
-    expect($("files-pick").offsetParent !== null && $("files-root").textContent === "repo" && $("files-filter").offsetParent === null, "the list was not headed by the folder alone");
-    expect($("files-seek").title === "Search files (⌘F)", `the search was labelled ${$("files-seek").title}`);
+    expect($("files-pick").offsetParent !== null && $("files-root").textContent === "repo", "the list was not headed by the folder");
     (document.activeElement as HTMLElement).blur();
     key("f", { metaKey: true });
-    await until("the filter in the folder's place", () => document.activeElement === $("files-filter") && $("files-pick").offsetParent === null);
-    $("files-filter").value = "notes";
-    $("files-filter").dispatchEvent(new Event("input", { bubbles: true }));
-    await until("the file found", () => all(".found-name .name", $("files-tree")).map((row) => row.textContent).join() === "notes.md");
-    key("Escape");
-    await until("the folder back", () => $("files-pick").offsetParent !== null && $("files-filter").offsetParent === null && all(".side-row", $("files-tree")).some((row) => row.textContent?.includes("README.md")));
+    await until("the Search list", () => listed("search") && document.activeElement === $("search-text"));
+    $("search-text").value = "notes";
+    $("search-text").dispatchEvent(new Event("input", { bubbles: true }));
+    await until("the file found", () => all("#search-found .found-name .name").map((row) => row.textContent).join() === "notes.md");
+    sign("files").click();
+    await until("the tree back", () => listed("files") && all(".side-row", $("files-tree")).some((row) => row.textContent?.includes("README.md")));
 
     // A file of the tree opens in the middle, its sign told by what it holds.
     const readme = all(".side-row", $("files-tree")).find((row) => row.textContent?.includes("README.md"))!;
@@ -1176,14 +1254,14 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the note in the middle", () => sideFrontName() === "notes.md");
 
     // Links: the note that links to it, each place under it with the link marked, and the session whose agent wrote it.
-    const tab = (name: string) => one(`#folder-tabs [data-tab="${name}"]`).click();
+    const tab = (name: string) => sign(name).click();
     tab("links");
-    await until("what links to it", () => $("files-tree-column").offsetParent === null && all(".side-row:not(.link-place) .name", $("folder-linked")).map((row) => row.textContent).join() === "README,Alpha" && all(".link-place mark", $("folder-linked")).length >= 2);
+    await until("what links to it", () => listed("links") && $("files-tree").offsetParent === null && $("links-file").textContent === "notes.md" && all(".side-row:not(.link-place) .name", $("folder-linked")).map((row) => row.textContent).join() === "README,Alpha" && all(".link-place mark", $("folder-linked")).length >= 2);
 
     // Changes: Source Control stages a file and takes it out again, as VS Code does, and a file opens as its comparison.
     tab("changes");
     const changed = await until("the changes in the list", () => all(".side-row", $("folder-source")).find((row) => row.textContent?.includes("new.md")));
-    expect(!$("source-branch").hidden && $("source-branch").textContent && one('#folder-tabs [data-tab="changes"] .count').textContent, "the branch or the count was not shown");
+    expect(!$("source-branch").hidden && $("source-branch").textContent && one(".count", sign("changes")).textContent && $("folder-compare").offsetParent !== null && $("files-fold").offsetParent === null, "the branch, the count or the list's own tool was not shown");
     changed.querySelector<HTMLElement>('.tool[title="Stage changes"]')!.click();
     const staged = await until("the file staged", () => all(".group-head", $("folder-source")).some((head) => head.textContent?.startsWith("Staged Changes")) ? all(".side-row", $("folder-source")).find((row) => row.textContent?.includes("new.md") && row.querySelector('.tool[title="Unstage changes"]')) : undefined);
     staged.querySelector<HTMLElement>('.tool[title="Unstage changes"]')!.click();
@@ -1199,18 +1277,31 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
 
     // The toggle at the window's corner hides the panes and brings them back.
     one(".side-toggle").click();
-    await until("the panes hidden", () => !document.body.classList.contains("docked") && getComputedStyle($("shell")).visibility === "hidden" && Math.abs(box($("side")).right - innerWidth) <= 1);
+    await until("the panes hidden", () => !document.body.classList.contains("beside") && getComputedStyle($("shell")).visibility === "hidden" && Math.abs(box($("side")).right - innerWidth) <= 1);
     expect(one(".side-toggle").closest("#side-strip"), "the toggle left the window's corner");
     one(".side-toggle").click();
-    await until("the panes back", () => document.body.classList.contains("docked") && laid());
+    await until("the panes back", () => document.body.classList.contains("beside") && laid());
 
-    // Sessions puts the panes back in the middle, with the pane's own panel, which took none of this.
+    // Sessions puts the panes back in the middle, with the pane's own panel, which took none of this, and the list that view was left on.
     $("show-shell").click();
-    await until("the Sessions view", () => !foldered() && $("files-tree-column").closest("#side") && Math.abs(box($("shell")).left - box($("list")).right) <= 1 && $("views").dataset.view === "shell");
+    await until("the Sessions view", () => !foldered() && listed("sessions") && Math.abs(box($("shell")).left - box($("list")).right) <= 1 && $("views").dataset.view === "shell");
     expect($("side").hidden && $("list-body").offsetParent !== null, "the side panel or the list did not come back as they were");
+    // The map is the sessions' own: it opens from their head, the switch still names Sessions, and its button goes back to the panes.
+    $("show-map").click();
+    expect($("shell").hidden && $("show-map").classList.contains("on") && $("show-shell").classList.contains("on") && $("views").dataset.view === "shell" && listed("sessions"), "the map did not open as the sessions' own");
+    $("show-map").click();
+    expect(!$("shell").hidden && !$("show-map").classList.contains("on") && !foldered(), "the map's button did not go back to the panes");
     side();
     expect(sideNames() === "", `the pane's own panel held ${sideNames()}`);
+    // Beside the panes the panel has a width of its own, which the same edge drags.
+    drag(innerWidth - 600);
+    expect(Math.abs(box($("side")).width - 600) < 1, `the edge left the panel ${box($("side")).width} px wide`);
+    // The panel, just shown, slides to its place beside the panes.
+    await until("the panel beside the panes", () => Math.abs(box($("shell")).right - box($("side")).left) <= 1);
+    $("board-edge").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(Math.abs(box($("side")).width - 560) < 1 && getComputedStyle($("board-edge")).display === "block", `a double click left the panel ${box($("side")).width} px wide`);
     side(false);
+    expect(getComputedStyle($("board-edge")).display === "none", "the edge stayed with nothing beside the panes");
 
     // The folder keeps its tabs for the next time, and for the next run where the page can keep anything.
     key("3", { ctrlKey: true, metaKey: true });
@@ -1231,7 +1322,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     while (sideTabs().length) one(".close", sideTabs()[0]).click();
     } finally {
       // The steps that follow start from the Sessions view, with the panes showing.
-      if (!document.body.classList.contains("docked")) one(".side-toggle").click();
+      if (!document.body.classList.contains("beside")) one(".side-toggle").click();
       $("show-shell").click();
     }
     await until("the Sessions view", () => !foldered());
@@ -1239,7 +1330,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
   ["a pane takes a Mac's editing keys, ⌘K clears it, ⌘T and ⌘D open where it works, and dropped files come as paths", async () => {
-    $("new-shell").click();
+    newShell();
     await until("a shell", () => panes.at(-1)?.id != null);
     const first = newest();
     const { term } = first;
@@ -1268,8 +1359,9 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the numbers", () => term.buffer.active.length > term.rows + 50);
     expect(!key("k", { metaKey: true }), "⌘K in the pane ran nothing");
     expect(term.buffer.active.length === term.rows, `the pane kept ${term.buffer.active.length - term.rows} lines of scrollback`);
-    expect(document.activeElement !== $("list-search"), "⌘K in the pane searched instead");
-    expect(!key("f", { metaKey: true }) && document.activeElement === $("list-search"), "⌘F did not search the sessions");
+    expect(document.activeElement !== $("search-text"), "⌘K in the pane searched instead");
+    expect(!key("f", { metaKey: true }) && document.activeElement === $("search-text"), "⌘F did not open the search");
+    sign("sessions").click();
     term.focus();
 
     key("t", { metaKey: true });
@@ -1293,7 +1385,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
   ["a pane answers what an agent asks of its terminal, and tells a program that asks of keys in full", async () => {
-    $("new-shell").click();
+    newShell();
     await until("a shell", () => panes.at(-1)?.id != null);
     const pane = newest();
     const { term } = pane;
@@ -1359,7 +1451,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
   ["⇧⌘F finds text in a pane, match by match, and ⎋ puts the bar away", async () => {
-    $("new-shell").click();
+    newShell();
     await until("a shell", () => panes.at(-1)?.id != null);
     const pane = newest();
     const { term } = pane;
@@ -1402,7 +1494,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
       "prints everything again": "draw() { [ $n -ge 2 ] && sleep 0.4; printf '\\033[2J\\033[3J\\033[H'; say 1; }",
     };
     for (const [does, draw] of Object.entries(programs)) {
-      $("new-shell").click();
+      newShell();
       await until("a shell", () => panes.at(-1)?.id != null);
       const pane = newest();
       const { term } = pane;
@@ -1453,7 +1545,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     // A shell at its prompt draws nothing at a new width. xterm.js left its
     // scrollbar where the view had been before the lines were wrapped again,
     // and the wheel scrolled from there, hundreds of lines away.
-    $("new-shell").click();
+    newShell();
     await until("a shell", () => panes.at(-1)?.id != null);
     const pane = newest();
     const { term } = pane;
@@ -1477,7 +1569,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
   ["a pane found again after ADE quit shows what its keeper kept, without answering the questions in it, and has the tabs of its side panel again", async () => {
-    $("new-shell").click();
+    newShell();
     await until("a shell", () => panes.at(-1)?.id != null);
     const first = newest();
     // The terminal answers the question once, and the answer shows as typed.
@@ -1510,7 +1602,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
   ["a shell run in the background leaves its tab, runs on after ADE quits, and takes a tab again", async () => {
-    $("new-shell").click();
+    newShell();
     await until("a shell", () => panes.at(-1)?.id != null);
     const first = newest();
     typeIn(first.term.textarea!, "clear; echo serving-$((6*7)); sleep 600\r");
@@ -1686,12 +1778,12 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     expect(!$("settings").hidden && $("settings-title").textContent === "Shortcuts", "⌘/ did not open the shortcuts");
     const cap = (label: string) =>
       one(".keycap", all("dt", $("key-list")).find((node) => node.textContent === label)!.nextElementSibling!);
-    cap("Session list").click();
+    cap("Sidebar").click();
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "t", code: "KeyT", metaKey: true, bubbles: true, cancelable: true }));
     expect($("key-note").textContent.includes("already"), "a key in use was taken");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "l", code: "KeyL", metaKey: true, bubbles: true, cancelable: true }));
     await until("the moved key kept", () => state.snapshot.shortcuts?.list === "mod+KeyL");
-    expect($("toggle-list").title.endsWith("(⌘L)"), `the button's title was ${$("toggle-list").title}`);
+    expect(cap("Sidebar").textContent === "⌘L", `the key read ${cap("Sidebar").textContent}`);
     $("close-settings").click();
     key("h", { metaKey: true });
     expect(document.body.classList.contains("listed"), "the old key still hid the list");
@@ -1699,7 +1791,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     expect(!document.body.classList.contains("listed"), "the new key did not hide the list");
     key("l", { metaKey: true });
     $("show-settings").click();
-    one(".reset", cap("Session list").parentElement!).click();
+    one(".reset", cap("Sidebar").parentElement!).click();
     await until("the key put back", () => !Object.keys(state.snapshot.shortcuts ?? {}).length);
     $("close-settings").click();
   }],
@@ -1842,8 +1934,8 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     $("profile-name").value = " Ada Lovelace ";
     $("profile-name").dispatchEvent(new Event("change"));
     await until("the name kept", () => state.snapshot.profile?.name === "Ada Lovelace");
-    const foot = `${$("footer-avatar").textContent} ${$("footer-name").textContent}`;
-    expect(foot === "AL Ada Lovelace", `the foot of the list read "${foot}"`);
+    const foot = `${$("footer-avatar").textContent} ${$("show-profile").title}`;
+    expect(foot === "AL Ada Lovelace", `the foot of the rail read "${foot}"`);
     const figure = (label: string) =>
       all("dt", $("profile-stats")).find((node) => node.textContent === label)?.previousElementSibling!.textContent;
     await until("the lifetime figure", () => figure("Lifetime tokens") === "7.0K");
@@ -1866,11 +1958,15 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
   }],
   ["a host of the ssh config shows in the list, and a click opens a shell on it in a tab", async () => {
     const row = () => one('[data-host="lab"]', $("host-list"));
-    expect(titles("host-list").join() === "lab" && one(".meta", row()).textContent === "me@lab.example:2222", `the hosts were ${titles("host-list")}`);
+    expect(hostNames().join() === "lab" && one(".meta", row()).textContent === "me@lab.example:2222", `the hosts were ${hostNames()}`);
     row().click();
     await until("the shell there", () => newest()?.host === "lab" && screenText(newest()).includes("reached lab"));
     const pane = newest();
     await until("its tab to name the host", () => pane.title.textContent === "lab" && pane.host === "lab");
+    // Hosts is a list of its own on the rail, where the shell stands under its host.
+    sign("hosts").click();
+    expect(listed("hosts") && row().offsetParent !== null && row().nextElementSibling?.matches(".node.leaf"), "the Hosts list did not show the shell under its host");
+    sign("sessions").click();
     await until("no files of this machine for it", () => one(".corner-tools").hidden);
     // It is kept with its host, so the next run reaches the host again.
     await until("the pane kept with its host", async () => (await snapshot()).panes.open.some((item) => item.kind === "shell" && item.host === "lab"));
@@ -1910,7 +2006,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     $("host-folder").value = "~/work";
     $("host-save").click();
     await until("the host kept", () => state.snapshot.hosts?.some((host) => host.name === "Bench" && host.folder === "~/work" && !host.config));
-    expect($("host-form").hidden && rows() === "Bench,lab" && titles("host-list").join() === "Bench,lab", `the hosts were ${rows()}`);
+    expect($("host-form").hidden && rows() === "Bench,lab" && hostNames().join() === "Bench,lab", `the hosts were ${rows()}`);
     tool("Bench", "Test").click();
     await until("its answer", () => one('#hosts-table [data-host="Bench"]').querySelector(".note.reached")?.textContent!.startsWith("Answered in "));
     tool("Bench", "Edit").click();
@@ -1937,10 +2033,10 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     expect($("host-name").disabled && !$("host-password").disabled && $("host-form-title").textContent === "lab · ssh config", "the config's host could be renamed");
     $("host-cancel").click();
     tool("lab", "Hide").click();
-    await until("lab out of the lists", () => !titles("host-list").includes("lab") && rows() === "" && $("hosts-hidden").textContent === "1 hidden");
+    await until("lab out of the lists", () => !hostNames().includes("lab") && rows() === "" && $("hosts-hidden").textContent === "1 hidden");
     $("hosts-hidden").click();
     all("button", one('#hosts-table [data-host="lab"]')).find((node) => node.textContent === "Show")!.click();
-    await until("lab back", () => titles("host-list").join() === "lab" && $("hosts-hidden").hidden);
+    await until("lab back", () => hostNames().join() === "lab" && $("hosts-hidden").hidden);
     $("close-settings").click();
   }],
   ["a host's password is kept in the Keychain, opens the host unasked, and is forgotten", async () => {
@@ -1997,40 +2093,40 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
   ["the list's parts move by a drag and from their menu, and one taken out comes back", async () => {
     const order = () => all("#list-body .part").filter((node) => !node.hidden).map((node) => node.dataset.part).join();
     const rightClick = (node: Element) => node.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 200 }));
-    expect(order() === "open,hosts,tree,scheduled", `the parts were ${order()}`);
-    // Domains' heading, dragged to above Hosts, shows where it would land and lands there.
-    const [from, hosts] = [centre(one(".fold", $("tree-head"))), $("hosts-head").getBoundingClientRect()];
-    pointer(one(".fold", $("tree-head")), "pointerdown", from);
+    expect(order() === "open,tree,scheduled", `the parts were ${order()}`);
+    // Scheduled's heading, dragged to above Domains, shows where it would land and lands there.
+    const [from, domains] = [centre(one(".fold", $("scheduled-head"))), $("tree-head").getBoundingClientRect()];
+    pointer(one(".fold", $("scheduled-head")), "pointerdown", from);
     pointer(document.body, "pointermove", [from[0], from[1] - 10]);
-    pointer(document.body, "pointermove", [from[0], hosts.top]);
-    expect(one('.part[data-part="hosts"]').classList.contains("before") && one('.part[data-part="tree"]').classList.contains("moving"), "the drag showed no place to land");
-    pointer(document.body, "pointerup", [from[0], hosts.top]);
-    expect(order() === "open,tree,hosts,scheduled" && !document.querySelector(".part.before, .part.moving"), `after the drag the parts were ${order()}`);
-    const top = (id: "tree" | "host-list") => $(id).getBoundingClientRect().top;
+    pointer(document.body, "pointermove", [from[0], domains.top]);
+    expect(one('.part[data-part="tree"]').classList.contains("before") && one('.part[data-part="scheduled"]').classList.contains("moving"), "the drag showed no place to land");
+    pointer(document.body, "pointerup", [from[0], domains.top]);
+    expect(order() === "open,scheduled,tree" && !document.querySelector(".part.before, .part.moving"), `after the drag the parts were ${order()}`);
+    const top = (id: "tree" | "routine-list") => $(id).getBoundingClientRect().top;
     // It glides to its place.
-    await until("the domains above the hosts", () => top("tree") < top("host-list"));
+    await until("the routines above the domains", () => top("routine-list") < top("tree"));
 
     // A press that goes nowhere still folds a part.
-    one(".fold", $("hosts-head")).click();
-    expect($("host-list").hidden && $("hosts-head").classList.contains("folded"), "a click on the heading did not fold its part");
-    one(".fold", $("hosts-head")).click();
-    expect(!$("host-list").hidden, "a second click did not unfold it");
+    one(".fold", $("scheduled-head")).click();
+    expect($("routine-list").hidden && $("scheduled-head").classList.contains("folded"), "a click on the heading did not fold its part");
+    one(".fold", $("scheduled-head")).click();
+    expect(!$("routine-list").hidden, "a second click did not unfold it");
 
     // The heading's menu moves the part too, and takes it out.
-    rightClick($("hosts-head"));
-    expect(offered().startsWith("Move up,") && offered().endsWith("Open,Domains,Hosts,Scheduled,Reset"), `the menu offered ${offered()}`);
-    choose("Move up");
-    expect(order() === "open,hosts,tree,scheduled", `after the menu the parts were ${order()}`);
+    rightClick($("scheduled-head"));
+    expect(offered().includes("Move down") && offered().endsWith("Open,Scheduled,Domains,Reset"), `the menu offered ${offered()}`);
+    choose("Move down");
+    expect(order() === "open,tree,scheduled", `after the menu the parts were ${order()}`);
     // The button on the heading opens the same menu.
-    one(".more", $("hosts-head")).click();
-    expect(offered().includes("Move down") && offered().endsWith("Open,Hosts,Domains,Scheduled"), `the heading's button offered ${offered()}`);
-    choose("Hosts");
-    expect(order() === "open,tree,scheduled" && !$("parts-hidden").hidden && $("parts-hidden").textContent === "1 hidden", `with Hosts taken out the parts were ${order()}`);
+    one(".more", $("scheduled-head")).click();
+    expect(offered().includes("Move up") && offered().endsWith("Open,Domains,Scheduled"), `the heading's button offered ${offered()}`);
+    choose("Scheduled");
+    expect(order() === "open,tree" && !$("parts-hidden").hidden && $("parts-hidden").textContent === "1 hidden", `with Scheduled taken out the parts were ${order()}`);
     // It comes back from the line that says one is out.
     $("parts-hidden").click();
-    expect(one('.side-menu .item[aria-checked="false"] .label').textContent === "Hosts", "the menu did not show Hosts as taken out");
-    choose("Hosts");
-    expect(order() === "open,hosts,tree,scheduled" && $("parts-hidden").hidden, `with Hosts back the parts were ${order()}`);
+    expect(one('.side-menu .item[aria-checked="false"] .label').textContent === "Scheduled", "the menu did not show Scheduled as taken out");
+    choose("Scheduled");
+    expect(order() === "open,tree,scheduled" && $("parts-hidden").hidden, `with Scheduled back the parts were ${order()}`);
   }],
   ["the monitor reads a host over ssh, and comes back to this machine", async () => {
     one('[data-host="lab"] [title="Monitor"]', $("host-list")).click();
@@ -2305,7 +2401,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     row("picker-list", "Gamma")!.click();
     one("form", $("picker")).requestSubmit();
     await until("Gamma in Memory", () => leaves().includes("Gamma") && $("picker").hidden);
-    $("new-shell").click();
+    newShell();
     await until("a shell", () => panes.at(-1)?.id != null);
     one('[aria-label="Read as a chat"]', leaf("Gamma")).click();
     const pane = await until("Gamma's chat", () => (panes as TermPane[]).find((open) => open.title.textContent === "Gamma" && open.chat));
@@ -2855,7 +2951,9 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("a new agy", () => pane.id !== null && pane.id !== first);
     await until("what agy runs with", () => runsWith(chat) === "Gemini 4 Neon,High,Auto");
     await until("the ID agy chose", () => pane.key === "antigravity/6b4c3a20-0000-4000-8000-00000000000c");
-    expect(!all(".you [aria-label]", chat).length, "Antigravity offered something it cannot do");
+    // Its message offers a copy, drawn once the row is near, and neither a fork nor its files put back.
+    const offers = all(".you [aria-label]", chat).map((node) => node.getAttribute("aria-label")).filter((label) => label !== "Copy").join();
+    expect(!offers, `Antigravity offered what it cannot do: ${offers}`);
     await until("its edit", () => asked(chat)?.textContent!.startsWith("Allow Edit · notes.txt?"));
     answer(chat, "Allow");
     await until("its command", () => asked(chat)?.textContent!.startsWith("Allow Run · cat notes.txt?"));
@@ -2937,7 +3035,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     $("close-settings").click();
   }],
   ["Web shows the pages a pane serves: the port a program it started listens on, in a frame beside it", async () => {
-    $("new-shell").click();
+    newShell();
     await until("a shell", () => panes.at(-1)?.id != null);
     const pane = newest();
     await until("the shell's prompt", () => screenText(0).includes("$"));
@@ -2997,7 +3095,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
   ["`noema-ade` in a pane shows a file in the pane's own panel, marks what it opens while the person is away but drops the page of a server stopped meanwhile, leaves another pane's panel alone, and runs, reads and stops a server, and refuses a pane that is gone", async () => {
-    $("new-shell").click();
+    newShell();
     await until("a shell", () => panes.at(-1)?.id != null);
     const pane = newest();
     const term = pane.term;
@@ -3037,7 +3135,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
 
     // What one pane's agent opens while another pane has the keys goes to its own panel, and the panel on screen stays the other's.
     typeIn(term.textarea!, "clear; sleep 1; noema-ade show README.md\r");
-    $("new-shell").click();
+    newShell();
     const other = await until("another shell", () => (newest() !== pane && newest().id != null ? newest() : null));
     await until("the other pane's empty panel", () => state.active === other && sideNames() === "");
     await until("its answer", () => flat().includes("Opened in this pane's side panel"), 15000);

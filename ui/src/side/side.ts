@@ -1,41 +1,54 @@
 // The side panel beside the terminal, as in Claude's and Codex's desktop
 // apps. Each pane keeps a panel of its own: tabs of files, of the changes of
 // the repository it works in, and of the pages it serves, which it and its
-// agent open. The window shows the active pane's, with the tree of the folder
-// that pane works in, and asks the core again every few seconds while it
-// shows. Its strip is laid out as a group's: the tree's toggle, the tabs and
-// a button for one more, then filling the window and the panel's own toggle.
-// `file.ts`, `changes.ts` and `web.ts` make the tabs, and `tree.ts` draws the tree.
+// agent open. The window shows the active pane's, or, as the strip's first
+// button asks, the tabs of the folder that pane works in. Its strip is laid
+// out as a group's: that button, the tabs and a button for one more, then
+// filling the window and the panel's own toggle. `file.ts`, `changes.ts` and
+// `web.ts` make the tabs.
 //
 // In the Folders view the same panel is the window's middle: it shows the
-// panel of a folder, which keeps to that folder whichever pane is active, the
-// panes dock beside it, and the tree stands in the list at the left with the
-// parts `folders.ts` draws.
+// panel of a folder, which keeps to that folder whichever pane is active, and
+// the panes dock beside it.
+//
+// The lists about a folder, which `folders.ts` draws beside the rail, are
+// drawn for the panel on screen in either view, and open their files in it.
+// The core is asked again every few seconds for what shows.
 
-import { makeChanges } from "./changes";
+import { type ChangesView, makeChanges } from "./changes";
 import { $, dragging, el, keep, kept } from "../shared/dom";
 import { filesChanged, type FileView, makeFile, openFile, saveFile, toggleReading } from "./file";
-import { drawBar, refreshBar, setupBar, showTab } from "./folders";
+import { drawBar, listing, refreshBar, setupBar } from "./folders";
 import { menu, menuItem, menuRule } from "../shared/menu";
-import { type Context, files, type KeptView, onChanges, type Panel, setChanges, shared, type SideLent, type View } from "./panel";
+import { type Context, files, type KeptView, onChanges, type Panel, rootOf, setChanges, shared, type SideLent, type View } from "./panel";
 import { inside, parentOf, shortPath } from "../shared/path";
 import { look, watch } from "../settings/theme";
 import { channels, HEX } from "../terminal/turn";
-import { drawTree, markActive, refreshTree, seek, setupTree, treeChanged, treeFollow } from "./tree";
+import { drawTree, markActive, refreshTree, setupTree, treeChanged, treeFollow } from "./tree";
 import { makePage, type PageView, setupWeb } from "./web";
 
 /** Milliseconds between the panel's looks while it shows. The self-test shortens it. */
 export const sideTiming = { every: 2500 };
-const WIDTHS = [320, 560, 1400]; // The narrowest, usual and widest the panel is dragged to.
-const WIDE = 620; // The narrowest the panel shows the tree beside a tab.
-const DOCKS = [320, 460, 900]; // The narrowest, usual and widest the panes dock beside a folder's files.
+/**
+ * The board beside the middle: the panel beside the panes, and in the Folders
+ * view the panes beside a folder's files. Each has the narrowest, usual and
+ * widest it is dragged to, the least it leaves the middle, and its width,
+ * kept under `name`.
+ */
+const BESIDES = {
+  panel: { sizes: [320, 560, 1400], middle: 240, name: "side-width", width: 0 },
+  panes: { sizes: [320, 460, 900], middle: 420, name: "dock-width", width: 0 },
+};
+for (const beside of Object.values(BESIDES)) beside.width = Number(kept(beside.name)) || beside.sizes[1];
 const RECENT_MOST = 8; // The most folders kept to choose from again.
+const COUNT_EVERY = 4; // The looks between two readings of a folder's repository while no list of it shows, for the count on the rail.
 
 const state = {
   open: false, // Whether the panel shows.
   wide: false, // Whether the panel fills the window, in place of the terminal.
-  tree: kept("side-tree") !== "hidden", // Whether a wide panel shows the tree beside the tab in front.
+  folder: kept("side-scope") === "folder", // Whether the panel beside the panes shows the tabs of the folder the active pane works in, not the pane's own.
   timer: 0,
+  looks: 0, // Counts the looks taken while nothing shows.
 };
 const panels = new Map<number | null, Panel>(); // Each pane's panel by the pane's number, and under null the one of no pane.
 const expanded = new Map<string, string>(); // Folders written from `~`, in full.
@@ -57,7 +70,7 @@ export interface Where {
 }
 
 function makePanel(owner: number | null): Panel {
-  const panel = { owner, tabs: [], front: null, node: el("div", { className: "side-board", hidden: true }), context: null, changes: null, pinned: false, picking: false };
+  const panel = { owner, tabs: [], front: null, node: el("div", { className: "side-board", hidden: true }), context: null, changes: null, pinned: false };
   $("side-boards").append(panel.node);
   return panel;
 }
@@ -85,32 +98,46 @@ function folderPanel(root: string, quiet = false) {
 const foldered = () => document.body.classList.contains("foldered");
 /** Whether the panel is on the page: opened beside the panes, or as the Folders view's middle. */
 const shown = () => state.open || foldered();
-const panelFor = (where: Where) => where.panel ?? (where.owner !== undefined ? panelOf(where.owner) : foldered() ? shared.panel : panelOf(shared.lent.activePane()));
+/** Where a tab opens: where told, or else in a folder's panel while one is on screen, as the person opens it there, or in the active pane's. */
+const panelFor = (where: Where) => where.panel ?? (where.owner !== undefined ? panelOf(where.owner) : shared.panel.root !== undefined ? shared.panel : panelOf(shared.lent.activePane()));
 /** Whether the person can see the panel now. */
 const visible = () => foldered() || (state.open && document.body.classList.contains("on-shell"));
 
 // Showing the panel
 
-/** Draws the panel as it is: the active pane's tabs, the one in front, the tree, and whether it fills the window. */
-function arrange() {
-  const panel = shared.panel;
+/** Gives the board beside the middle the width `value`, or shows it at its own, within what it and the middle allow. */
+function besideAt(value?: number) {
+  const beside = BESIDES[foldered() ? "panes" : "panel"];
+  const [least, , most] = beside.sizes;
+  const width = Math.round(Math.min(most, Math.max(least, Math.min(innerWidth - beside.middle, value ?? beside.width))));
+  if (value !== undefined) beside.width = width;
+  document.body.style.setProperty("--beside", `${width}px`);
+  return beside;
+}
+
+/** Places the two boards as the view has them: which stands beside the other and how wide, and whether the panel fills the window. */
+export function sidePlace() {
+  if (!shared.lent) return;
   const inFolders = foldered();
   if (!state.open) state.wide = false;
-  document.body.classList.toggle("sided", state.open && !inFolders);
+  document.body.classList.toggle("beside", inFolders ? shared.lent.docked() : state.open);
   document.body.classList.toggle("side-wide", state.wide && !inFolders);
+  besideAt();
   $("side").hidden = !shown();
-  // With no tab, the Folders view's middle says what to do next: search, or with no folder open one.
-  $("side").classList.toggle("blank", inFolders && !panel.front);
-  $("side").classList.toggle("unrooted", inFolders && !panel.root);
-  // The tree stands in the list at the left in the Folders view, and in the panel beside the panes.
-  const column = $("files-tree-column");
-  const home = inFolders ? $("folder-bar") : $("side").querySelector<HTMLElement>(".side-main")!;
-  if (column.parentElement !== home) {
-    if (inFolders) $("folder-tabs").after(column);
-    else home.append(column);
-    drawTree();
-  }
+}
+
+/** Draws the panel as it is: the tabs on screen, the one in front, whose they are, and whether it fills the window. */
+function arrange() {
+  const panel = shared.panel;
+  sidePlace();
+  // With no tab, the panel says what to do next: find a file, or with no folder open one.
+  $("side").classList.toggle("blank", !panel.front);
+  $("side").classList.toggle("unrooted", !rootOf(panel));
   $("side-wide").classList.toggle("on", state.wide);
+  // Beside the panes, the strip's first button says whose tabs show, and is marked while a tab of the session's waits unseen behind the folder's.
+  $("side-scope").classList.toggle("on", state.folder);
+  $("side-scope").setAttribute("aria-pressed", String(state.folder));
+  markScope();
   const tabs = $("side-tabs");
   if (tabs.children.length !== panel.tabs.length || panel.tabs.some((view, at) => tabs.children[at] !== view.tab)) tabs.replaceChildren(...panel.tabs.map((view) => view.tab));
   // What is in front and in sight has been seen.
@@ -126,36 +153,20 @@ function arrange() {
     view.tab.setAttribute("aria-selected", String(front));
   }
   panel.front?.tab.scrollIntoView({ block: "nearest", inline: "nearest" });
-  layout();
   markActive();
   document.dispatchEvent(new CustomEvent("ade-side"));
   keep("side", state.open ? "shown" : "hidden");
-  clearInterval(state.timer);
   drawBar();
-  if (!shown()) return;
+  clearInterval(state.timer);
   state.timer = window.setInterval(refresh, sideTiming.every);
-  refresh();
+  if (seen()) refresh();
 }
 
-/** Lays the panel out by its width: the tab in front and the tree side by side, or one at a time. With no tab, the tree alone. */
-function layout() {
-  const panel = shared.panel;
-  const thin = $("side").clientWidth < WIDE;
-  // In the Folders view the tree is not the panel's.
-  const tree = !foldered() && (!panel.front || (thin ? panel.picking : state.tree));
-  $("side").classList.toggle("tree-only", tree && (thin || !panel.front));
-  $("side").classList.toggle("no-tree", !tree && !foldered());
-  $("side-tree-toggle").classList.toggle("on", tree);
-}
+/** Marks the strip's first button while a tab of the active session waits unseen behind its folder's. */
+const markScope = () => $("side-scope").classList.toggle("unseen", state.folder && !foldered() && unseenIn(shared.lent.activePane()));
 
-/** Shows or hides the tree: beside the tab in front in a wide panel, in its place in a narrow one. */
-function toggleTree() {
-  const panel = shared.panel;
-  if ($("side").clientWidth < WIDE) panel.picking = !panel.picking;
-  else keep("side-tree", (state.tree = !state.tree) ? "shown" : "hidden");
-  layout();
-  refresh();
-}
+/** Whether the panel or a list about its folder is on screen, to read the folder for. */
+const seen = () => shown() || listing();
 
 /** Opens the panel, bringing the terminal into view. */
 function open() {
@@ -195,7 +206,6 @@ function front(view: View) {
   }
   const changed = panel.front !== view;
   panel.front = view;
-  panel.picking = false;
   if (panel === shared.panel) arrange();
   if (changed) shared.changed(panel);
 }
@@ -218,10 +228,15 @@ function close(view: View) {
 
 /** Shows a tab just opened: to the person, or `quiet`, marked until they look at it. */
 function present(view: View, where: Where) {
+  // A tab of the active session's own, while its folder's show in their place.
+  const behind = view.home !== shared.panel && view.home === panelOf(shared.lent.activePane());
+  // What a session shows the person comes before its folder's tabs.
+  if (!where.quiet && behind) scopeTo(false);
   if (!where.quiet) return open();
   if (view.home === shared.panel && view.home.front === view && visible()) return;
   view.unseen = true;
   if (view.home === shared.panel) arrange();
+  else if (behind) markScope();
   shared.changed(view.home);
 }
 
@@ -233,8 +248,10 @@ const hostOf = (panel: Panel) => ({
 /** Shows the changes of the folder a pane works in, in a tab of its panel. */
 export function openChanges(where: Where = {}) {
   const panel = panelFor(where);
-  front(panel.tabs.find((view) => view.kind === "changes") ?? makeChanges(panel, hostOf(panel)));
-  present(panel.front!, where);
+  const view = (panel.tabs.find((tab) => tab.kind === "changes") as ChangesView) ?? makeChanges(panel, hostOf(panel));
+  front(view);
+  present(view, where);
+  return view;
 }
 
 /** Shows the page at `address` in a tab of a pane's panel: the tab that shows that server's pages, or one more. */
@@ -253,31 +270,14 @@ function newPage() {
   shared.panel.front!.face.focus();
 }
 
-/** Puts the keys in the tree's filter, as ⌘P does. */
-export function focusFilter() {
-  open();
-  if (foldered()) {
-    shared.lent.showList();
-    showTab("files");
-  } else shared.panel.picking = state.tree = true;
-  layout();
-  refresh();
-  seek();
-}
+/** Puts the keys in the Search list, which finds a file by its name. */
+export const focusFilter = () => shared.lent.showList("search");
 
 const frontFile = () => (shared.panel.front?.kind === "file" ? (shared.panel.front as FileView) : undefined);
 /** Saves the file in front. */
 export const saveDoc = () => saveFile(frontFile());
 /** Reads or edits the Markdown file in front. */
 export const readingDoc = () => toggleReading(frontFile());
-
-/** What the tree's toggle and its key do: open the panel on the tree, or show and hide the tree. */
-export function toggleFiles() {
-  if (foldered()) return focusFilter();
-  if (state.open) return toggleTree();
-  shared.panel.picking = state.tree = true;
-  open();
-}
 
 /** What the key for the changes does: show them, or hide the panel that has them in front. */
 export const toggleChanges = () => (state.open && !foldered() && shared.panel.front?.kind === "changes" ? toggleSide() : openChanges());
@@ -313,9 +313,8 @@ const TAB_KEYS: Record<string, () => unknown> = {
 /**
  * What a shortcut does while the keys are in the panel: `undefined` when they
  * are not or it is not the panel's, `null` to leave the key to an editor
- * there, else what to do. ⌘F finds in an editor, or else puts the keys in
- * the tree's filter, and the keys for tabs close, cycle and pick the panel's
- * own.
+ * there, else what to do. ⌘F finds in an editor, or else opens the Search
+ * list, and the keys for tabs close, cycle and pick the panel's own.
  */
 export function sideKey(target: Element | null, action: string | null): (() => unknown) | null | undefined {
   if (!target?.closest?.("#side")) return undefined;
@@ -364,8 +363,11 @@ async function contextOf(panel: Panel) {
  */
 export function sideFollow() {
   if (!shared.lent) return;
-  const panel = foldered() ? folderPanel(folders.shown) : panelOf(shared.lent.activePane());
-  if (panel === shared.panel) return;
+  const own = panelOf(shared.lent.activePane());
+  // With no pane, the lists are about the folder the Folders view shows.
+  if (own.owner === null && folders.shown) follow(own, { root: folders.shown, session: null }, true);
+  const panel = foldered() ? folderPanel(folders.shown) : state.folder && beside(own) ? folderPanel(beside(own)) : own;
+  if (panel === shared.panel) return markScope();
   shared.panel.node.hidden = true;
   shared.panel = panel;
   panel.node.hidden = false;
@@ -374,17 +376,40 @@ export function sideFollow() {
   arrange();
 }
 
+/** The folder whose tabs stand beside the pane `own` is the panel of: the one the Folders view shows while it holds the pane's, or else the pane's own. */
+function beside(own: Panel) {
+  const root = rootOf(own);
+  return folders.shown && (!root || inside(root, folders.shown)) ? folders.shown : root;
+}
+
+/** Shows the folder's tabs beside the panes, or the active session's own, and keeps the choice. */
+async function scopeTo(folder: boolean) {
+  keep("side-scope", (state.folder = folder) ? "folder" : "session");
+  // The folder is the one the pane works in, which a pane just opened has yet to tell.
+  if (folder) await contextOf(panelOf(shared.lent.activePane()));
+  if (folder && beside(panelOf(shared.lent.activePane()))) remember(beside(panelOf(shared.lent.activePane())), false);
+  sideFollow();
+  arrange();
+}
+
 // The Folders view
 
 /** Shows `root` in the Folders view, `quiet` when another program asked for it, so Git waits to be asked. */
 function openFolder(root: string, quiet = false) {
-  folders.shown = root;
-  folders.recent = [root, ...folders.recent.filter((other) => other !== root)].slice(0, RECENT_MOST);
+  remember(root, true);
   const panel = folderPanel(root, quiet);
   if (!quiet && panel.context?.quiet) panel.context = { ...panel.context, quiet: false };
   keepFolders();
   sideFollow();
   return panel;
+}
+
+/** Counts `root` the latest of the folders whose tabs are kept, and with `shown` the one the Folders view shows. */
+function remember(root: string, shown: boolean) {
+  if (shown) folders.shown = root;
+  folders.recent = [root, ...folders.recent.filter((other) => other !== root)].slice(0, RECENT_MOST);
+  // The one shown is kept whatever else was opened since.
+  if (folders.shown && !folders.recent.includes(folders.shown)) folders.recent[RECENT_MOST - 1] = folders.shown;
 }
 
 /** Keeps the folders shown, and each one's tabs, for the next run. */
@@ -415,18 +440,25 @@ export function sideMiddle(root: string | null): Where | null {
   return root && within && inside(root, within) ? { panel: folderPanel(within) } : null;
 }
 
-/** Offers the folders to show: those shown before, those the open panes work in, and any other. */
-function folderMenu() {
-  const others = [...new Set([...folders.recent, ...shared.lent.paneFolders().map((folder) => expanded.get(folder) ?? folder)])].filter((root) => root !== folders.shown);
+/**
+ * Offers the folders to show, under `anchor`: those shown before, those the
+ * open panes work in, and any other. A folder chosen is the person's own
+ * choice, not a session's, so it shows in the Folders view.
+ */
+function folderMenu(anchor: HTMLElement) {
+  const on = rootOf(shared.panel);
+  const others = [...new Set([...folders.recent, ...shared.lent.paneFolders().map((folder) => expanded.get(folder) ?? folder)])].filter((root) => root !== on);
   const pick = async (root: string) => {
     const context = await whole({ root, session: null });
-    if (context) openFolder(context.root);
+    if (!context) return;
+    shared.lent.showFolders();
+    openFolder(context.root);
   };
-  menu($("files-pick"), [
+  menu(anchor, [
     ...others.map((root) => menuItem(shortPath(root), () => pick(root))),
     others.length ? menuRule() : null,
     menuItem("Choose…", async () => {
-      const chosen = await shared.lent.choose(folders.shown || "~");
+      const chosen = await shared.lent.choose(on || "~");
       if (chosen) pick(chosen);
     }),
   ]);
@@ -482,17 +514,25 @@ async function refresh() {
 
 async function lookAgain() {
   const panel = shared.panel;
-  if (!shown() || document.hidden) return;
+  if (document.hidden) return;
+  // With no list of the folder on screen its repository is read only now and then, for the count on the rail, and with nothing of it on screen, nothing else is.
+  const showing = seen();
+  const counting = state.looks++ % COUNT_EVERY === 0;
+  if (!showing && !counting) return;
   // A file opened from elsewhere keeps its own folder until another pane is chosen.
-  if (!panel.pinned && panel.owner !== null) {
-    const context = await whole(await shared.lent.context(panel.owner).catch(() => null));
+  const own = foldered() ? panel : panelOf(shared.lent.activePane());
+  if (!own.pinned && own.owner !== null) {
+    const context = await whole(await shared.lent.context(own.owner).catch(() => null));
     // A file opened from elsewhere meanwhile holds the panel to its own folder.
-    if (!panel.pinned) follow(panel, context);
+    if (!own.pinned) follow(own, context);
   }
-  const [coloured] = await Promise.all([panel.front?.refresh(), refreshTree(), refreshBar()]);
+  // Beside the panes, a folder's tabs are those of the folder the pane works in now.
+  sideFollow();
+  if (panel !== shared.panel) return;
+  const [coloured] = await Promise.all([shown() ? panel.front?.refresh() : null, refreshTree(), refreshBar(counting)]);
   // The tree is coloured by the uncommitted changes, which a tab of changes reads only while it compares those.
   const context = panel.context;
-  if (coloured === true || !context || context.quiet) return;
+  if (coloured === true || !showing || !context || context.quiet) return;
   const reply = await files("changes", { folder: context.root, session: null }).catch(() => null);
   if (reply && context === panel.context) setChanges(panel, reply.changes ?? null);
 }
@@ -520,12 +560,15 @@ export async function openTarget(path: string, line: number | null = null, colum
     await openFile(panel, path, { line, column });
     return;
   }
-  const panel = panelFor(where);
+  let panel = panelFor(where);
+  // Beside a pane, a folder's tabs are of what lies in that folder; anything else is the pane's own to show.
+  if (panel.root !== undefined && !where.panel && (!inside(path, panel.root) || (listed && !listed.missing))) panel = panelOf(shared.lent.activePane());
+  // A folder shows as the tree of the Files list.
   if (listed && !listed.missing) {
     follow(panel, { root: listed.folder, session: null, quiet: outside }, true);
-    panel.picking = state.tree = true;
-    if (!where.quiet) open();
-    if (panel === shared.panel) arrange();
+    if (where.quiet || panel !== panelOf(shared.lent.activePane())) return;
+    if (panel !== shared.panel) scopeTo(false);
+    shared.lent.showList("files");
     return;
   }
   if (!where.quiet) open();
@@ -614,6 +657,8 @@ export function setupSide(given: SideLent) {
   shared.front = front;
   shared.close = close;
   shared.refresh = refresh;
+  shared.reveal = open;
+  shared.compare = (commit) => openChanges().compare(commit);
   shared.trust = trust;
   shared.inFolders = (path) => {
     shared.lent.showFolders();
@@ -653,36 +698,22 @@ export function setupSide(given: SideLent) {
     filesChanged(panel);
   });
   setupBar(() => openChanges());
-  $("files-pick").addEventListener("click", () => foldered() && folderMenu());
+  $("files-pick").addEventListener("click", () => folderMenu($("files-pick")));
   $("blank-search").addEventListener("click", focusFilter);
   $("blank-changes").addEventListener("click", () => openChanges());
-  $("blank-choose").addEventListener("click", folderMenu);
+  $("blank-choose").addEventListener("click", () => folderMenu($("blank-choose")));
 
-  // The panes docked beside a folder's files drag wider from their left edge.
-  let dock = Number(kept("dock-width")) || DOCKS[1];
-  const setDock = (value: number) => {
-    dock = Math.round(Math.min(DOCKS[2], Math.max(DOCKS[0], Math.min(innerWidth - 420, value))));
-    document.body.style.setProperty("--dock", `${dock}px`);
+  // The board beside the middle drags wider from its left edge. That moves only the layout; the choice is kept on letting go.
+  const keepBeside = (value?: number) => {
+    const beside = besideAt(value);
+    keep(beside.name, beside.width);
   };
-  setDock(dock);
-  dragging($("dock-edge"), (event) => setDock(innerWidth - event.clientX), () => keep("dock-width", dock));
-  $("dock-edge").addEventListener("dblclick", () => (setDock(DOCKS[1]), keep("dock-width", dock)));
-  $("side-tree-toggle").addEventListener("click", toggleFiles);
+  dragging($("board-edge"), (event) => besideAt(innerWidth - event.clientX), () => keepBeside());
+  $("board-edge").addEventListener("dblclick", () => keepBeside(besideAt().sizes[1]));
+  $("side-scope").addEventListener("click", () => scopeTo(!state.folder));
   $("side-add").addEventListener("click", () => menu($("side-add"), [menuItem("Changes", () => openChanges()), menuItem("File…", focusFilter), menuItem("Page", newPage)]));
   $("side-wide").addEventListener("click", widen);
   document.addEventListener("visibilitychange", () => refresh());
-  new ResizeObserver(layout).observe($("side"));
-
-  // The panel's width drags from its left edge. That moves only the layout; the choice is kept on letting go.
-  const [least, usual, most] = WIDTHS;
-  let width = Number(kept("side-width")) || usual;
-  const setWidth = (value: number) => {
-    width = Math.round(Math.min(most, Math.max(least, Math.min(innerWidth - 240, value))));
-    document.body.style.setProperty("--side", `${width}px`);
-  };
-  setWidth(width);
-  dragging($("side-edge"), (event) => setWidth(innerWidth - event.clientX), () => keep("side-width", width));
-  $("side-edge").addEventListener("dblclick", () => (setWidth(usual), keep("side-width", width)));
   drawTree();
 }
 
@@ -698,5 +729,6 @@ export function restoreSide() {
   } catch {
     // Folders kept in a way this ADE does not read start empty.
   }
-  if (state.open) arrange();
+  sideFollow();
+  arrange();
 }

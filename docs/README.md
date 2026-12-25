@@ -1,10 +1,10 @@
 # Documentation
 
 - [Design](design/README.md): what Noema ADE, the agent-centric development environment, does, and why. Principles, model and later.
-  - [Window](design/window.md): the list, the views, keys and the map
+  - [Window](design/window.md): the rail and its lists, the views, keys and the map
   - [Sessions](design/sessions.md): starting, finding, naming, state and quitting
   - [Terminal](design/terminal.md): tabs, groups, keys and colours
-  - [Side panel](design/side-panel.md): each pane's files, changes and pages
+  - [Side panel](design/side-panel.md): each pane's files, changes and pages, the lists about a folder and the Folders view
   - [Chat](design/chat.md): a session as a chat
   - [Routines](design/routines.md): prompts on a schedule
   - [Hosts](design/hosts.md): machines over SSH

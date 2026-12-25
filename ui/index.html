@@ -21,20 +21,13 @@
     <p>Double-click the map to add one.</p>
   </div>
 
-  <!-- Beside the window's own buttons, wherever the session list is: the list's
-       toggle, then the map, Sessions and Folders as one switch of icons, which
-       keeps to the list's right edge as Claude's desktop app's does, and
-       stands beside the toggle while the list is hidden. The monitor opens
-       from the list's foot. -->
+  <!-- Beside the window's own buttons, at the list's right edge as Claude's
+       desktop app's is: Sessions and Folders as one switch of icons, which says
+       what fills the window's middle. The map is the sessions' own, and opens
+       from their list. -->
   <nav id="chrome" aria-label="Views" data-tauri-drag-region>
-    <button id="toggle-list" type="button" title="Session list" data-action="list" aria-label="Session list">
-      <svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6 3v10"/></svg>
-    </button>
-    <div id="views" data-view="map">
+    <div id="views" data-view="shell">
       <span class="thumb" aria-hidden="true"></span>
-      <button id="show-map" type="button" title="Map" data-action="map" aria-label="Map">
-        <svg viewBox="0 0 16 16"><circle cx="4.5" cy="5" r="1.6"/><circle cx="11.5" cy="6.5" r="1.6"/><circle cx="7" cy="11.5" r="1.6"/><path d="M6 5.3l4 .9M10.6 7.8l-2.6 2.6M5 6.5l1.5 3.5"/></svg>
-      </button>
       <!-- Tiles, as the view holds sessions and shells side by side; a shell itself is a prompt in a window. -->
       <button id="show-shell" type="button" title="Sessions" data-action="shell" aria-label="Sessions">
         <svg viewBox="0 0 16 16"><rect x="2" y="2.8" width="5.4" height="10.4" rx="1.6"/><rect x="9" y="2.8" width="5" height="4.4" rx="1.4"/><rect x="9" y="8.8" width="5" height="4.4" rx="1.4"/></svg>
@@ -43,6 +36,32 @@
         <svg viewBox="0 0 16 16"><path d="M2 4.6c0-.6.4-1.1 1-1.1h3.2l1.5 1.6H13c.6 0 1 .4 1 1v6.3c0 .6-.4 1.1-1 1.1H3c-.6 0-1-.5-1-1.1z"/></svg>
       </button>
     </div>
+    <button id="show-list" type="button" title="Sidebar" data-action="list" aria-label="Sidebar">
+      <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg>
+    </button>
+  </nav>
+  <!-- The rail at the window's left edge, as VS Code's activity bar: a sign
+       for each list, which shows in the column beside it whatever fills the
+       middle, the one lit pressed again hiding the column; and at its foot
+       what belongs to the whole window. -->
+  <nav id="rail" aria-label="Lists" data-tauri-drag-region>
+    <div id="rail-lists" role="tablist" aria-orientation="vertical">
+      <button type="button" role="tab" data-list="sessions" data-action="sessions_list" title="Sessions" aria-label="Sessions"></button>
+      <button type="button" role="tab" data-list="files" data-action="files" title="Files" aria-label="Files"></button>
+      <button type="button" role="tab" data-list="changes" data-action="changes_list" title="Source Control" aria-label="Source Control"><i class="count"></i></button>
+      <button type="button" role="tab" data-list="links" data-action="links" title="Links" aria-label="Links"></button>
+      <button type="button" role="tab" data-list="search" data-action="search" title="Search" aria-label="Search"></button>
+      <button type="button" role="tab" data-list="hosts" data-action="hosts_list" title="Hosts" aria-label="Hosts"></button>
+    </div>
+    <footer>
+      <button id="show-monitor" type="button" title="Monitor" data-action="monitor" aria-label="Monitor">
+        <svg viewBox="0 0 16 16"><path d="M1.8 8.5h2.6l1.7-4.5 3 8 1.7-3.5h3.4"/></svg>
+      </button>
+      <button id="show-settings" type="button" title="Settings" data-action="settings" aria-label="Settings">
+        <svg viewBox="0 0 16 16"><path d="M2.5 5h7M12.5 5h1M2.5 11h1M6.5 11h7"/><circle cx="11" cy="5" r="1.5"/><circle cx="5" cy="11" r="1.5"/></svg>
+      </button>
+      <button id="show-profile" type="button" title="Profile" aria-label="Profile"><span id="footer-avatar" class="avatar"></span></button>
+    </footer>
   </nav>
   <!-- What a control does, and its shortcut, placed under the pointer's control. -->
   <div id="tip" role="tooltip" hidden></div>
@@ -57,64 +76,82 @@
     </button>
   </header>
 
-  <section id="list" aria-label="Sessions">
+  <section id="list" aria-label="Lists">
     <div class="list-top" data-tauri-drag-region></div>
-    <div class="actions-list">
-      <button id="new-session" class="row" type="button" title="New session" aria-expanded="false">
-        <svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg><span>New session</span>
+    <!-- The sessions' head: their name, then the map and what to start. -->
+    <div id="list-head" class="list-head">
+      <span class="name">Sessions</span>
+      <button id="show-map" class="tool" type="button" title="Map" data-action="map" aria-label="Map">
+        <svg viewBox="0 0 16 16"><circle cx="4.5" cy="5" r="1.6"/><circle cx="11.5" cy="6.5" r="1.6"/><circle cx="7" cy="11.5" r="1.6"/><path d="M6 5.3l4 .9M10.6 7.8l-2.6 2.6M5 6.5l1.5 3.5"/></svg>
       </button>
-      <button id="new-shell" class="row" type="button" title="New shell" data-action="new_shell">
-        <svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M5 6.5l1.8 1.5L5 9.5M8.5 10h2.5"/></svg><span>New shell</span>
+      <button id="new-session" class="tool" type="button" title="New session or shell" aria-label="New session or shell" aria-haspopup="menu" aria-expanded="false">
+        <svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg>
       </button>
-      <label class="row search">
-        <svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.3"/><path d="M10.2 10.2l3.3 3.3"/></svg>
-        <input id="list-search" type="search" placeholder="Search" data-action="search" aria-label="Search sessions" autocomplete="off" spellcheck="false">
-      </label>
     </div>
-    <!-- In the Folders view, in place of the sessions: three tabs on the folder
-         shown. Files is its tree, which `side.ts` moves here; Changes its
-         repository as Source Control shows it; Links the file in front's links
-         both ways and the sessions that wrote it. Each has a head row, then its
-         body. -->
-    <div id="folder-bar" data-tab="files">
-      <nav id="folder-tabs" role="tablist" aria-label="Folder">
-        <button type="button" role="tab" data-tab="files" title="Files" aria-label="Files"></button>
-        <button type="button" role="tab" data-tab="changes" title="Changes" aria-label="Changes"><i class="count"></i></button>
-        <button type="button" role="tab" data-tab="links" title="Links" aria-label="Links"></button>
-      </nav>
+    <!-- The lists about a folder, the one in front or else the active pane's:
+         its tree, its repository as Source Control shows it, the links of the
+         file in front, text found in its files, and its commits. Files,
+         Changes and History share a head that names the folder and its
+         branch; Links names the file, and Search is its own field. -->
+    <div id="folder-bar">
+      <div class="scope-head">
+        <button id="files-pick" class="root" type="button" title="Folder">
+          <svg viewBox="0 0 16 16"><path d="M2 12.4V4.6c0-.6.4-1.1 1-1.1h3.2l1.5 1.6H12c.6 0 1 .4 1 1v1.1M2 12.4l1.6-4.7c.1-.4.5-.7 1-.7h9.1c.5 0 .8.5.7 1l-1.3 4.4H2z"/></svg>
+          <span id="files-root"></span>
+        </button>
+        <button id="source-branch" class="root" type="button" title="Switch branch" hidden></button>
+        <span class="gap"></span>
+        <button id="files-fold" class="tool" type="button" data-for="files" title="Fold every folder" aria-label="Fold every folder">
+          <svg viewBox="0 0 16 16"><path d="M5 3l3 3 3-3M5 13l3-3 3 3"/></svg>
+        </button>
+        <button id="folder-compare" class="tool" type="button" data-for="changes" title="Review every change" aria-label="Review every change"><svg viewBox="0 0 16 16"><path d="M5 2.5v11M11 2.5v11M2.8 6h4.4M8.8 10h4.4"/></svg></button>
+      </div>
+      <div id="files-tree-column" class="folder-tab" role="tabpanel" aria-label="Files">
+        <div id="files-open-head"></div>
+        <ul id="files-open" class="side-list" aria-label="Open"></ul>
+        <div id="files-split" role="separator" aria-orientation="horizontal" aria-label="Resize the open files" title="Drag to resize" hidden></div>
+        <div id="files-tree-head"></div>
+        <ul id="files-tree" class="side-list" role="tree" aria-label="Files"></ul>
+      </div>
       <section id="folder-changes" class="folder-tab" role="tabpanel" aria-label="Changes">
-        <div class="tab-head">
-          <button id="source-branch" class="root" type="button" title="Switch branch"></button>
-          <button id="folder-compare" class="tool" type="button" title="Review every change" aria-label="Review every change"><svg viewBox="0 0 16 16"><path d="M5 2.5v11M11 2.5v11M2.8 6h4.4M8.8 10h4.4"/></svg></button>
-        </div>
         <div id="folder-source" class="tab-body"></div>
       </section>
       <section id="folder-links" class="folder-tab" role="tabpanel" aria-label="Links">
         <div class="tab-head"><span id="links-file" class="root"></span></div>
         <div id="folder-linked" class="tab-body"></div>
       </section>
+      <section id="folder-search" class="folder-tab" role="tabpanel" aria-label="Search">
+        <label class="filter">
+          <svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.3"/><path d="M10.2 10.2l3.3 3.3"/></svg>
+          <input id="search-text" type="search" placeholder="Search" aria-label="Search sessions, files and text" autocomplete="off" spellcheck="false">
+        </label>
+        <div id="search-found" class="tab-body" aria-label="Found"></div>
+      </section>
+    </div>
+    <!-- The hosts reached over SSH, as VS Code's Remote Explorer: each with what is open on it. -->
+    <div id="hosts-bar">
+      <div class="list-head">
+        <span class="name">Hosts</span>
+        <button id="connect-host" class="tool" type="button" title="Connect to a host" data-action="connect" aria-label="Connect to a host">
+          <svg viewBox="0 0 16 16"><path d="M9.2 2.5L4.5 9h3.2l-.9 4.5L11.5 7H8.3z"/></svg>
+        </button>
+        <button id="add-host" class="tool" type="button" title="Add a host" aria-label="Add a host">
+          <svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg>
+        </button>
+        <button id="hosts-settings" class="tool" type="button" title="Hosts in Settings" aria-label="Hosts in Settings">
+          <svg viewBox="0 0 16 16"><path d="M2.5 5h7M12.5 5h1M2.5 11h1M6.5 11h7"/><circle cx="11" cy="5" r="1.5"/><circle cx="5" cy="11" r="1.5"/></svg>
+        </button>
+      </div>
+      <ul id="host-list" role="tree" aria-label="Hosts"></ul>
     </div>
     <div id="list-body">
       <section class="part" data-part="open">
-      <h3 id="open-head"><button class="fold" type="button" data-section="open" aria-expanded="true"><svg viewBox="0 0 16 16"><path d="M4.5 6.2l3.5 3.6 3.5-3.6"/></svg><span>Open</span></button><button class="more" type="button" title="More" aria-label="More"><svg class="dots" viewBox="0 0 16 16"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01"/></svg></button></h3>
+      <h3 id="open-head"><button class="fold" type="button" data-section="open" aria-expanded="true"><span>Open</span></button><button class="more" type="button" title="More" aria-label="More"><svg class="dots" viewBox="0 0 16 16"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01"/></svg></button></h3>
       <ul id="open-list"></ul>
-      </section>
-      <section class="part" data-part="hosts">
-      <h3 id="hosts-head">
-        <button class="fold" type="button" data-section="hosts" aria-expanded="true"><svg viewBox="0 0 16 16"><path d="M4.5 6.2l3.5 3.6 3.5-3.6"/></svg><span>Hosts</span></button>
-        <button id="connect-host" type="button" title="Connect to a host" data-action="connect" aria-label="Connect to a host">
-          <svg viewBox="0 0 16 16"><path d="M9.2 2.5L4.5 9h3.2l-.9 4.5L11.5 7H8.3z"/></svg>
-        </button>
-        <button id="add-host" type="button" title="Add a host" aria-label="Add a host">
-          <svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg>
-        </button>
-        <button class="more" type="button" title="More" aria-label="More"><svg class="dots" viewBox="0 0 16 16"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01"/></svg></button>
-      </h3>
-      <ul id="host-list" aria-label="Hosts"></ul>
       </section>
       <section class="part" data-part="tree">
       <h3 id="tree-head">
-        <button class="fold" type="button" data-section="tree" aria-expanded="true"><svg viewBox="0 0 16 16"><path d="M4.5 6.2l3.5 3.6 3.5-3.6"/></svg><span>Domains</span></button>
+        <button class="fold" type="button" data-section="tree" aria-expanded="true"><span>Domains</span></button>
         <button id="fold-tree" type="button" title="Unfold every domain" aria-label="Unfold every domain">
           <svg viewBox="0 0 16 16"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg>
         </button>
@@ -127,7 +164,7 @@
       </section>
       <section class="part" data-part="scheduled">
       <h3 id="scheduled-head">
-        <button class="fold" type="button" data-section="scheduled" aria-expanded="true"><svg viewBox="0 0 16 16"><path d="M4.5 6.2l3.5 3.6 3.5-3.6"/></svg><span>Scheduled</span></button>
+        <button class="fold" type="button" data-section="scheduled" aria-expanded="true"><span>Scheduled</span></button>
         <button id="add-routine" type="button" title="New routine" data-action="new_routine" aria-label="New routine">
           <svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg>
         </button>
@@ -138,22 +175,10 @@
       <button id="parts-hidden" type="button" hidden></button>
       <p id="list-note" class="note"></p>
     </div>
-    <!-- As in Claude's desktop app: who you are at the foot, then Settings. -->
-    <footer class="actions-list">
-      <button id="show-profile" class="row" type="button" title="Profile">
-        <span id="footer-avatar" class="avatar"></span><span id="footer-name">Profile</span>
-      </button>
-      <button id="show-monitor" type="button" title="Monitor" data-action="monitor" aria-label="Monitor">
-        <svg viewBox="0 0 16 16"><path d="M1.8 8.5h2.6l1.7-4.5 3 8 1.7-3.5h3.4"/></svg>
-      </button>
-      <button id="show-settings" type="button" title="Settings" data-action="settings" aria-label="Settings">
-        <svg viewBox="0 0 16 16"><path d="M2.5 5h7M12.5 5h1M2.5 11h1M6.5 11h7"/><circle cx="11" cy="5" r="1.5"/><circle cx="5" cy="11" r="1.5"/></svg>
-      </button>
-    </footer>
     <div id="list-edge" role="separator" aria-label="Resize the session list" title="Drag to resize"></div>
   </section>
 
-  <div id="dock-edge" role="separator" aria-label="Resize the sessions beside" title="Drag to resize"></div>
+  <div id="board-edge" role="separator" aria-label="Resize what stands beside" title="Drag to resize"></div>
   <section id="shell" aria-label="Terminal" data-tauri-drag-region hidden>
     <p id="shell-empty" class="note">No open session. Choose one from the list.</p>
   </section>
@@ -163,13 +188,13 @@
        the pages it serves. One shows alone or two one above the other, and
        the panel can fill the window. -->
   <aside id="side" aria-label="Files, changes and web pages" hidden>
-    <div id="side-edge" role="separator" aria-label="Resize the side panel" title="Drag to resize"></div>
-    <!-- The panel's own strip, laid out as a group's: the tree's toggle, the
-         tabs of the active pane's panel and a button for one more, an empty
-         part that drags the window, then filling the window and, at the
-         window's corner, the panel's toggle, which `tiling.ts` puts here. -->
+    <!-- The panel's own strip, laid out as a group's: whose tabs it shows,
+         the session's own or its folder's, those tabs and a button for one
+         more, an empty part that drags the window, then filling the window
+         and, at the window's corner, the panel's toggle, which `tiling.ts`
+         puts here. -->
     <header id="side-strip" class="strip" data-tauri-drag-region>
-      <button id="side-tree-toggle" type="button" data-action="files" title="Files" aria-label="Files">
+      <button id="side-scope" type="button" title="The folder's tabs" aria-label="The folder's tabs" aria-pressed="false">
         <svg viewBox="0 0 16 16"><path d="M2 4.6c0-.6.4-1.1 1-1.1h3.2l1.5 1.6H13c.6 0 1 .4 1 1v6.3c0 .6-.4 1.1-1 1.1H3c-.6 0-1-.5-1-1.1z"/></svg>
       </button>
       <div id="side-tabs" class="tabs" role="tablist"></div>
@@ -185,32 +210,11 @@
     <div class="side-main">
       <!-- Each pane's panel stands here, the active pane's showing. -->
       <div id="side-boards" class="side-boards"></div>
-      <!-- The Folders view's middle with no tab: what to do next, and its key. -->
+      <!-- With no tab: what to do next, and its key. -->
       <div id="folder-blank" class="folder-blank">
-        <button id="blank-search" type="button"><span>Search files</span><kbd data-key="search"></kbd></button>
+        <button id="blank-search" type="button"><span>Search</span><kbd data-key="search"></kbd></button>
         <button id="blank-changes" type="button"><span>Changes</span><kbd data-key="changes"></kbd></button>
         <button id="blank-choose" class="primary" type="button">Open a folder…</button>
-      </div>
-      <div id="files-tree-column" class="files-tree-column">
-        <label class="filter" title="A file's name, or ? and text in the files" data-action="go_to_file">
-          <svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.3"/><path d="M10.2 10.2l3.3 3.3"/></svg>
-          <input id="files-filter" type="search" placeholder="Search files" aria-label="Find a file by name, or after ? text in the files" autocomplete="off" spellcheck="false">
-        </label>
-        <!-- The folder followed. In the Folders view it heads the list and offers the folders to show, and the glass beside it brings the filter in its place. -->
-        <div class="tree-bar">
-          <button id="files-pick" class="root" type="button">
-            <svg viewBox="0 0 16 16"><path d="M2 12.4V4.6c0-.6.4-1.1 1-1.1h3.2l1.5 1.6H12c.6 0 1 .4 1 1v1.1M2 12.4l1.6-4.7c.1-.4.5-.7 1-.7h9.1c.5 0 .8.5.7 1l-1.3 4.4H2z"/></svg>
-            <span id="files-root"></span>
-            <svg class="more" viewBox="0 0 16 16"><path d="M4.5 6.2l3.5 3.6 3.5-3.6"/></svg>
-          </button>
-          <button id="files-seek" class="tool" type="button" title="Search files" data-action="search" aria-label="Search files">
-            <svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.3"/><path d="M10.2 10.2l3.3 3.3"/></svg>
-          </button>
-          <button id="files-fold" class="tool" type="button" title="Fold every folder" aria-label="Fold every folder">
-            <svg viewBox="0 0 16 16"><path d="M5 3l3 3 3-3M5 13l3-3 3 3"/></svg>
-          </button>
-        </div>
-        <ul id="files-tree" class="side-list" role="tree" aria-label="Files"></ul>
       </div>
     </div>
   </aside>
@@ -483,8 +487,17 @@
             <button id="interface-font" class="font-choice" type="button" aria-haspopup="listbox"></button>
           </div>
           <div class="field">
+            <div><h4>List text</h4><p class="note">In the lists beside the rail.</p></div>
+            <div id="list-size-choice" class="segmented" role="group" aria-label="List text">
+              <button type="button" data-value="11.5">Small</button>
+              <button type="button" data-value="12.5">Medium</button>
+              <button type="button" data-value="13.5">Large</button>
+            </div>
+          </div>
+          <div class="field">
             <div><h4>Chat text</h4><p class="note">In chats and their composer.</p></div>
             <div id="chat-size-choice" class="segmented" role="group" aria-label="Chat text">
+              <button type="button" data-value="12">Smaller</button>
               <button type="button" data-value="13">Small</button>
               <button type="button" data-value="14">Medium</button>
               <button type="button" data-value="15">Large</button>

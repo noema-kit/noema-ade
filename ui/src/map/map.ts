@@ -115,6 +115,7 @@ export class MapView {
   hover: DomainId | null = null; // ID of the domain under the pointer.
   drop: DomainId | null = null; // ID of the domain a drag would land on.
   rubber: { from: DomainId; x: number; y: number } | null = null; // A link being drawn, ending at a screen point.
+  away = false; // Whether the map is out of sight, where nothing paints it.
 
   #canvas: HTMLCanvasElement;
   #ctx: CanvasRenderingContext2D;
@@ -218,9 +219,16 @@ export class MapView {
     this.redraw();
   }
 
-  /** Paints the next frame, and keeps painting for as long as anything moves. */
+  /** Says whether the map is in sight. What changed while it was not is painted as it comes back. */
+  seen(seen: boolean) {
+    if (this.away === !seen) return;
+    this.away = !seen;
+    this.redraw();
+  }
+
+  /** Paints the next frame, and keeps painting for as long as anything moves. Out of sight nothing is painted. */
   redraw() {
-    if (this.#frame) return;
+    if (this.#frame || this.away) return;
     this.#frame = requestAnimationFrame((now) => {
       this.#frame = 0;
       const moving = this.#move(now);

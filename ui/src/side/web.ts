@@ -149,7 +149,7 @@ const tool = (sign: string, label: string) => button("tool", lent.icon(sign), la
 
 /** A tab of `home` for a page: the one at `address`, loaded when first looked at, if one is given. */
 export function makePage(home: Panel, address?: string | null): PageView {
-  const view = makeView(home, "page", "web", "Page") as PageView;
+  const view = makeView(home, "page", "Page") as PageView;
   let ports: number[] = [];
   let presets: Preset[] = [];
   let root: string | null = null;

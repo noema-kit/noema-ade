@@ -1,14 +1,14 @@
 // The domain panel beside the map: the focused domain's name, its parents and
 // subdomains, and its sessions.
 
-import { $, button, el, targetOf } from "../shared/dom";
+import { $, button, el, fillRows, type Row, targetOf, type Wanted } from "../shared/dom";
 import type { Domain, DomainId, MissingSession, Session, SessionKey } from "../shared/types";
 import { carriable } from "./carry";
 import { addDomain, openNamer } from "./domains";
 import { agentMark, agentName } from "./icons";
 import { openSession } from "./panes";
 import { openPicker } from "./picker";
-import { ago, chips, fillRows, rename, type Row, shownOf, typingIn, type Wanted } from "./rows";
+import { ago, chips, rename, shownOf, typingIn } from "./rows";
 import { renamer, sessionMenu, unassign } from "./sessions";
 import { run } from "./snapshot";
 import { openStarter } from "./starter";

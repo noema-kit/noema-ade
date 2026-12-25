@@ -1,9 +1,10 @@
-// Hosts: the machines reached over SSH. The list names them, a palette
+// Hosts: the machines reached over SSH. Their list on the rail names them,
+// each with what is open on it, as VS Code's Remote Explorer; a palette
 // connects to one in a few keys, and a page of Settings keeps them. The core
 // reaches every host with the person's own `ssh`; this file only draws.
 
-import { $, button, el, hold, targetOf } from "../shared/dom";
-import { copy } from "../side/panel";
+import { $, button, el, fillRows, hold, targetOf, type Wanted } from "../shared/dom";
+import { copy, note } from "../side/panel";
 import { menu, menuItem, menuRule } from "../shared/menu";
 import type { Host, HostsReply, Probe } from "../shared/types";
 
@@ -19,6 +20,8 @@ interface Lent {
   /** Offers a new session on a host. */
   session: (host: string) => unknown;
   settings: () => unknown;
+  /** Rows for what is open on a host, to stand under its own. */
+  panes: (host: string) => Wanted[];
   /** Whether Settings is in view, where a host's row says what it answered. */
   inSettings: () => boolean;
   /** Says something in passing, with one thing to do about it. */
@@ -50,34 +53,38 @@ function mark(host: string) {
 /** Whether a host fits what is typed, by its name or where it is. */
 const fits = (host: Host, query: string) => `${host.name}\n${host.detail}`.toLowerCase().includes(query.trim().toLowerCase());
 
-/** Draws the hosts in the list, those that fit `query`, and answers how many there are. */
-export function drawHosts(now: Host[], query: string) {
+/** Draws the Hosts list: each host, and under it what is open there. */
+export function drawHosts(now: Host[]) {
   const changed = now !== hosts;
   hosts = now;
-  const rows = listedHosts().filter((host) => fits(host, query)).map((host) => {
+  const row = (host: Host) => {
     const title = el("span", { className: "title", textContent: host.name });
     const meta = el("span", { className: "meta", textContent: host.detail === host.name ? "" : host.detail });
     const tools = el(
       "span",
       { className: "tools" },
+      button("", lent.icon("add"), "New session", () => lent.session(host.name)),
       button("", lent.icon("monitor"), "Monitor", () => lent.monitor(host.name)),
       button("", lent.icon("more"), "More", (event) => offer(host, event.currentTarget as HTMLElement)),
     );
-    const row = el("li", { className: "node leaf host", tabIndex: 0 }, mark(host.name), title, meta, tools);
-    row.dataset.host = host.name;
-    row.title = [host.name, host.detail, connected.has(host.name) ? "Connected" : ""].filter(Boolean).join("\n");
-    row.addEventListener("click", (event) => !targetOf(event).closest("button") && lent.connect(host.name));
-    row.addEventListener("keydown", (event) => event.target === row && event.key === "Enter" && lent.connect(host.name));
-    row.addEventListener("contextmenu", (event) => {
+    const made = el("li", { className: "node host", tabIndex: 0 }, mark(host.name), title, meta, tools);
+    made.dataset.host = host.name;
+    made.title = [host.name, host.detail, connected.has(host.name) ? "Connected" : "Click for a shell"].filter(Boolean).join("\n");
+    made.addEventListener("click", (event) => !targetOf(event).closest("button") && lent.connect(host.name));
+    made.addEventListener("keydown", (event) => event.target === made && event.key === "Enter" && lent.connect(host.name));
+    made.addEventListener("contextmenu", (event) => {
       event.preventDefault();
-      offer(host, row, { x: event.clientX, y: event.clientY });
+      offer(host, made, { x: event.clientX, y: event.clientY });
     });
-    return row;
-  });
-  hold($("host-list"), ...rows);
+    return made;
+  };
+  // Each row as what it shows and how to make it, so a row that shows the same stays.
+  const rows = listedHosts().flatMap((host): Wanted[] => [[JSON.stringify([host, connected.has(host.name)]), () => row(host)], ...lent.panes(host.name)]);
+  if (!rows.length) rows.push(["No hosts", () => note("No hosts")]);
+  fillRows($("host-list"), rows);
+  document.querySelector('#rail-lists [data-list="hosts"]')?.classList.toggle("live", connected.size > 0);
   if (changed) drawPage();
   if (changed && !$("connect").hidden) drawPalette();
-  return rows.length;
 }
 
 /** Everything a host can be asked for, as a menu under `anchor` or at a point. */
@@ -135,7 +142,7 @@ export async function checkHosts() {
   connected.clear();
   for (const name of reply.connected) connected.add(name);
   if ([...connected].sort().join() === before) return;
-  drawHosts(hosts, $("list-search").value);
+  drawHosts(hosts);
   drawPage();
   if (!$("connect").hidden) drawPalette();
 }
@@ -303,6 +310,7 @@ function stopEditing() {
 export function setupHosts(lend: Lent) {
   lent = lend;
   $("add-host").addEventListener("click", () => edit(blank(), null));
+  $("hosts-settings").addEventListener("click", () => lent.settings());
   $("host-new").addEventListener("click", () => edit(blank(), null));
   $("host-cancel").addEventListener("click", stopEditing);
   $("host-save").addEventListener("click", save);

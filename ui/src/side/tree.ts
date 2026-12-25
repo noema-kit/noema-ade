@@ -1,23 +1,26 @@
-// The panel's tree: the folder the panel on screen follows, and a filter that
-// finds any file by name and, after `?`, any text in the files. What it opens
-// becomes a tab of that panel.
+// The Files list: the tabs open in the panel on screen, as VS Code's Open
+// Editors, and the tree of the folder that panel follows. What the tree
+// opens becomes a tab of the panel.
 
-import { $, el, hold } from "../shared/dom";
+import { $, dragging, el, fillRows, hold, indent, keep, kept, type Row, type Wanted } from "../shared/dom";
 import { inside, nameOf, parentOf, score, shortPath, slash } from "../shared/path";
 import type { ChangeKind, Listing } from "../shared/types";
-import { type FileView, openFile, unsaved } from "./file";
-import { fileIcon, fileMenu, files, icon, letter, note, rowKeys, same, shared } from "./panel";
+import { type FileView, showFile, unsaved } from "./file";
+import { fileIcon, fileMenu, files, groupHead, icon, letter, note, rowKeys, rowTool, same, shared } from "./panel";
 
-const SHOWN_MOST = 200; // The most names a filter lists.
+/** A row a search found: a file's name and folder. */
+export function foundRow(name: string, className: string) {
+  return el("li", { className: `side-row ${className}`, title: name, tabIndex: -1 }, fileIcon(name), el("span", { className: "name", textContent: nameOf(name) }), el("span", { className: "folder", textContent: parentOf(`/${name}`).slice(1) }));
+}
+
 const NAMES_FOR = 10_000; // How long the names of every file are trusted, in milliseconds.
+const OPEN_LEAST = 36; // The least height the Open part can be dragged to, in pixels: a row.
+const TREE_LEAST = 120; // The height dragging it leaves the tree.
 
 const state = {
   open: new Map<string, Set<string>>(), // The folders unfolded under each root.
   listings: new Map<string, Listing>(),
   names: null as { root: string; at: number; names: Promise<string[]> } | null,
-  query: "",
-  found: 0, // The filter's chosen result.
-  searching: 0, // Counts the searches asked for, so only the latest shows.
   entering: null as string | null, // A folder just unfolded, whose rows settle in.
   stale: false, // Whether the tree's colours changed while it was hidden.
 };
@@ -25,16 +28,48 @@ const state = {
 const home = () => shared.panel.context?.root ?? "";
 /** The file in front of the panel on screen, which the tree marks. */
 const active = () => (shared.panel.front?.kind === "file" ? (shared.panel.front as FileView).path : null);
-const open = (path: string, line?: number) => openFile(shared.panel, path, { line });
+const open = (path: string) => showFile(shared.panel, path);
 export const rowOf = (path: string) => $("files-tree").querySelector<HTMLElement>(`.side-row[data-path="${CSS.escape(path)}"]`);
 /** Whether the tree is on screen. */
 const showing = () => $("files-tree-column").offsetParent !== null;
 
-/** Marks the row of the file in front, and no other. */
+/** Marks the row of the file in front, and no other, and lists the tabs that are open. */
 export function markActive() {
   const path = active();
   for (const row of $("files-tree").querySelectorAll(".side-row.on")) row.classList.remove("on");
-  if (path && !state.query) rowOf(path)?.classList.add("on");
+  if (path) rowOf(path)?.classList.add("on");
+  drawOpen();
+}
+
+/** Folds the part kept as `name` away, or unfolds it. */
+const folded = (name: string) => kept(name) === "folded";
+const fold = (name: string) => (keep(name, folded(name) ? "shown" : "folded"), drawOpen());
+
+/**
+ * The Open part: a row for each tab of the panel on screen, the one in front
+ * marked. It shows once a tab is open, and the tree below is then headed too.
+ * Each part keeps its heading in place and scrolls its own rows, and either
+ * folds away.
+ */
+function drawOpen() {
+  const { tabs, front } = shared.panel;
+  const rows = tabs.map((view) => {
+    const name = view.title.textContent ?? "";
+    const path = view.kind === "file" ? (view as FileView).path : "";
+    const sign = path ? fileIcon(name) : icon(view.kind === "page" ? "web" : "changes");
+    // Its folder tells two files of one name apart.
+    const folder = el("span", { className: "folder", textContent: path ? nameOf(parentOf(path)) : "" });
+    const row = el("li", { className: `side-row${view === front ? " on" : ""}`, title: view.tab.title, tabIndex: -1 }, sign, el("span", { className: "name", textContent: name }), folder, el("span", { className: "row-tools" }, rowTool("close", "Close", () => shared.close(view))));
+    row.addEventListener("click", () => (shared.reveal(), shared.front(view)));
+    return row;
+  });
+  const some = tabs.length > 0;
+  $("files-open-head").replaceChildren(...(some ? [groupHead("Open", null, folded("files-open"), () => fold("files-open"))] : []));
+  $("files-tree-head").replaceChildren(...(some ? [groupHead("Files", null, folded("files-tree"), () => fold("files-tree"))] : []));
+  $("files-open").replaceChildren(...rows);
+  $("files-open").hidden = !some || folded("files-open");
+  $("files-split").hidden = !some || folded("files-open") || folded("files-tree");
+  $("files-tree").hidden = some && folded("files-tree");
 }
 
 /** Lists `folders`, and draws the tree again when one of them changed, unless told not to. */
@@ -66,52 +101,57 @@ function marks() {
 }
 
 export function drawTree() {
-  if (state.query) return;
   state.stale = false;
   const root = home();
   const list = $("files-tree");
-  const foldered = document.body.classList.contains("foldered");
-  // In the Folders view the folder is named, and its tip tells where it is.
-  $("files-root").textContent = root ? (foldered ? nameOf(root) : shortPath(root)) : foldered ? "Open a folder" : "";
-  $("files-root").title = root;
-  if (!root) return list.replaceChildren(note(foldered ? "No folder is open." : "Open a session or a shell to see the files it works on."));
+  // The folder is named, and its tip tells where it is.
+  const named = root ? nameOf(root) : "Open a folder";
+  if ($("files-root").textContent !== named) $("files-root").textContent = named;
+  $("files-pick").title = root ? shortPath(root) : "Open a folder";
+  if (!root) return fillRows(list, [["No folder open", () => note("No folder open")]]);
   if (!state.listings.has(root)) return void listFolders([root]);
   const open = state.open.get(root) ?? new Set();
   const found = marks();
-  const rows: HTMLElement[] = [];
+  // Each row as what it shows and how to make it, so a row that shows the same stays.
+  const rows: Wanted[] = [];
+  const noted = (folder: string, text: string, depth: number) => rows.push([JSON.stringify([folder, text]), () => note(text, depth)]);
   const add = (folder: string, depth: number) => {
     const listed = state.listings.get(folder);
     if (!listed) return;
-    if (listed.missing) rows.push(note("This folder is gone.", depth));
+    if (listed.missing) noted(folder, "Folder gone", depth);
+    const enters = folder === state.entering;
     for (const entry of listed.entries) {
       const path = `${slash(folder)}/${entry.name}`;
       const unfolded = entry.dir && open.has(path);
-      const row = treeRow(path, entry.name, entry.dir, unfolded, depth, entry.ignored, entry.dir ? found.holding.get(path) : found.kinds.get(path));
-      row.classList.toggle("enter", folder === state.entering);
-      rows.push(row);
+      const kind = entry.dir ? found.holding.get(path) : found.kinds.get(path);
+      rows.push([JSON.stringify([path, entry.dir, unfolded, depth, entry.ignored, kind]), () => treeRow(path, entry.name, entry.dir, unfolded, depth, entry.ignored, kind, enters)]);
       if (unfolded) add(path, depth + 1);
     }
-    if (listed.more) rows.push(note(`${listed.more} more not shown`, depth));
+    if (listed.more) noted(folder, `${listed.more} more not shown`, depth);
   };
   add(root, 0);
-  list.replaceChildren(...rows);
+  // A row kept from the last drawing has settled in already.
+  fillRows(list, rows);
 }
 
-function treeRow(path: string, name: string, dir: boolean, unfolded: boolean, depth: number, ignored: boolean, kind: ChangeKind | undefined) {
-  const row = el("li", { className: `side-row${dir ? " dir" : ""}`, title: shortPath(path), tabIndex: -1 });
+function treeRow(path: string, name: string, dir: boolean, unfolded: boolean, depth: number, ignored: boolean, kind: ChangeKind | undefined, enters: boolean) {
+  const row: Row = el("li", { className: `side-row${dir ? " dir" : ""}`, title: shortPath(path), tabIndex: -1 });
   row.dataset.path = path;
-  row.style.setProperty("--depth", String(depth));
   row.classList.toggle("ignored", ignored);
-  row.classList.toggle("on", active() === path);
-  row.classList.toggle("unsaved", !dir && unsaved(path));
+  row.classList.toggle("enter", enters);
+  // What changes while the file stays as it is: whether it is in front, and whether it has unsaved changes.
+  row.mark = () => {
+    row.classList.toggle("on", active() === path);
+    row.classList.toggle("unsaved", !dir && unsaved(path));
+  };
   if (kind) row.dataset.kind = kind;
   hold(
     row,
-    el("span", { className: `chevron${unfolded ? " open" : ""}` }, dir && icon("fold")),
     dir ? icon(unfolded ? "folderOpen" : "folder") : fileIcon(name),
     el("span", { className: "name", textContent: name }),
     kind && (dir ? el("i", { className: "dot" }) : letter(kind)),
   );
+  indent(row, depth);
   row.addEventListener("click", () => (dir ? toggleFolder(path) : open(path)));
   row.addEventListener("contextmenu", (event) => fileMenu(row, path, event, home(), dir ? undefined : () => open(path)));
   return row;
@@ -147,7 +187,7 @@ export function reveal(path: string) {
   listFolders([root, ...folders.filter((folder) => !state.listings.has(folder))], false).then(drawTree);
 }
 
-// Finding files by name, and text in them
+// Finding files by name
 
 /** The names of every file under `root`, asked for again once they are older than a few seconds. */
 export function names(root = home()) {
@@ -158,69 +198,11 @@ export function names(root = home()) {
   return state.names.names;
 }
 
-/** A row the filter found: a file's name and folder. */
-function foundRow(name: string, className: string) {
-  return el("li", { className: `side-row ${className}`, title: name, tabIndex: -1 }, fileIcon(name), el("span", { className: "name", textContent: nameOf(name) }), el("span", { className: "folder", textContent: parentOf(`/${name}`).slice(1) }));
-}
-
-/** Draws what the filter finds: names, or after `?`, places where text occurs. */
-async function filter() {
-  const turn = ++state.searching;
-  const query = state.query;
-  const list = $("files-tree");
-  if (!query) return drawTree();
-  if (query.startsWith("?")) {
-    const text = query.slice(1).trim();
-    if (text.length < 2) return list.replaceChildren(note("Type what to look for in the files."));
-    await new Promise((wait) => setTimeout(wait, 200));
-    if (turn !== state.searching) return;
-    list.replaceChildren(note("Searching…"));
-    const reply = await files("grep", { folder: home(), text }).catch((error: Error) => (list.replaceChildren(note(error.message)), null));
-    if (turn !== state.searching || !reply) return;
-    const found = reply.matches ?? [];
-    if (!found.length) return list.replaceChildren(note("Found nowhere."));
-    const rows: HTMLElement[] = [];
-    let last = "";
-    for (const match of found) {
-      if (match.path !== last) rows.push(foundRow((last = match.path), "found-file"));
-      const line = el("li", { className: "side-row found-line", tabIndex: -1 }, el("span", { className: "number", textContent: String(match.line) }), highlighted(match.text, text));
-      line.addEventListener("click", () => open(`${home()}/${match.path}`, match.line));
-      rows.push(line);
-    }
-    if (reply.more) rows.push(note("More places than shown."));
-    return list.replaceChildren(...rows);
-  }
-  const all = await names();
-  if (turn !== state.searching) return;
+/** The files under the folder in front whose names `query` finds, the likeliest first. */
+export async function namesFound(query: string) {
   const lower = query.toLowerCase();
-  const ranked = all.map((name) => [name, score(name, lower)] as const).filter(([, points]) => points >= 0).sort((a, b) => b[1] - a[1]).slice(0, SHOWN_MOST);
-  if (!ranked.length) return list.replaceChildren(note("No file has that name."));
-  state.found = 0;
-  list.replaceChildren(
-    ...ranked.map(([name], at) => {
-      const row = foundRow(name, `found-name${at === 0 ? " on" : ""}`);
-      row.addEventListener("click", () => open(`${home()}/${name}`));
-      return row;
-    }),
-  );
-}
-
-/** Moves the filter's choice `by` rows, without ranking the names again. */
-function choose(by: number) {
-  const rows = [...$("files-tree").querySelectorAll<HTMLElement>(".found-name")];
-  if (!rows.length) return;
-  state.found = Math.max(0, Math.min(rows.length - 1, state.found + by));
-  rows.forEach((row, at) => row.classList.toggle("on", at === state.found));
-  rows[state.found].scrollIntoView({ block: "nearest" });
-}
-
-/** `text` with `query` marked where it occurs, in either case. */
-function highlighted(text: string, query: string) {
-  const span = el("span", { className: "found-text" });
-  const at = text.toLowerCase().indexOf(query.toLowerCase());
-  if (at < 0) span.textContent = text;
-  else span.append(text.slice(0, at), el("mark", { textContent: text.slice(at, at + query.length) }), text.slice(at + query.length));
-  return span;
+  const ranked = (await names()).map((name) => [name, score(name, lower)] as const).filter(([, points]) => points >= 0);
+  return ranked.sort((a, b) => b[1] - a[1]).map(([name]) => name);
 }
 
 /** Asks again for the unfolded folders, and draws the colours that changed while the tree was hidden. */
@@ -228,59 +210,32 @@ export async function refreshTree() {
   const root = home();
   if (!showing()) return;
   if (state.stale) drawTree();
-  if (root && !state.query) await listFolders([root, ...(state.open.get(root) ?? [])]);
+  if (root) await listFolders([root, ...(state.open.get(root) ?? [])]);
 }
 
-/** A new folder to follow: its tree as it was left, and what the filter found goes. */
+/** A new folder to follow: its tree as it was left. */
 export function treeFollow() {
   state.names = null;
-  if (state.query) filter();
-  else drawTree();
+  drawTree();
 }
 
 /** The changes colour the tree. */
 export function treeChanged() {
   if (!showing()) return void (state.stale = true);
-  if (!state.query) drawTree();
-}
-
-/**
- * Puts the keys in the filter. In the Folders view it takes the folder's
- * place at the head of the list while it has the keys or a word to find.
- */
-export function seek() {
-  const input = $("files-filter");
-  $("files-tree-column").classList.add("seeking");
-  input.focus();
-  input.select();
+  drawTree();
 }
 
 export function setupTree() {
-  const input = $("files-filter");
-  // In the Folders view the filter gives the head back to the folder once it has neither the keys nor a word.
-  const settle = () => $("files-tree-column").classList.toggle("seeking", Boolean(state.query) || document.activeElement === input);
-  input.addEventListener("input", () => {
-    state.query = input.value.trim();
-    settle();
-    filter();
-  });
-  input.addEventListener("blur", () => $("files-tree-column").classList.toggle("seeking", Boolean(state.query)));
-  $("files-seek").addEventListener("click", seek);
-  input.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      input.value = state.query = "";
-      filter();
-      input.blur();
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      $("files-tree").querySelector<HTMLElement>(".found-name.on, .found-line")?.click();
-    } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !state.query.startsWith("?")) {
-      event.preventDefault();
-      choose(event.key === "ArrowDown" ? 1 : -1);
-    }
-  });
   rowKeys($("files-tree"));
+  // The Open part is as tall as its rows, up to the height the line between the parts was dragged to.
+  const open = $("files-open");
+  const size = (height: number) => (open.style.maxHeight = `${height}px`);
+  if (kept("files-open-height")) size(Number(kept("files-open-height")));
+  dragging(
+    $("files-split"),
+    (event) => size(Math.max(OPEN_LEAST, Math.min(event.clientY - open.getBoundingClientRect().top, $("files-tree-column").clientHeight - TREE_LEAST))),
+    () => keep("files-open-height", Number.parseFloat(open.style.maxHeight)),
+  );
   $("files-fold").addEventListener("click", () => {
     state.open.set(home(), new Set());
     drawTree();

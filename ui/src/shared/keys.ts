@@ -23,8 +23,8 @@ export const ACTIONS: Action[] = [
   { id: "shell", label: "Sessions", group: "Window", key: "ctrl+mod+Digit2" },
   { id: "folders", label: "Folders", group: "Window", key: "ctrl+mod+Digit3" },
   { id: "monitor", label: "Monitor", group: "Window", key: "ctrl+mod+Digit4" },
-  { id: "list", label: "Session list", group: "Window", key: "mod+KeyH" },
-  // The sessions, or in the Folders view the folder's files.
+  { id: "list", label: "Sidebar", group: "Window", key: "mod+KeyH" },
+  // The Search list, which finds sessions or the folder's files.
   { id: "search", label: "Search", group: "Window", key: "mod+KeyF" },
   { id: "settings", label: "Settings", group: "Window", key: "mod+Comma" },
   { id: "shortcuts", label: "Keyboard shortcuts", group: "Window", key: "mod+Slash" },
@@ -64,10 +64,14 @@ export const ACTIONS: Action[] = [
   { id: "pane_right", label: "Pane on the right", group: "Terminal", key: "alt+mod+ArrowRight" },
   { id: "pane_up", label: "Pane above", group: "Terminal", key: "alt+mod+ArrowUp" },
   { id: "pane_down", label: "Pane below", group: "Terminal", key: "alt+mod+ArrowDown" },
+  // The lists the rail offers. Files' and Source Control's keys as in VS Code.
+  { id: "sessions_list", label: "Sessions list", group: "Window", key: "shift+mod+KeyS" },
   { id: "files", label: "Files", group: "Files", key: "shift+mod+KeyE" },
-  { id: "changes", label: "Changes", group: "Files", key: "shift+mod+KeyG" },
+  { id: "changes_list", label: "Source Control", group: "Files", key: "ctrl+mod+KeyG" },
+  { id: "links", label: "Links", group: "Files", key: "shift+mod+KeyL" },
+  { id: "hosts_list", label: "Hosts", group: "Window", key: "shift+mod+KeyR" },
+  { id: "changes", label: "Review changes", group: "Files", key: "shift+mod+KeyG" },
   { id: "side", label: "Side panel", group: "Files", key: "alt+mod+KeyB" },
-  { id: "go_to_file", label: "Go to a file", group: "Files", key: "alt+mod+KeyP" },
   { id: "save", label: "Save the file", group: "Files", key: "mod+KeyS" },
   // As in Obsidian.
   { id: "reading", label: "Read or edit Markdown", group: "Files", key: "mod+KeyE" },

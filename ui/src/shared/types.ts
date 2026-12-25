@@ -303,7 +303,18 @@ export interface OpenedFile {
 export type ChangeKind = "modified" | "added" | "deleted" | "renamed" | "untracked" | "conflicted";
 
 /** What changes are compared against: the last commit, the index, or where the branch left the default one. */
-export type Base = "uncommitted" | "staged" | "unstaged" | "branch";
+export type Base = "uncommitted" | "staged" | "unstaged" | "branch" | "commit";
+
+/** A commit of a repository, as History lists it. */
+export interface Commit {
+  id: string;
+  short: string;
+  subject: string;
+  author: string;
+  time: number; // When it was made, in seconds.
+  /** The branches and tags that name it, as `main` and `origin/main`. */
+  refs: string[];
+}
 
 /** A repository, or a worktree of one, to compare in. */
 export interface Repo {
@@ -400,6 +411,7 @@ export interface FilesReply {
   repos?: Repo[];
   status?: Status;
   branches?: Branch[];
+  commits?: Commit[];
   links?: NoteLinks;
   /** Where a new worktree was made. */
   place?: string;

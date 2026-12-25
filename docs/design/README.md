@@ -4,10 +4,10 @@ Noema ADE is an agentic development environment for the age of agents, built aro
 
 | Page | Covers |
 | --- | --- |
-| [Window](window.md) | The session list, the views, keys and zoom, and the map |
+| [Window](window.md) | The rail and its lists, the two views, keys and zoom, and the map |
 | [Sessions](sessions.md) | Starting, adding, searching, renaming, state and quitting |
 | [Terminal](terminal.md) | Tabs and groups, keys, colours and the environment of a pane |
-| [Side panel](side-panel.md) | Changes, Files and Web beside the terminal, and files opened from elsewhere |
+| [Side panel](side-panel.md) | Changes, files and pages beside the terminal, the lists about a folder, the Folders view, and files opened from elsewhere |
 | [Chat](chat.md) | A session as a chat: typing, asks, rows, forks and following |
 | [Routines](routines.md) | Prompts given to an agent on a schedule, each run a new session |
 | [Hosts](hosts.md) | Machines reached over SSH |

@@ -9,7 +9,7 @@ export const ICONS = {
   close: "M4 4l8 8M12 4l-8 8",
   right: "M2.5 3.5h11v9h-11zM8 3.5v9",
   down: "M2.5 3.5h11v9h-11zM2.5 8h11",
-  side: "M2.5 3.5h11v9h-11zM10 3.5v9",
+  side: "M3.5 2.5h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM10 2.5v11",
   again: "M12.4 8.6a4.5 4.5 0 1 1-1.2-3.7M12.6 2.6v2.7H9.9",
   locate: "M8 14s4-3.6 4-7a4 4 0 0 0-8 0c0 3.4 4 7 4 7zM8 8.4a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8z",
   add: "M8 3.5v9M3.5 8h9",
@@ -62,6 +62,7 @@ export const ICONS = {
   // Source Control's: a branch, taking a file out of the index, and putting a change back.
   branch: "M5 5v6M11 6.5c0 2.5-6 2-6 4.5M5 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM5 11a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM11 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z",
   minus: "M3.5 8h9",
+  commit: "M2 8h3.5M10.5 8H14M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
   files: "M6 2.5h4.2l2.8 2.8v6.7H6zM10 2.5v3h3M4 4.5v9.5h6.5",
   link: "M6.9 9.1a2.5 2.5 0 0 0 3.5 0l2.1-2.1a2.5 2.5 0 0 0-3.5-3.5l-.8.8M9.1 6.9a2.5 2.5 0 0 0-3.5 0L3.5 9a2.5 2.5 0 0 0 3.5 3.5l.8-.8",
   discard: "M5.5 4L3 6.5 5.5 9M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7",

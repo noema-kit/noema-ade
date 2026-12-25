@@ -16,7 +16,7 @@ The terminal view runs sessions and shells in tabbed panes. [Architecture › Pa
 ## Keys and links
 
 - **As in a Mac terminal**, ⌘← and ⌘→ go to the line's ends, ⌥← and ⌥→ a word along, ⌘⌫ deletes the line, ⇧⏎ breaks a line in an agent's prompt, an agent that asks hears ⌥⏎ and ⌃⏎ as themselves too, ⌘K clears the pane, ⇧⌘F finds text in it and ⌥-drag selects even when a program has the mouse. Files dropped on a pane come as their paths.
-- **Links.** ⌘-click opens a web address in the browser, and a file a pane names in the [side panel](side-panel.md), at the line it gives, as `src/main.rs:12`; a folder shows there as a tree. ⌥⌘-click opens either in its own app instead.
+- **Links.** ⌘-click opens a web address in the browser, and a file a pane names in the [side panel](side-panel.md), at the line it gives, as `src/main.rs:12`; a folder shows as the tree of the [Files list](side-panel.md#lists). ⌥⌘-click opens either in its own app instead.
 
 ## Colours
 

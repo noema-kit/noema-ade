@@ -29,7 +29,7 @@ export function showProfile(kept?: Profile) {
   profile = { name: kept?.name ?? null, avatar: kept?.avatar ?? null };
   avatar($("footer-avatar"));
   avatar($("avatar-choice"));
-  $("footer-name").textContent = profile.name ?? "Profile";
+  $("show-profile").title = profile.name ?? "Profile";
   if (document.activeElement !== $("profile-name")) $("profile-name").value = profile.name ?? "";
   $("avatar-remove").hidden = !profile.avatar;
 }

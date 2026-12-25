@@ -54,7 +54,7 @@ export const filesIn = (panel: Panel) => panel.tabs.filter(isFile);
 
 /** A tab for the file at `path`, not yet read. */
 export function makeFile(home: Panel, path: string, mode: Mode): FileView {
-  const doc = makeView(home, "file", "file", nameOf(path), shortPath(path)) as FileView;
+  const doc = makeView(home, "file", nameOf(path), shortPath(path)) as FileView;
   Object.assign(doc, { path, mode, editor: null, stamp: null, writable: false, dirty: false, clash: null, outline: [], turn: 0, saving: Promise.resolve() });
   doc.bar = el("div", { className: "file-tools" });
   doc.banner = el("div", { className: "file-banner", hidden: true });
@@ -84,6 +84,9 @@ export function makeFile(home: Panel, path: string, mode: Mode): FileView {
   opened.add(doc);
   return doc;
 }
+
+/** Opens a file as a list does, with its panel brought into sight. */
+export const showFile = (...file: Parameters<typeof openFile>) => (shared.reveal(), openFile(...file));
 
 /**
  * Opens the file at `path` in a tab of `home`, at a line if given, as itself,

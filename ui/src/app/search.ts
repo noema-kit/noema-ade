@@ -12,7 +12,7 @@ import { keyOf } from "./state";
 const said = new Map<string, Map<string, Hit>>();
 const SEEK = 200; // Milliseconds a search waits for typing to pause before it asks.
 let seeking = 0; // The search that waits for typing to pause.
-export const phraseOf = (query: string) => query.trim().toLowerCase();
+const phraseOf = (query: string) => query.trim().toLowerCase();
 /** Where a search's phrase was said in a session, if it was. */
 export const hitOf = (session: Partial<SessionKey>, query: string) => said.get(phraseOf(query))?.get(keyOf(session));
 /** Whether a search keeps a session: by its title, folder or agent, or by what was said in it. */

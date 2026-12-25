@@ -1,17 +1,19 @@
-// The Folders list's Changes tab, as VS Code's Source Control: the branch
-// in its head, with how far it is from its upstream, which switches branch,
-// makes one or makes a worktree; a message to commit with; and what is
-// unmerged, staged and not, each file with its group's actions. A branch
-// checked out in another worktree opens that worktree as the folder shown.
-// Every action is one Git command, and the tab reads the repository again
-// after it.
+// The Changes list, as VS Code's Source Control: a message to commit with,
+// what is unmerged, staged and not, each file with its group's actions, and
+// the branch's commits (`history.ts`).
+// The branch stands on the head the lists about a folder share, with how far
+// it is from its upstream: it switches branch, makes one or makes a
+// worktree, and a branch checked out in another worktree opens that worktree
+// as the folder shown. Every action is one Git command, and the list reads
+// the repository again after it.
 
 import { $, el, keep, kept } from "../shared/dom";
 import { menu, menuField, menuHeading, menuItem, menuRule } from "../shared/menu";
 import { nameOf, parentOf, shortPath } from "../shared/path";
 import type { Branch, Change, Status } from "../shared/types";
-import { openFile } from "./file";
-import { empty, fileIcon, fileMenu, files, groupHead, icon, letter, type Panel, rowTool, shared } from "./panel";
+import { showFile } from "./file";
+import { historyRows } from "./history";
+import { empty, fileIcon, fileMenu, files, groupHead, icon, letter, type Panel, rootOf, rowTool, shared } from "./panel";
 
 /** A group of changes, and the actions on each of its files and on all of them. */
 interface Group {
@@ -52,7 +54,7 @@ export const changedCount = () => (state.status ? state.status.staged.length + s
 
 /** Reads the repository of the folder shown again, and draws it if it changed. */
 export async function refreshSource(panel: Panel) {
-  const root = panel.root ?? "";
+  const root = rootOf(panel);
   if (!root || panel.context?.quiet) {
     Object.assign(state, { root, status: null });
     return drawSource(panel);
@@ -60,7 +62,7 @@ export async function refreshSource(panel: Panel) {
   const turn = ++state.asked;
   state.reading = root;
   const status = await files("status", { folder: root }).then((reply) => reply.status ?? null, () => null);
-  if (turn !== state.asked || panel.root !== root) return;
+  if (turn !== state.asked || rootOf(panel) !== root) return;
   state.reading = "";
   const changed = JSON.stringify(status) !== JSON.stringify(state.status) || state.root !== root;
   Object.assign(state, { root, status });
@@ -95,14 +97,13 @@ function act(panel: Panel, what: Act, anchor: HTMLElement, changes: Change[]) {
   menu(anchor, [menuHeading(`Discard the changes in ${named}?${lost}`), menuItem("Discard", () => run(panel, { act: "discard", paths })), menuItem("Cancel", () => {})]);
 }
 
-/** The head's branch: its name, how far it is ahead of and behind its upstream, and a chevron to switch. */
+/** The head's branch: its name, and how far it is ahead of and behind its upstream. */
 function drawBranch(status: Status | null) {
   const button = $("source-branch");
   button.hidden = !status?.root;
   if (!status?.root) return;
   const apart = [status.ahead ? `↑${status.ahead}` : "", status.behind ? `↓${status.behind}` : ""].filter(Boolean).join(" ");
-  button.replaceChildren(icon("branch"), el("span", { className: "name", textContent: status.branch ?? "detached" }), apart ? el("span", { className: "apart", textContent: apart }) : "", icon("fold"));
-  button.lastElementChild!.classList.add("more");
+  button.replaceChildren(icon("branch"), el("span", { className: "name", textContent: status.branch ?? "detached" }), apart ? el("span", { className: "apart", textContent: apart }) : "");
   button.title = [status.branch ? `On ${status.branch}` : "Detached", status.upstream ? `tracking ${status.upstream}` : ""].filter(Boolean).join(", ");
 }
 
@@ -138,7 +139,7 @@ async function branchMenu(panel: Panel) {
 /** A file's row in its group: its sign, name and folder, the group's actions on hover, and its letter. */
 function row(panel: Panel, group: Group, change: Change) {
   const tools = el("span", { className: "row-tools" });
-  if (change.kind !== "deleted") tools.append(rowTool("file", "Open the file", () => openFile(panel, full(change))));
+  if (change.kind !== "deleted") tools.append(rowTool("file", "Open the file", () => showFile(panel, full(change))));
   for (const what of group.acts) tools.append(rowTool(ACTS[what][0], ACTS[what][1], (anchor) => act(panel, what, anchor, [change])));
   const made = el("li", { className: "side-row", title: change.from ? `${change.from} → ${change.path}` : change.path, tabIndex: -1 },
     fileIcon(change.path),
@@ -148,8 +149,8 @@ function row(panel: Panel, group: Group, change: Change) {
     letter(change.kind),
   );
   made.dataset.kind = change.kind;
-  made.addEventListener("click", () => openFile(panel, full(change), { mode: change.kind === "deleted" || change.kind === "untracked" ? undefined : "diff" }));
-  made.addEventListener("contextmenu", (event) => fileMenu(made, full(change), event, top() ?? undefined, change.kind === "deleted" ? undefined : () => openFile(panel, full(change))));
+  made.addEventListener("click", () => showFile(panel, full(change), { mode: change.kind === "deleted" || change.kind === "untracked" ? undefined : "diff" }));
+  made.addEventListener("contextmenu", (event) => fileMenu(made, full(change), event, top() ?? undefined, change.kind === "deleted" ? undefined : () => showFile(panel, full(change))));
   return made;
 }
 
@@ -172,7 +173,7 @@ function drawCommit(status: Status) {
     field.dataset.root = status.root!;
     field.value = messages.get(status.root!) ?? "";
   }
-  field.placeholder = `Message (⌘⏎ to commit on ${status.branch ?? "HEAD"})`;
+  field.placeholder = "Message";
   const all = takesAll(status);
   button.textContent = all ? "Commit All" : "Commit";
   button.title = all ? "Stage every change and commit it" : "Commit what is staged";
@@ -191,19 +192,28 @@ function sendCommit() {
   });
 }
 
+/** Folds the group `name` away, or unfolds it, and keeps the choice. */
+function fold(name: string, panel: Panel) {
+  if (!state.folded.delete(name)) state.folded.add(name);
+  keep("source-groups", JSON.stringify([...state.folded]));
+  drawSource(panel);
+}
+
 /** Draws the tab for the folder's panel, keeping the message's field while it is typed in. */
 export function drawSource(panel: Panel) {
   const body = $("folder-source");
   const { status } = state;
   // Another folder shown is read before it is drawn.
-  if (state.root !== (panel.root ?? "")) {
-    if (state.reading !== panel.root) refreshSource(panel);
+  if (state.root !== rootOf(panel)) {
+    if (state.reading !== rootOf(panel)) refreshSource(panel);
     return;
   }
   drawBranch(status);
+  // The rows wait until the list is in front.
+  if (body.offsetParent === null) return;
   if (!status?.root) {
     const quiet = panel.context?.quiet;
-    const said = quiet ? empty("Opened from another app", "ADE runs Git in a folder you open only once you ask.") : empty("Not in a Git repository", "This folder has no history to compare with.");
+    const said = quiet ? empty("Opened from another app") : empty("Not in Git");
     if (quiet) said.append(el("button", { type: "button", className: "primary", textContent: "Compare with Git", onclick: () => shared.trust(panel) }));
     return body.replaceChildren(el("ul", { className: "side-list" }, said));
   }
@@ -214,17 +224,17 @@ export function drawSource(panel: Panel) {
     // Changes always shows, so a clean work tree says so; the others only with something in them.
     if (!changes.length && group.name !== "unstaged") return [];
     const shut = state.folded.has(group.name);
-    const toggle = () => {
-      if (!state.folded.delete(group.name)) state.folded.add(group.name);
-      keep("source-groups", JSON.stringify([...state.folded]));
-      drawSource(panel);
-    };
     const tools = changes.length ? group.acts.map((what) => rowTool(ACTS[what][0], ACTS[what][2], (anchor) => act(panel, what, anchor, changes))) : [];
     const list = el("ul", { className: "side-list", hidden: shut }, ...changes.map((change) => row(panel, group, change)));
     if (!changes.length) list.append(el("li", { className: "side-note", textContent: "Nothing to commit." }));
-    return [groupHead(group.title, changes.length, shut, toggle, ...tools), list];
+    return [groupHead(group.title, changes.length, shut, () => fold(group.name, panel), ...tools), list];
   });
   if (status.more) lists.push(el("p", { className: "side-note", textContent: `${status.more} more not shown` }));
+  const commits = historyRows(panel, status.upstream);
+  if (commits.length) {
+    const shut = state.folded.has("history");
+    lists.push(groupHead("History", null, shut, () => fold("history", panel)), el("ul", { className: "side-list", hidden: shut }, ...commits));
+  }
   // The box is moved, not made again, so a message being typed keeps the keys.
   for (const node of [...body.children]) if (node !== commit.box) node.remove();
   if (commit.box.parentElement !== body) body.prepend(commit.box);

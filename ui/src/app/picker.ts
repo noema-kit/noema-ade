@@ -1,9 +1,9 @@
 // Adding sessions from the agents' history to the focused domain.
 
-import { $, el } from "../shared/dom";
+import { $, el, fillRows, type Wanted } from "../shared/dom";
 import type { DomainId } from "../shared/types";
 import { agentChoice, agentMark, agentName } from "./icons";
-import { ago, chips, fillRows, shownOf, type Wanted } from "./rows";
+import { ago, chips, shownOf } from "./rows";
 import { beginSearch, hitOf, matches, saidLine, seek } from "./search";
 import { run } from "./snapshot";
 import { domainById, keyOf, refOf, sessionByKey, state } from "./state";

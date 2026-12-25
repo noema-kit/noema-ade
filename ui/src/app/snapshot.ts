@@ -49,11 +49,13 @@ export async function run(command: string, args?: object) {
     }
   }
   // Most refreshes find nothing new, and then nothing is drawn again.
-  const text = JSON.stringify(snapshot);
+  // The panes kept for the next run are in it too, which the page itself told the core: a tab brought forward draws nothing again.
+  // The one drawn stays the same object meanwhile, which a glide on the map and the hosts' pages go by.
+  const text = JSON.stringify({ ...snapshot, panes: null });
   if (text !== drawn) {
     [drawn, state.snapshot] = [text, snapshot];
     render();
-  }
+  } else state.snapshot.panes = snapshot.panes;
   if (JSON.stringify(snapshot.appearance) !== JSON.stringify(look.wanted)) await apply(snapshot.appearance);
   return true;
 }

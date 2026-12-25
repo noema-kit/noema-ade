@@ -129,7 +129,7 @@ export type View = "map" | "shell" | "monitor";
 export type Opening = "chat" | "terminal";
 
 // The narrowest, usual and widest a part beside the map can be dragged.
-export const WIDTHS = { list: [200, 264, 520], panel: [260, 320, 560] };
+export const WIDTHS = { list: [150, 240, 520], panel: [260, 320, 560] };
 export type Side = keyof typeof WIDTHS;
 
 /** How long ADE waits on a pane, in milliseconds. The self-test shortens these and waits each one out. */
@@ -139,8 +139,13 @@ export const timing = {
   settle: 5000, // A new pane spends drawing itself before its output counts as news.
 };
 
+/** The lists the rail offers: the sessions, then those about a folder. */
+export const LISTS = ["sessions", "files", "changes", "links", "search", "hosts"] as const;
+export type ListName = (typeof LISTS)[number];
+export const RAIL = 44; // The rail's width, as the sheet's `--rail`.
+
 /** The list's parts, in the order they come in until a person moves them. */
-export const PARTS = ["open", "hosts", "tree", "scheduled"] as const;
+export const PARTS = ["open", "tree", "scheduled"] as const;
 export type Part = (typeof PARTS)[number];
 
 export const map = new MapView($("map"));
@@ -152,19 +157,18 @@ export const state = {
   view: "map" as View,
   folders: false, // Whether the terminal's view shows a folder's files in the middle, and the panes docked beside them.
   docked: true, // Whether the panes show beside a folder's files.
-  listed: true, // Whether the session list is showing.
+  listed: true, // Whether the list beside the rail is showing.
   widths: { list: WIDTHS.list[1], panel: WIDTHS.panel[1] },
   zoom: 1, // How large the window is drawn, one of `ZOOMS`.
   focus: null as DomainId | null, // ID of the focused domain.
   nested: false, // Whether the panel includes sessions of subdomains.
-  query: "",
   picked: new Set<string>(), // Keys of the sessions ticked in the history picker.
   pickAgent: null as Agent | null, // The agent whose sessions the history picker shows, or null for every agent.
   // Domains unfolded in the list, each by its path from a root domain, such as
   // "3/7", since a domain with two parents appears under both.
   unfolded: new Set<string>(),
   more: new Set<string>(), // Paths whose domain shows every one of its sessions.
-  folded: new Set<string>(), // Parts of the list folded away: "open", "hosts", "tree", "scheduled".
+  folded: new Set<string>(), // Parts of the list folded away: "open", "tree", "scheduled".
   // The list's parts in the person's order, and those they took out.
   parts: { order: [...PARTS] as Part[], hidden: new Set<Part>() },
   active: null as Pane | null, // The pane that last had the keyboard.
@@ -181,6 +185,7 @@ export const choices = {
   wakesOn: kept("wake") ?? "open", // Whether a chat starts its agent as it opens, or only once something is typed.
   firstAgent: kept("first-agent") ?? "last", // The agent New session offers first, or the one last used.
   chatSize: kept("chat-size") ?? "14", // The size of a chat's text, in pixels.
+  listSize: kept("list-size") ?? "12.5", // The size of the lists' text, in pixels.
   chatWidth: kept("chat-width") ?? "880", // How wide a chat's transcript runs, in pixels.
   editorKeys: kept("editor-keys") ?? "standard", // Whether the side panel's editors take Vim's keys.
 };

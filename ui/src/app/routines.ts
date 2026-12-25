@@ -3,7 +3,7 @@
 // when each runs next and how its last run went, and a sheet makes or changes
 // one, runs it now and lists its runs.
 
-import { $, button, el, targetOf } from "../shared/dom";
+import { $, button, el, fillRows, targetOf } from "../shared/dom";
 import { menu, menuItem, menuRule } from "../shared/menu";
 import { nameOf, parentOf } from "../shared/path";
 import type { FilesReply, Outcome, Routine, Run } from "../shared/types";
@@ -11,7 +11,6 @@ import { converse, showChat } from "./chats";
 import { agentChoice, type Chosen, icon } from "./icons";
 import { openSession, paneFor, showPane } from "./panes";
 import { choose, send, tauri } from "./requests";
-import { phraseOf } from "./search";
 import { run } from "./snapshot";
 import { offerFolders } from "./starter";
 import { choices, keyOf, panes, sessionByKey, state, type TermPane } from "./state";
@@ -263,13 +262,11 @@ async function openRun(item: Run) {
   await taken;
 }
 
-/** Fills the list's Scheduled part with the routines that match the search, and answers how many. */
-export function drawRoutines(query: string) {
-  const phrase = phraseOf(query);
-  const shown = state.snapshot.routines.filter((routine) => routine.name.toLowerCase().includes(phrase));
-  $("routine-list").replaceChildren(...shown.map(routineNode));
+/** Fills the list's Scheduled part with the routines. */
+export function drawRoutines() {
+  // A routine's row stays while it shows the same, its times as they read now among that.
+  fillRows($("routine-list"), state.snapshot.routines.map((routine) => [JSON.stringify([routine, routine.next && when(routine.next), routine.runs?.[0] && when(routine.runs[0].due)]), () => routineNode(routine)]));
   tell(state.snapshot.routines);
-  return shown.length;
 }
 
 /** A routine's row: its mark, with how its last run went, its name, and when it runs next. */

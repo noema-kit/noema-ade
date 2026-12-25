@@ -8,12 +8,14 @@ import type { Sheet } from "../app/state";
 import { button, el } from "../shared/dom";
 import { menu, menuItem } from "../shared/menu";
 import { nameOf, parentOf, relative } from "../shared/path";
-import type { Change, ChangeKind, Changes, FilesReply, SessionKey } from "../shared/types";
+import type { Change, ChangeKind, Changes, Commit, FilesReply, SessionKey } from "../shared/types";
 
 /** What the page lends the panel. A pane is named by its own number, and null names none. */
 export interface SideLent {
   files(command: string, args: object): Promise<FilesReply>;
   toast(message: string, action?: { label: string; act: () => unknown }): void;
+  /** The sessions' search: `begin` as one starts, and `found` for the rows of those `query` finds, `draw` running once what was said in them is read. */
+  sessions: { begin(): void; found(query: string, draw: () => void): HTMLElement[] };
   icon(name: string): SVGElement;
   /** Brings the terminal into view, where the panel lives. */
   showTerminal(): void;
@@ -43,10 +45,14 @@ export interface SideLent {
   changed(pane: number | null): void;
   /** Shows the Folders view, a folder's files in the window's middle. */
   showFolders(): void;
-  /** Shows the list at the window's left, where the Folders view has its tree. */
-  showList(): void;
+  /** Shows a list about the folder in front, in the column beside the rail. */
+  showList(name: "files" | "changes" | "links" | "search"): void;
   /** Shows the panes docked beside a folder's files, or hides them. */
   dock(): void;
+  /** Whether the panes show beside a folder's files. */
+  docked(): boolean;
+  /** How long ago a time was, as the session list says it. */
+  ago(seconds: number): string;
   /** Asks the person for a folder, starting from `start`. */
   choose(start: string): Promise<string | undefined>;
   /** The folders the open panes on this Mac work in. */
@@ -100,8 +106,10 @@ export interface Panel {
   /** The uncommitted changes of the followed folder's repository, which colour the tree. */
   changes: Changes | null;
   pinned: boolean; // Whether it keeps to a folder a file was opened from, until another pane is chosen.
-  picking: boolean; // Whether a narrow panel shows the tree rather than the tab in front.
 }
+
+/** The folder `panel` is about: its own, or the one its pane works in. The lists beside the rail are drawn for it. */
+export const rootOf = (panel: Panel) => panel.root ?? panel.context?.root ?? "";
 
 /** What the parts share while the page runs. */
 export const shared = {
@@ -117,6 +125,10 @@ export const shared = {
   inFolders: (_path: string) => {},
   /** Has the panel look again at once, as after Git changed the repository. */
   refresh: () => {},
+  /** Brings the panel on screen into sight, as a list is about to open a tab there. */
+  reveal: () => {},
+  /** Shows what a commit changed, in the tab of changes of the panel on screen, brought into sight. */
+  compare: (_commit: Commit) => {},
   /** Lets Git run in a folder another program opened, as the person asks. */
   trust: (_panel: Panel) => {},
 };
@@ -136,12 +148,12 @@ export function setChanges(panel: Panel, changes: Changes | null) {
 let serials = 0; // Each tab's own number, below zero, as the panes count up from one.
 
 /**
- * A tab for `home` and its empty body: a sign, a name and a button to close
+ * A tab for `home` and its empty body: a name and a button to close
  * it, as a pane's tab has. Its maker fills the body and gives the rest.
  */
-export function makeView(home: Panel, kind: View["kind"], sign: string, name: string, tip = name) {
+export function makeView(home: Panel, kind: View["kind"], name: string, tip = name) {
   const title = el("span", { className: "title", textContent: name });
-  const tab = el("div", { className: "tab", title: tip }, el("span", { className: "kind" }, icon(sign)), title, el("i", { className: "unsaved-dot", hidden: true }));
+  const tab = el("div", { className: "tab", title: tip }, title, el("i", { className: "unsaved-dot", hidden: true }));
   const view = { serial: --serials, kind, home, tab, title, node: el("div", { className: `view ${kind}-view` }), tools: el("span", { className: "tools" }) } as unknown as View;
   tab.setAttribute("role", "tab");
   tab.append(button("close", icon("close"), "Close", () => shared.close(view)));
@@ -210,7 +222,7 @@ export function note(text: string, depth = 0) {
 }
 
 /** A quiet notice that fills an empty list. */
-export const empty = (title: string, said: string) => el("li", { className: "side-empty" }, el("p", { className: "lead", textContent: title }), el("p", { textContent: said }));
+export const empty = (title: string, said = "") => el("li", { className: "side-empty" }, el("p", { className: "lead", textContent: title }), said && el("p", { textContent: said }));
 
 /**
  * Lets the keys reach `list`'s rows, which `rows` selects: Tab stops at the
@@ -248,13 +260,13 @@ export function fileMenu(row: HTMLElement, path: string, event: MouseEvent, root
 
 /**
  * A group's heading in a tab of the Folders list, as VS Code's Staged
- * Changes: a chevron and its title, which fold it, its actions while the
- * pointer is on it, and its count.
+ * Changes: its title, which folds it, its actions while the pointer is on
+ * it, and its count, if it has one.
  */
-export function groupHead(title: string, count: number, shut: boolean, toggle: () => unknown, ...tools: HTMLElement[]) {
-  const fold = el("button", { type: "button", className: "group-fold", ariaExpanded: String(!shut) }, icon("fold"), el("span", { textContent: title }));
+export function groupHead(title: string, count: number | null, shut: boolean, toggle: () => unknown, ...tools: HTMLElement[]) {
+  const fold = el("button", { type: "button", className: "group-fold", ariaExpanded: String(!shut) }, el("span", { textContent: title }));
   fold.addEventListener("click", () => toggle());
-  return el("div", { className: `group-head${shut ? " folded" : ""}` }, fold, el("span", { className: "row-tools" }, ...tools), el("span", { className: "count", textContent: String(count) }));
+  return el("div", { className: `group-head${shut ? " folded" : ""}` }, fold, el("span", { className: "row-tools" }, ...tools), count === null ? "" : el("span", { className: "count", textContent: String(count) }));
 }
 
 /** A small button of a row or a group, which acts without opening the row. */

@@ -45,20 +45,24 @@ button { cursor: pointer; }
 
 /* Layout: what the docked plates leave free */
 
-/* `--chrome` is the room the list's toggle and the view switch take at the
-   least: 30 + 6 + three views of 34 + 4. */
-body { --top: 40px; --lights: 10px; --chrome: 142px; --list: 264px; --panel: 320px; --left: 0px; --right: 0px; }
-body.listed { --left: var(--list); }
+/* `--top` is the height of the row at the window's top: the view switch, a
+   group's strip of tabs and the map's tools. What stands in it is 26 px high,
+   a tab 24, around 16 px icons. `--rail` is the rail's width, and `--chrome`
+   the room the view switch and the sidebar's button take: two views of 30 + 4,
+   then 4 + 28. It starts at `--chrome-left`, after the window's buttons, or
+   after the rail where those are narrower. */
+body { --top: 32px; --lights: 10px; --rail: 44px; --chrome: 96px; --chrome-left: max(var(--lights), calc(var(--rail) + 6px)); --list: 240px; --panel: 320px; --left: var(--rail); --right: 0px; }
+body.listed { --left: calc(var(--rail) + var(--list)); }
 body.focused { --right: var(--panel); }
 /* The desktop window on macOS draws its three buttons at the left of the top
    bar, except in full screen, which hides them. They keep their size when the
    page is zoomed, so the room they take on the page shrinks as it grows. */
-body.overlaid:not(.full-screen) { --lights: calc(80px / var(--zoom, 1)); }
+body.overlaid:not(.full-screen) { --lights: calc(84px / var(--zoom, 1)); }
 /* These lengths change as the list shows or a plate is resized, and every
    element under body inherits them. Set again where long content begins,
    which uses none of them, they stop there: a change restyles the plates
    and not every row of a long chat, 50 ms and more in WebKit. */
-.pane, .side-main, #list-body, #monitor-body { --left: 0px; --right: 0px; --list: 0px; --panel: 0px; --side: 0px; --lights: 0px; --zoom: 1; }
+.pane, .side-main, #list-body, .folder-tab, #host-list, #monitor-body { --left: 0px; --right: 0px; --list: 0px; --panel: 0px; --beside: 0px; --lights: 0px; --zoom: 1; }
 
 /* The map */
 
@@ -103,53 +107,84 @@ body.on-shell #map { visibility: hidden; }
   background: var(--surface);
 }
 
-/* No bar runs across the window. As in Claude's and Codex's desktop apps, the
-   session list takes the full height, and the window's buttons and the list's
-   toggle sit together at its top left. The map, Sessions and Folders are one
-   switch of icons at the list's right edge, which stands beside the toggle
-   while the list is hidden. The strip
-   above the map and the empty parts of headers drag the window. */
+/* No bar runs across the window. The rail stands at its left edge, under the
+   window's buttons, with a sign for each list; the list beside it takes the
+   full height, as in Claude's and Codex's desktop apps. Sessions and Folders
+   are one switch of icons after the window's buttons, and the sidebar's
+   button stands at the list's right edge, or after the switch while the list
+   is hidden. The strip above the map and the empty parts of headers drag the
+   window. */
 #chrome {
   position: fixed;
   top: 0;
-  left: var(--lights);
+  left: var(--chrome-left);
   z-index: 9;
   display: flex;
   align-items: center;
-  gap: 6px;
   width: var(--chrome);
   height: var(--top);
 }
-body.listed #chrome { width: max(var(--chrome), calc(var(--list) - var(--lights) - 8px)); }
+body.listed #chrome { width: max(var(--chrome), calc(var(--left) - var(--chrome-left) - 8px)); }
+/* At the list's right edge, which it follows as the list is dragged wider. */
+/* Sized as one of the switch's buttons beside it. */
+#show-list { display: grid; flex: none; place-items: center; width: 30px; height: 22px; margin-left: auto; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); transition: background-color 120ms, color 120ms; }
+#show-list:hover { background: var(--field); color: var(--ink); }
 
-#toggle-list, #top button {
+/* The rail: quiet signs, the one whose list shows lit. A hairline parts it
+   from what stands beside it, from under the window's buttons down. */
+#rail {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: var(--rail);
+  padding: var(--top) 0 8px;
+  background: var(--surface);
+}
+#rail::after { position: absolute; top: var(--top); right: 0; bottom: 0; width: 1px; background: var(--line); content: ""; }
+#rail-lists, #rail footer { display: grid; gap: 6px; justify-items: center; }
+/* The lit sign stands on one plate, which glides to the sign picked as the view switch's thumb does, and fades with the column. */
+#rail-lists { position: relative; }
+#rail-lists::before { position: absolute; top: 0; left: 0; width: 30px; height: 30px; border-radius: 8px; background: var(--field); content: ""; opacity: 0; transform: translateY(calc(var(--lit, 0) * 36px)); transition: transform 220ms cubic-bezier(0.3, 0.7, 0.2, 1), opacity 120ms; }
+#rail-lists.lit::before { opacity: 1; }
+#rail footer { margin-top: auto; }
+#rail footer .avatar { width: 22px; height: 22px; font-size: 10px; }
+#rail button {
+  position: relative;
   display: grid;
-  flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border: 0;
   border-radius: 8px;
   background: none;
   color: var(--muted);
+  transition: background-color 120ms, color 120ms;
 }
-
-#toggle-list { width: 30px; height: 30px; }
-#toggle-list:hover, #top button:hover { background: var(--raised); color: var(--ink); }
-#toggle-list svg, #top button svg { width: 18px; height: 18px; stroke-width: 1.3; }
+#rail button:hover { color: var(--ink); }
+#rail button.on { color: var(--ink); }
+#rail footer button.on { background: var(--field); }
+#rail button svg { width: 20px; height: 20px; transition: transform 100ms; }
+/* A sign gives a little under the press. */
+#rail button:active svg { transform: scale(0.9); }
+/* How many files changed, on the sign for Changes. */
+#rail .count { position: absolute; top: -2px; left: 18px; min-width: 13px; height: 13px; padding: 0 3px; border-radius: 7px; background: var(--accent); color: var(--on-accent); font: 600 8.5px/13px var(--font-ui); font-style: normal; font-variant-numeric: tabular-nums; text-align: center; pointer-events: none; }
+#rail .count:empty { display: none; }
 
 /* The switch: a recessed track, and a raised thumb that slides to the view shown. */
 #views {
   position: relative;
   display: flex;
   flex: none;
-  width: 106px;
-  height: 30px;
-  /* At the list's right edge, which it follows as the list is dragged wider. */
-  margin-left: auto;
+  width: 64px;
+  height: 26px;
   padding: 2px;
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--field);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -159,17 +194,16 @@ body.listed #chrome { width: max(var(--chrome), calc(var(--list) - var(--lights)
   top: 2px;
   bottom: 2px;
   left: 2px;
-  width: calc((100% - 4px) / 3);
-  border-radius: 7px;
+  width: calc((100% - 4px) / 2);
+  border-radius: 6px;
   opacity: 0;
   background: var(--thumb);
   box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.12);
   transition: transform 220ms cubic-bezier(0.3, 0.7, 0.2, 1), opacity 120ms;
 }
-/* On the monitor, which opens from the list's foot, the switch names none. */
+/* On the monitor, which opens from the rail's foot, the switch names none. */
 #views:not([data-view="monitor"]) .thumb { opacity: 1; }
-#views[data-view="shell"] .thumb { transform: translateX(100%); }
-#views[data-view="folders"] .thumb { transform: translateX(200%); }
+#views[data-view="folders"] .thumb { transform: translateX(100%); }
 
 #views button {
   position: relative;
@@ -181,19 +215,19 @@ body.listed #chrome { width: max(var(--chrome), calc(var(--list) - var(--lights)
   min-width: 0;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   background: none;
   color: var(--muted);
   font-size: 12.5px;
   transition: color 160ms;
 }
 #views button:hover, #views button.on { color: var(--ink); }
-#views button svg { flex: none; width: 17px; height: 17px; stroke-width: 1.3; }
+#views button svg { flex: none; }
 /* A session finished out of sight, or waits for an answer. */
 #views button.ready::after, #views button.blocked::after {
   position: absolute;
-  top: 4px;
-  right: calc(50% - 13px);
+  top: 2px;
+  right: calc(50% - 12px);
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -217,6 +251,7 @@ body.listed #chrome { width: max(var(--chrome), calc(var(--list) - var(--lights)
   font-size: 12px;
   line-height: 1.45;
   white-space: pre-line;
+  overflow-wrap: anywhere;
   pointer-events: none;
   animation: tip-in 120ms ease-out;
 }
@@ -239,10 +274,12 @@ body.listed #chrome { width: max(var(--chrome), calc(var(--list) - var(--lights)
 
 body:not(.on-map) #top { display: none; }
 /* Without the list, the strip starts after the buttons at the top left. */
-body:not(.listed) #top { left: calc(var(--lights) + var(--chrome) + 10px); }
+body:not(.listed) #top { left: calc(var(--chrome-left) + var(--chrome) + 10px); }
 
-#list { left: 0; z-index: 6; width: var(--list); border-right: 1px solid var(--line); }
-body:not(.listed) #list { display: none; }
+#list { left: var(--rail); z-index: 6; width: var(--list); border-right: 1px solid var(--line); }
+/* Hidden, the list keeps only its edge, which drags it out again. */
+body:not(.listed) #list { width: 0; border: 0; }
+body:not(.listed) #list > :not(#list-edge) { display: none; }
 #panel { right: 0; z-index: 5; width: var(--panel); border-left: 1px solid var(--line); }
 
 #panel header { display: flex; align-items: center; gap: 6px; padding: 4px 8px 0 6px; }
@@ -251,7 +288,7 @@ h2 { flex: 1; margin: 0; font: 500 calc(19px * var(--display-size))/1.1 var(--fo
 h3 { margin: 12px 14px 4px; color: var(--muted); font: 500 12px/1 var(--font-ui); }
 
 /* Icon buttons: a small square that lights up under the pointer. */
-#list h3 button, #close-panel, #close-settings, .strip button, .node .tools button {
+#list h3 button, #close-panel, #close-settings, #top button, .strip button, .node .tools button {
   display: grid;
   flex: none;
   place-items: center;
@@ -264,7 +301,7 @@ h3 { margin: 12px 14px 4px; color: var(--muted); font: 500 12px/1 var(--font-ui)
   color: var(--muted);
 }
 
-#list h3 button:hover, #close-panel:hover, #close-settings:hover, .strip button:hover, .node .tools button:hover { background: var(--raised); color: var(--ink); }
+#list h3 button:hover, #close-panel:hover, #close-settings:hover, #top button:hover, .strip button:hover, .node .tools button:hover { background: var(--raised); color: var(--ink); }
 .strip .close:hover, .node .tools .close:hover { color: var(--danger); }
 button svg, .row svg, .node svg, .kind svg, svg.agent { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 /* Three dots are points, not lines, so they are drawn heavier. */
@@ -278,8 +315,13 @@ svg.dots { stroke-width: 2.2; }
 .divider::after { content: ""; position: absolute; inset: 0 -4px; }
 .split.column > .divider { width: auto; height: 1px; cursor: row-resize; }
 .split.column > .divider::after { inset: -4px 0; }
-#list-edge:hover, #list-edge.held, #panel-edge:hover, #panel-edge.held { background: linear-gradient(var(--accent), var(--accent)) center / 1px 100% no-repeat; }
-.divider:hover, .divider.held { background: var(--accent); }
+/* An edge lights once the pointer rests on it, not as it passes over, and at once while it is dragged. */
+#list-edge::before, #panel-edge::before, #board-edge::before { position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: var(--accent); content: ""; opacity: 0; transition: opacity 140ms; }
+#list-edge:hover::before, #panel-edge:hover::before, #board-edge:hover::before { opacity: 1; transition-delay: 140ms; }
+#list-edge.held::before, #panel-edge.held::before, #board-edge.held::before { opacity: 1; transition-delay: 0s; }
+.divider { transition: background-color 140ms; }
+.divider:hover { background: var(--accent); transition-delay: 140ms; }
+.divider.held { background: var(--accent); transition-delay: 0s; }
 
 input:not([type="checkbox"]), select {
   width: 100%;
@@ -300,34 +342,30 @@ input:not([type="checkbox"]):focus-visible, select:focus-visible { outline: none
 
 .note { margin: 2px 16px 0; color: var(--muted); font-size: 13px; }
 
-/* The session list: what to start, the open sessions, and every domain as a
-   folder of its subdomains and sessions, which fold away as in a file tree. */
+/* The column beside the rail shows one list: the sessions', or one about a
+   folder. Each has one head row: what it lists, then its own tools. */
 
 .list-top { flex: none; height: var(--top); }
-.actions-list { display: grid; flex: none; gap: 1px; padding: 0 8px 6px; }
-#list footer.actions-list { padding: 6px 8px 8px; border-top: 1px solid var(--line); }
+.list-head, .scope-head, .tab-head { display: flex; flex: none; align-items: center; gap: 2px; height: 30px; margin: 0 8px 4px; }
+.list-head .name { flex: 1; min-width: 0; padding: 0 6px; overflow: hidden; font: 500 var(--list-size, 12.5px) var(--font-ui); text-overflow: ellipsis; white-space: nowrap; }
+.scope-head .gap { flex: 1; }
+#folder-bar, #hosts-bar { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+#list:not([data-list="sessions"]) #list-head, #list:not([data-list="sessions"]) #list-body, #list[data-list="sessions"] #folder-bar, #list[data-list="hosts"] #folder-bar, #list:not([data-list="hosts"]) #hosts-bar { display: none; }
+#host-list { flex: 1; min-height: 0; overflow: hidden auto; }
+#host-list .side-note { padding: 6px; }
+/* A host with a connection open is marked on the rail. */
+#rail-lists .live::after { position: absolute; right: 3px; bottom: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 1.5px var(--surface); content: ""; }
+/* The Search list's field, in the head row's place. */
+#list .filter { display: flex; flex: none; align-items: center; gap: 8px; height: 30px; margin: 0 8px 4px; padding: 0 9px; border: 1px solid transparent; border-radius: 8px; background: var(--field); cursor: text; transition: border-color 100ms, background-color 100ms; }
+#list .filter:focus-within { border-color: var(--accent-line); background: var(--surface); }
+#list .filter svg { flex: none; width: 15px; height: 15px; color: var(--muted); }
+#list .filter input { flex: 1; min-width: 0; height: 28px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 13px; outline: none; }
 
-.actions-list .row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 34px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--ink);
-  text-align: left;
-}
-
-.actions-list .row:hover, .actions-list .search:focus-within { background: var(--field); }
-.actions-list .row svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
-.actions-list .search { cursor: text; }
-.actions-list .search input { height: 32px; padding: 0; border: 0; background: none; }
-.actions-list .search input:focus-visible { border: 0; }
+/* The session list: the open sessions, and every domain as a folder of its
+   subdomains and sessions, which fold away as in a file tree. */
 
 /* Once the list scrolls, a hairline parts what stays at its top from the rows passing under it. */
-#list-body { flex: 1; min-height: 0; padding-bottom: 8px; overflow-y: auto; border-top: 1px solid transparent; transition: border-color 160ms; }
+#list-body { flex: 1; min-height: 0; padding-bottom: 8px; overflow-x: hidden; overflow-y: auto; border-top: 1px solid transparent; transition: border-color 160ms; }
 #list-body.scrolled { border-top-color: var(--line); }
 #list ul { margin: 0; padding: 0 8px; list-style: none; }
 #list-note { margin: 6px 16px; }
@@ -340,53 +378,52 @@ input:not([type="checkbox"]):focus-visible, select:focus-visible { outline: none
 .part.after::after { bottom: -7px; }
 #parts-hidden { display: block; margin: 14px 14px 0; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; }
 #parts-hidden:hover { color: var(--ink); }
-#list h3 { display: flex; align-items: center; gap: 2px; height: 28px; margin: 16px 8px 4px 8px; }
+#list h3 { display: flex; align-items: center; gap: 2px; height: 28px; margin: 6px 8px 2px 8px; }
 /* A part's heading folds it away, as a section of a file tree does. */
-#list h3 .fold { display: flex; flex: 1; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 6px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; opacity: 1; width: auto; }
+#list h3 .fold { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; height: 28px; padding: 0 4px 0 6px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; opacity: 1; width: auto; }
 #list h3 .fold:hover { background: var(--field); color: var(--ink); }
-#list h3 .fold svg { width: 13px; height: 13px; stroke-width: 1.6; transition: transform 120ms; }
-#list h3.folded .fold svg { transform: rotate(-90deg); }
-#list h3 .fold span { flex: 1; }
-#list h3 > button:not(.fold) { width: 24px; height: 24px; opacity: 0; }
-#list h3:hover > button, #list h3 > button:focus-visible { opacity: 1; }
+#list h3.folded .fold span { color: var(--quiet); }
+#list h3 .fold span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Its buttons take room only under the pointer or the keys, so its name reads whole. */
+#list h3 > button:not(.fold) { display: none; width: 24px; height: 24px; }
+/* Written out, not with `:is()`: WebKit then styles the whole page again whenever the keys move from one field to another. */
+#list h3:hover > button:not(.fold), #list h3:focus-within > button:not(.fold) { display: grid; }
 #list h3 > button:not(.fold) svg { width: 15px; height: 15px; }
 #list h3.folded > button:not(.fold, .more) { display: none; }
 
 /* One row: an open session, a domain, or a session in a domain. As in a file
    tree, a domain is a folder and its sessions are the files in it: a domain
-   has an arrow, a folder and a name in full ink, and a session a chat mark,
-   a lighter title and its time. Each level steps in by an arrow and a gap, so
-   what a domain holds lines up under its folder, and a hairline below each
-   arrow shows the levels. */
+   has a folder, open or shut, and a name in full ink, and a session a chat
+   mark, a lighter title and its time. Each level steps in under its folder,
+   and a hairline below each folder shows the levels while the pointer is on
+   the list, as in VS Code's trees. A row of sessions and a row of files
+   (`.side-row`) are one size. */
 .node {
-  --step: 20px;
   position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
-  margin-bottom: 1px;
-  padding: 0 8px 0 calc(6px + var(--depth, 0) * var(--step));
+  height: 28px;
+  padding: 0 8px 0 calc(6px + var(--depth, 0) * 16px);
+  font-size: var(--list-size, 12.5px);
   border-radius: 6px;
   cursor: pointer;
 }
+/* A row out of sight is not styled, laid out or painted, so a long list costs what its rows in sight do. */
+.node, .side-row { content-visibility: auto; }
 
-.node::before {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 13px;
-  width: calc(var(--depth, 0) * var(--step));
-  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--muted) 30%, transparent) 0 1px, transparent 1px var(--step));
-  content: "";
-  pointer-events: none;
-}
-
+/* The lines of the levels a row lies in, each under its folder's sign and so left of every sign in it. Boxes with an edge, as VS Code draws them: WebKit does not size a gradient's stops by the window's zoom. */
+.guides { position: absolute; top: 0; bottom: 0; left: 14px; display: flex; pointer-events: none; opacity: 0; transition: opacity 160ms; }
+.guides i { width: 16px; border-left: 1px solid color-mix(in srgb, var(--muted) 34%, transparent); }
+/* They show while the pointer is on the column. Each row fades its own: a colour handed down from the column restyled every row at every frame. */
+#list:hover .guides { opacity: 1; }
 .node:hover, .node:focus-visible { outline: none; background: var(--field); }
 .node.current { background: var(--accent-wash); color: var(--ink); }
+/* The row of what is in front carries the accent at the list's edge, which tells it from the row under the pointer. */
+.node.current::after, .side-row.on::after { position: absolute; top: 7px; bottom: 7px; left: 0; width: 2px; border-radius: 1px; background: var(--accent); content: ""; }
 .node .title { flex: 1; min-width: 0; margin-left: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Where a search's phrase was said in the session above. */
-.node.quote { height: 22px; margin-top: -5px; padding-left: calc(52px + var(--depth, 0) * var(--step)); }
+.node.quote { height: 22px; margin-top: -2px; padding-left: calc(30px + var(--depth, 0) * 16px); }
 .said { min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .said mark { border-radius: 2px; background: var(--accent-wash); color: var(--ink); box-shadow: 0 0 0 1px var(--accent-line); }
 .session .said { grid-column: 1 / -1; margin-top: 3px; }
@@ -394,12 +431,14 @@ input:not([type="checkbox"]):focus-visible, select:focus-visible { outline: none
 .node .scheduled svg { width: 13px; height: 13px; }
 .node .meta { flex: none; min-width: 20px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 .node .mark, .node .kind { display: grid; flex: none; place-items: center; width: 14px; height: 18px; color: var(--muted); }
-.node .kind { width: 18px; }
+.node .mark { order: 1; }
+.node .mark:empty { display: none; }
+.node .kind { width: 16px; }
 .node .mark svg { width: 13px; height: 13px; stroke-width: 1.5; transition: transform 120ms; }
-.node .kind svg { width: 17px; height: 17px; stroke-width: 1.2; }
+.node .kind svg { width: 16px; height: 16px; stroke-width: 1.3; }
 .node.folded .mark svg { transform: rotate(-90deg); }
 
-.node.domain .title { color: var(--ink); font-weight: 500; }
+.node.domain .title, .node.host .title { color: var(--ink); font-weight: 500; }
 .node.domain .kind { color: var(--accent); }
 .node.domain .kind svg { fill: var(--accent-wash); }
 /* A domain with no session yet: the same name, an empty folder. */
@@ -408,7 +447,7 @@ input:not([type="checkbox"]):focus-visible, select:focus-visible { outline: none
 
 .node.leaf .title { color: color-mix(in srgb, var(--ink) 78%, var(--muted)); }
 .node.leaf.current .title, .node.leaf:hover .title { color: var(--ink); }
-.node.leaf .kind svg { width: 15px; height: 15px; opacity: 0.8; }
+.node.leaf .kind svg { width: 16px; height: 16px; opacity: 0.8; }
 .node.leaf.away .kind svg { color: var(--away); opacity: 1; }
 /* A sign carries a mark in its corner: an agent's, how its session is doing, and a host's, that a connection to it is open. */
 .kind { position: relative; }
@@ -438,7 +477,7 @@ input:not([type="checkbox"]):focus-visible, select:focus-visible { outline: none
 /* A session title being renamed in place. */
 input.rename { height: 24px; padding: 0 6px; font: inherit; }
 .strip .tab:has(input.rename) { flex: 0 0 240px; }
-.strip .tab input.rename { width: 100%; height: 22px; }
+.strip .tab input.rename { width: 100%; height: 20px; }
 
 /* The domain panel */
 
@@ -571,12 +610,6 @@ footer.actions { margin: 0; padding: 10px 16px; border-top: 1px solid var(--line
 .avatar { display: grid; flex: none; place-items: center; width: 24px; height: 24px; overflow: hidden; border-radius: 50%; background: var(--accent-wash); color: var(--accent); font-size: 11px; font-weight: 600; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .avatar svg { width: 62%; height: 62%; stroke-width: 1.4; }
-#list footer.actions-list { display: flex; align-items: center; gap: 4px; }
-#show-profile { flex: 1; min-width: 0; }
-#show-profile > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#show-settings, #show-monitor { display: grid; flex: none; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
-#show-settings:hover, #show-monitor:hover, #show-monitor.on { background: var(--field); color: var(--ink); }
-#show-settings svg, #show-monitor svg { width: 18px; height: 18px; }
 
 .identity { display: grid; justify-items: center; gap: 14px; padding: 20px 0 24px; text-align: center; }
 .portrait { position: relative; }
@@ -687,9 +720,9 @@ footer.actions { margin: 0; padding: 10px 16px; border-top: 1px solid var(--line
 :root { --series-in: var(--agent-codex); --series-out: var(--agent-claude); }
 
 #monitor { left: var(--left); right: 0; z-index: 5; container-type: inline-size; }
-#monitor > header { display: flex; flex: none; align-items: baseline; gap: 10px; height: var(--top); padding: 11px 18px 0; white-space: nowrap; }
-body:not(.listed) #monitor > header { padding-left: calc(var(--lights) + var(--chrome) + 14px); }
-#monitor > header .title { font: 500 calc(15px * var(--display-size)) var(--font-display); pointer-events: none; }
+#monitor > header { display: flex; flex: none; align-items: baseline; gap: 10px; height: var(--top); padding: 9px 18px 0; white-space: nowrap; }
+body:not(.listed) #monitor > header { padding-left: calc(var(--chrome-left) + var(--chrome) + 14px - var(--rail)); }
+#monitor > header .title { font: 500 calc(14px * var(--display-size)) var(--font-display); pointer-events: none; }
 /* Which machine is read: this one, or a host. */
 #monitor-where { flex: none; width: auto; max-width: 220px; height: 26px; margin: 0 0 0 auto; padding: 0 8px; border-radius: 7px; font-size: 12.5px; }
 #monitor .sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; pointer-events: none; }
@@ -777,6 +810,12 @@ body:not(.listed) #monitor > header { padding-left: calc(var(--lights) + var(--c
 #shell-empty { margin: auto; }
 
 /* A group: a strip of tabs, then the terminal of the tab in front. */
+/* A group's tabs lie one on another under its strip. One kept behind the one
+   in front is laid out at the same size, out of view, so showing it again
+   builds nothing and lays nothing out. Its `hidden` still says it is behind. */
+.group { position: relative; }
+.group > .pane { position: absolute; top: var(--top); bottom: 0; left: 0; width: 100%; }
+.group > .pane.kept[hidden] { left: -300vw; display: flex !important; }
 .group, .pane {
   display: flex;
   flex: 1 1 0;
@@ -791,23 +830,20 @@ body:not(.listed) #monitor > header { padding-left: calc(var(--lights) + var(--c
    own tools; the one at the top right also holds the window's, once. The
    tools lie in the strip itself, and the tabs shrink only to keep them in
    view. */
-.strip { display: flex; flex: none; align-items: center; gap: 2px; height: var(--top); padding: 0 6px 0 8px; border-bottom: 1px solid var(--line); container: strip / inline-size; }
+.strip { --tab: 220px; display: flex; flex: none; align-items: center; gap: 2px; height: var(--top); padding: 0 6px 0 8px; border-bottom: 1px solid var(--line); container: strip / inline-size; }
 .strip .slot, .strip .tools, .strip .end { display: contents; }
-/* Its buttons on Claude's desktop pitch: 18 px icons in 30 px buttons. */
-.strip > button, .strip .tools > button, .strip .corner-tools button { width: 30px; height: 30px; }
-.strip > button svg, .strip .tools > button svg, .strip .corner-tools button svg, .strip .faces button svg { width: 18px; height: 18px; }
 /* The side panel's toggle, at the window's corner: after a rule on a group's strip, alone on the panel's own. */
 .strip .corner-tools { display: flex; flex: none; align-items: center; }
 .strip .corner-tools[hidden], #side-strip .corner-tools .rule { display: none; }
 /* A narrow strip keeps its tabs: its tab's own buttons go, and the panel's toggle stays. */
 @container strip (max-width: 250px) { .strip .tools button, .strip .faces, #side-wide, .strip .corner-tools .rule { display: none; } }
 /* Without the list, the group at the top left makes room for the buttons there. */
-body:not(.listed) .group.corner .strip { padding-left: calc(var(--lights) + var(--chrome) + 10px); }
+body:not(.listed) .group.corner .strip { padding-left: calc(var(--chrome-left) + var(--chrome) + 10px - var(--rail)); }
 .strip .gap { flex: 1 0 14px; align-self: stretch; }
 @container strip (max-width: 250px) { .strip .gap { flex-basis: 4px; } }
 /* The window's own buttons, apart from the tab's, and the splits apart from the side panel's. */
 .strip .rule { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
-.strip .side-toggle.on, #side-wide.on, #side-tree-toggle.on { background: var(--accent-wash); color: var(--accent); }
+.strip .side-toggle.on, #side-wide.on, #side-scope.on { background: var(--accent-wash); color: var(--accent); }
 /* The panel's own buttons on its strip, and its tabs, which are laid out as a group's. */
 /* With several groups on screen, a line under the strip marks the one the keys go to. */
 .group.active .strip { box-shadow: inset 0 -1px var(--accent); }
@@ -824,29 +860,30 @@ body:not(.listed) .group.corner .strip { padding-left: calc(var(--lights) + var(
   flex: none;
   align-items: center;
   position: relative;
-  gap: 7px;
-  max-width: 240px;
-  height: 28px;
-  padding: 0 6px 0 9px;
-  border-radius: 7px;
+  gap: 6px;
+  max-width: var(--tab);
+  height: 24px;
+  padding: 0 5px 0 8px;
+  border-radius: 6px;
   color: var(--muted);
 }
-.strip .tab::after { flex: none; width: 18px; content: ""; }
+.strip .tab::after { flex: none; width: 16px; content: ""; }
 .strip .tab:hover { background: var(--field); color: var(--ink); }
-.strip .tab.front { max-width: min(240px, 100%); background: var(--raised); color: var(--ink); }
+.strip .tab.front { max-width: min(var(--tab), 100%); background: var(--raised); color: var(--ink); }
 .group.active .strip .tab.front { background: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent-line); }
-.strip .tab .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 calc(14px * var(--display-size)) var(--font-display); }
+/* A name is held to what the widest tab leaves it, so the row asks for the room its tabs take: the front tab's own limit, a share of the row, counts for nothing while the row is measured. */
+.strip .tab .title { flex: 1; min-width: 0; max-width: calc(var(--tab) - 57px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 calc(13px * var(--display-size)) var(--font-display); }
 /* The agent's sign, with how the session is doing in its corner, as in the list. */
-.strip .tab .kind { display: grid; flex: none; place-items: center; width: 16px; height: 18px; }
-.strip .tab .kind svg.agent { width: 15px; height: 15px; stroke-width: 1.4; }
+.strip .tab .kind { display: grid; flex: none; place-items: center; width: 16px; height: 16px; }
+.strip .tab .kind svg.agent { width: 14px; height: 14px; stroke-width: 1.4; }
 .strip .tab:not(.front) .kind svg.agent { opacity: 0.75; }
 .strip .tab .kind .dot { right: -3px; }
 .strip .tab:has(.dot.blocked) .title { color: var(--danger); }
 /* The close button lies over the room kept for it, and over the end of the
    name once that room is gone. The tab in front shows it always, another
    under the pointer. */
-.strip .tab .close { position: absolute; right: 4px; width: 20px; height: 20px; border-radius: 5px; }
-.strip .tab .close svg { width: 13px; height: 13px; }
+.strip .tab .close { position: absolute; right: 3px; width: 18px; height: 18px; border-radius: 5px; }
+.strip .tab .close svg { width: 12px; height: 12px; }
 .strip .tab:not(.front) .close { background: var(--raised); opacity: 0; pointer-events: none; }
 .strip .tab:not(.front):hover .close, .strip .tab .close:focus-visible { opacity: 1; pointer-events: auto; }
 .strip .tab.front .close:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
@@ -855,8 +892,8 @@ body:not(.listed) .group.corner .strip { padding-left: calc(var(--lights) + var(
 .pane .term { position: relative; flex: 1; min-height: 0; }
 
 /* The switch between a session's two faces, its chat and its terminal. */
-.strip .faces { display: flex; flex: none; gap: 1px; margin: 0 2px; padding: 2px; border-radius: 7px; background: var(--field); }
-.strip .faces button { width: 30px; height: 26px; border-radius: 6px; }
+.strip .faces { display: flex; flex: none; gap: 1px; margin: 0 2px; padding: 2px; border-radius: 8px; background: var(--field); }
+.strip .faces button { width: 28px; height: 22px; border-radius: 6px; }
 .strip .faces button.on { background: var(--raised); color: var(--ink); }
 
 /* A session as a chat, in its pane's body. Prose at a readable measure, in
@@ -915,9 +952,9 @@ body:not(.listed) .group.corner .strip { padding-left: calc(var(--lights) + var(
 .chat .you .bubble pre { margin: 6px 0; padding: 8px 11px; overflow-wrap: anywhere; border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); font: 12.5px/1.55 var(--font-mono); font-variant-ligatures: none; white-space: pre-wrap; }
 .chat .you .bubble pre:first-child { margin-top: 2px; }
 .chat .you .bubble pre:last-child { margin-bottom: 2px; }
-.chat .you .pictures { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.chat .you .pictures { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-end; gap: 6px; }
 .chat .you .pictures:not(:last-child) { margin-bottom: 8px; }
-.chat .you .pictures img { max-width: 240px; max-height: 180px; border-radius: 11px; }
+.chat .you .pictures img { width: auto; height: auto; max-width: min(240px, 100%); max-height: 180px; object-fit: contain; border-radius: 11px; }
 /* In the row's own box, as a row out of sight is laid out and painted within it. */
 .chat .you .acts { display: flex; min-height: 24px; gap: 2px; margin: 0 2px; opacity: 0; transition: opacity 120ms; }
 .chat .you:hover .acts, .chat .you .acts:focus-within { opacity: 1; }
@@ -1274,44 +1311,26 @@ body:not(.listed) .group.corner .strip { padding-left: calc(var(--lights) + var(
 .chat .choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .chat .choices button:disabled { opacity: 0.5; }
 
-/* The side panel beside the terminal: Changes above Files, either alone, or
-   one filling the window. It belongs to the terminal, so the other views
-   leave it out. */
-#side {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  width: var(--side, 560px);
-  border-left: 1px solid var(--line);
-  background: var(--surface);
-}
+/* The two boards right of the list: the panes as they tile, and the panel,
+   tabs of files, changes and pages. The view's own is the middle: the panes
+   in Sessions, the panel of the folder shown in Folders. The other stands
+   beside it, `--beside` wide, while `beside` holds, and its left edge drags
+   it wider. The panel can also fill the window in the panes' place. Out of
+   sight the panes keep their size, so no terminal is laid out again. */
+#side { position: fixed; top: 0; right: 0; bottom: 0; left: var(--left); z-index: 5; display: flex; flex-direction: column; background: var(--surface); }
 body:not(.on-shell) #side { display: none; }
-body.sided.on-shell #shell { right: var(--side, 560px); }
-body.side-wide.on-shell #side { left: var(--left); width: auto; border-left: 0; }
-body.side-wide.on-shell #shell { visibility: hidden; }
-/* Filling the window without the list, its header starts after the buttons at the top left, as the terminal's strip does.
+body.beside:not(.foldered) #shell, body.beside.foldered #side { right: var(--beside); }
+body:not(.foldered, .side-wide) #side, body.foldered #shell { left: auto; width: var(--beside); border-left: 1px solid var(--line); }
+body.side-wide #shell, body.foldered:not(.beside) #shell { visibility: hidden; }
+#board-edge { position: fixed; top: 0; right: calc(var(--beside) - 3px); bottom: 0; z-index: 7; display: none; width: 7px; cursor: col-resize; touch-action: none; }
+body.beside.on-shell:not(.side-wide) #board-edge { display: block; }
+/* As the middle without the list, the panel's strip starts after the buttons at the top left, as a pane's does.
    The room is reckoned here, as a section takes no window measures of its own. */
-body.side-wide:not(.listed) #side { --room: calc(var(--lights) + var(--chrome) + 10px); }
-body.side-wide:not(.listed) #side-strip { padding-left: var(--room); }
-/* The Folders view: the panel of the folder shown is the window's middle, the
-   panes dock at the right, and the list holds the folder's tree in place of
-   the sessions. */
-body.foldered #side { left: var(--left); width: auto; border-left: 0; }
-body.foldered.docked #side { right: var(--dock, 460px); }
-body.foldered #shell { left: auto; width: var(--dock, 460px); border-left: 1px solid var(--line); }
-body.foldered:not(.docked) #shell { visibility: hidden; }
-body.foldered:not(.listed) #side { --room: calc(var(--lights) + var(--chrome) + 10px); }
-body.foldered:not(.listed) #side-strip { padding-left: var(--room); }
+body:is(.foldered, .side-wide):not(.listed) #side { --room: calc(var(--chrome-left) + var(--chrome) + 10px - var(--rail)); }
+body:is(.foldered, .side-wide):not(.listed) #side-strip { padding-left: var(--room); }
 body.foldered:not(.listed) .group.corner .strip { padding-left: 8px; }
-body.foldered #side-edge, body.foldered #side-wide, body.foldered #side-tree-toggle { display: none; }
-#dock-edge { position: fixed; top: 0; right: calc(var(--dock, 460px) - 3px); bottom: 0; z-index: 7; display: none; width: 7px; cursor: col-resize; touch-action: none; }
-body.foldered.docked #dock-edge { display: block; }
-#dock-edge:hover, #dock-edge.held { background: linear-gradient(var(--accent), var(--accent)) center / 1px 100% no-repeat; }
-/* The middle with no tab: what to do next and its key, or with no folder open, one to open. */
+body.foldered #side-wide, body.foldered #side-scope { display: none; }
+/* The panel with no tab: what to do next and its key, or with no folder open, one to open. */
 .folder-blank { display: none; }
 #side.blank .side-boards { display: none; }
 #side.blank .folder-blank { display: flex; flex: 1; flex-direction: column; gap: 2px; align-items: center; justify-content: center; }
@@ -1322,57 +1341,45 @@ body.foldered.docked #dock-edge { display: block; }
 .folder-blank .primary:hover { background: var(--primary-fill); color: var(--primary-ink); filter: brightness(1.08); }
 #side.unrooted .folder-blank button { display: none; }
 #side.unrooted .folder-blank .primary { display: flex; }
-#folder-bar { display: none; flex: 1; flex-direction: column; min-height: 0; }
-body.foldered #folder-bar { display: flex; }
-body.foldered #list > div.actions-list, body.foldered #list-body { display: none; }
-/* Three tabs on the folder shown, quiet until chosen, on the tree's own edge. */
-#folder-tabs { display: flex; flex: none; gap: 2px; margin: 0 8px 6px; }
-#folder-tabs button { position: relative; display: grid; place-items: center; width: 34px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); transition: background-color 100ms, color 100ms; }
-#folder-tabs svg { width: 16px; height: 16px; stroke-width: 1.3; }
-#folder-tabs button:hover { color: var(--ink); }
-#folder-tabs button.on { background: var(--field); color: var(--ink); }
-/* A count rides the sign's corner, as VS Code's activity bar shows one. */
-#folder-tabs .count { position: absolute; top: 13px; left: 17px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font: 600 9.5px/15px var(--font-ui); font-style: normal; font-variant-numeric: tabular-nums; text-align: center; pointer-events: none; }
-#folder-tabs .count:empty { display: none; }
-/* Each tab shows alone, filling what is left of the list. */
-#folder-bar .files-tree-column { flex: 1 1 0; width: auto; min-height: 96px; border-left: 0; }
-#folder-bar:not([data-tab="files"]) .files-tree-column { display: none; }
-#folder-bar .folder-tab { display: none; flex: 1 1 0; flex-direction: column; min-height: 0; }
-#folder-bar[data-tab="changes"] #folder-changes, #folder-bar[data-tab="links"] #folder-links { display: flex; }
-#folder-bar .tab-body { flex: 1 1 0; min-height: 0; padding-bottom: 14px; overflow-y: auto; overscroll-behavior: contain; }
+/* Each list shows alone, filling what is left of the column. */
+#folder-bar .folder-tab { display: none; flex: 1 1 0; flex-direction: column; min-width: 0; min-height: 0; }
+#list[data-list="files"] #files-tree-column, #list[data-list="changes"] #folder-changes, #list[data-list="links"] #folder-links, #list[data-list="search"] #folder-search { display: flex; }
+/* Files and Changes are headed by the folder and its branch, with the tools of the one that shows. */
+#list[data-list="links"] .scope-head, #list[data-list="search"] .scope-head, #list:not([data-list="files"]) .tool[data-for="files"], #list:not([data-list="changes"]) .tool[data-for="changes"] { display: none; }
+#folder-bar .tab-body { flex: 1 1 0; min-height: 0; padding-bottom: 14px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 #folder-bar .tab-body .side-list { padding: 0 8px; overflow: visible; }
-/* A tab's head: what it is on, as the folder's name heads the tree, and at the row's end its tools. */
-#folder-bar .tree-bar { order: -1; gap: 2px; height: 30px; margin: 0 8px 4px; padding: 0; }
-#folder-bar .tab-head { display: flex; flex: none; align-items: center; gap: 2px; height: 30px; margin: 0 8px 4px; }
-#folder-bar :is(.tree-bar, .tab-head) .root { display: flex; flex: 0 1 auto; align-items: center; gap: 5px; min-width: 0; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: 500 13px var(--font-ui); transition: background-color 100ms; }
-#folder-bar :is(.tree-bar, .tab-head) button.root { cursor: pointer; }
-#folder-bar :is(.tree-bar, .tab-head) button.root:hover, #folder-bar :is(.tree-bar, .tab-head) .root[aria-expanded="true"] { background: var(--field); }
-#folder-bar :is(.tree-bar, .tab-head) .root svg { display: block; flex: none; width: 15px; height: 15px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
-#folder-bar :is(.tree-bar, .tab-head) .root svg.more { display: block; width: 12px; height: 12px; }
-#folder-bar .tab-head .root .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#folder-bar .tab-head .root[hidden] { display: none; }
-#folder-bar .tab-head .apart { flex: none; color: var(--accent); font-size: 12px; }
-#folder-bar .tree-bar #files-seek, #folder-bar .tab-head .tool { display: grid; margin-left: auto; }
-/* Searching, the filter stands in the head's place, so the tree keeps its own. */
-#folder-bar .filter { display: none; order: -1; margin: 0 8px 4px; }
-#folder-bar .seeking .filter { display: flex; }
-#folder-bar .seeking .tree-bar { display: none; }
+/* A head names what its list is on: the folder and its branch, or for Links the file. */
+#folder-bar :is(.scope-head, .tab-head) .root { display: flex; flex: 0 1 auto; align-items: center; gap: 5px; min-width: 0; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: 500 13px var(--font-ui); transition: background-color 100ms; }
+#folder-bar :is(.scope-head, .tab-head) button.root { cursor: pointer; }
+#folder-bar :is(.scope-head, .tab-head) button.root:hover, #folder-bar :is(.scope-head, .tab-head) .root[aria-expanded="true"] { background: var(--field); }
+#folder-bar :is(.scope-head, .tab-head) .root svg { display: block; flex: none; width: 15px; height: 15px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+#files-root, #folder-bar .root .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#folder-bar .scope-head .apart { flex: none; color: var(--accent); font-size: 12px; }
+/* The tabs open in the panel, above the tree; a search's groups scroll as one. */
+#folder-bar #files-open { flex: 0 1 auto; max-height: 38%; padding-bottom: 6px; }
+/* The line between the two parts, dragged to give either more of the height; a folded part leaves only the line. */
+#files-split { position: relative; z-index: 1; flex: none; height: 7px; margin: -2px 0 -3px; cursor: row-resize; touch-action: none; }
+#files-split::before { position: absolute; top: 3px; right: 0; left: 0; height: 1px; background: var(--line); content: ""; transition: background-color 140ms; }
+#files-split:hover::before { background: var(--accent); transition-delay: 140ms; }
+#files-split.held::before { background: var(--accent); transition-delay: 0s; }
+#files-split[hidden] + #files-tree-head:not(:empty) { margin-top: 2px; border-top: 1px solid var(--line); }
+#files-tree-head .group-head { margin-top: 2px; }
 /* The tree is the list's own: a folder in the accent as a domain is, a file in the tint of what it holds. */
-#folder-bar .side-list { padding: 0 8px 14px; }
-#folder-bar .side-row { height: 28px; font-size: 13px; }
+#folder-bar .side-list { padding: 0 8px 14px; overflow-x: hidden; }
+#folder-bar .side-row { height: 28px; font-size: var(--list-size, 12.5px); }
 /* A group of a tab, as VS Code's Staged Changes: a heading that folds it, its actions while the pointer is on it, and its count. Its rows stand under its title. */
 #folder-bar .group-head { display: flex; align-items: center; gap: 2px; height: 28px; margin: 4px 8px 0; padding-right: 8px; }
 #folder-bar .group-fold { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: 500 12px var(--font-ui); text-align: left; }
 #folder-bar .group-fold:hover { background: var(--field); color: var(--ink); }
 #folder-bar .group-fold span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#folder-bar .group-fold svg { flex: none; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; transition: transform 120ms; }
-#folder-bar .group-head.folded .group-fold svg { transform: rotate(-90deg); }
+/* As a part of the session list, a group says folded by its name's tone, with no arrow. */
+#folder-bar .group-head.folded .group-fold span { color: var(--quiet); }
 #folder-bar .group-head > .count, #folder-bar .side-row > .count { flex: none; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--field); color: var(--muted); font-size: 11px; line-height: 18px; text-align: center; }
 #folder-bar .side-row > .count { margin-left: auto; }
-#folder-bar .tab-body .side-row { padding-left: 24px; background: none; }
+#folder-bar .tab-body .side-row { padding-left: 6px; background: none; }
 #folder-bar .tab-body .side-row:hover { background-color: var(--field); }
 #folder-bar .row-tools { display: none; flex: none; }
-#folder-bar :is(.side-row, .group-head):is(:hover, :focus-within) .row-tools { display: flex; }
+#folder-bar .side-row:hover .row-tools, #folder-bar .side-row:focus-within .row-tools, #folder-bar .group-head:hover .row-tools, #folder-bar .group-head:focus-within .row-tools { display: flex; }
 #folder-bar .side-row .row-tools { margin-left: auto; }
 #folder-bar .side-row .row-tools + .letter { margin-left: 4px; }
 #folder-bar .row-tools .tool { width: 22px; height: 22px; }
@@ -1386,7 +1393,7 @@ body.foldered #list > div.actions-list, body.foldered #list-body { display: none
 .commit-box .commit:hover:enabled { filter: brightness(1.06); }
 .commit-box .commit:disabled { opacity: 0.5; }
 /* Links: a place under its note, with the link or the name marked; a link to no file yet, faint. */
-#folder-bar .tab-body .side-row.link-place { height: auto; min-height: 24px; padding: 2px 8px 4px 46px; color: var(--muted); font: 12px/1.45 var(--font-ui); white-space: normal; }
+#folder-bar .tab-body .side-row.link-place { height: auto; min-height: 24px; padding: 2px 8px 4px 28px; color: var(--muted); font: 12px/1.45 var(--font-ui); white-space: normal; }
 #folder-bar .link-place .found-text { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: normal; }
 #folder-bar .link-place mark { border-radius: 2px; background: var(--accent-wash); color: var(--ink); }
 #folder-bar .side-row.unresolved { opacity: 0.55; }
@@ -1395,23 +1402,18 @@ body.foldered #list > div.actions-list, body.foldered #list-body { display: none
 .side-menu .menu-field:focus { border-color: var(--accent-line); }
 .side-menu .item > svg { flex: none; width: 14px; height: 14px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.3; }
 .side-menu .heading { white-space: normal; }
-#side-edge { position: absolute; top: 0; bottom: 0; left: -4px; z-index: 4; width: 7px; cursor: col-resize; touch-action: none; }
-#side-edge:hover, #side-edge.held { background: linear-gradient(var(--accent), var(--accent)) center / 1px 100% no-repeat; }
-body.side-wide #side-edge { display: none; }
 .side-board[hidden], .view[hidden], .file-banner[hidden], .changes-index[hidden], .changes-list[hidden], .side-empty[hidden] { display: none; }
 
-/* Under the strip, the active pane's panel and the tree side by side, or one at a time when narrow. With no tab, the tree alone. */
+/* Under the strip, the tabs of the panel on screen, the one in front showing. */
 .side-main { display: flex; flex: 1; min-height: 0; overflow: hidden; }
 .side-boards, .side-board { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
 .view { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; min-height: 0; }
 .view:not([hidden]) { animation: appear 140ms ease-out; }
-#side.no-tree .files-tree-column, #side.tree-only .side-boards { display: none; }
-#side.tree-only .files-tree-column { flex: 1; width: auto; border-left: 0; }
-/* A tab opened out of sight, and the toggle of a hidden panel that holds one, carry a dot. */
-.strip .tab.unseen .kind, .side-toggle.unseen { position: relative; }
-.strip .tab.unseen .kind::after, .side-toggle.unseen::after { position: absolute; top: -1px; right: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--surface); content: ""; }
-.side-toggle.unseen::after { top: 5px; right: 5px; }
-#side-strip .tab .kind svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+/* A tab opened out of sight, the toggle of a hidden panel that holds one, and the button that hides a session's tabs behind its folder's, carry a dot. */
+.side-toggle.unseen, #side-scope.unseen { position: relative; }
+.side-toggle.unseen::after, #side-scope.unseen::after { position: absolute; top: -1px; right: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--surface); content: ""; }
+.side-toggle.unseen::after { top: 3px; right: 3px; }
+#side-strip .tab.unseen::before { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); content: ""; }
 #side-strip .tab .unsaved-dot[hidden] { display: none; }
 .web-form { flex: 1; min-width: 0; }
 .web-form input { width: 100%; height: 28px; padding: 0 12px; border: 1px solid var(--line); border-radius: 14px; outline: none; background: var(--field); color: var(--ink); font: 12.5px var(--font-ui); }
@@ -1452,8 +1454,8 @@ body.side-wide #side-edge { display: none; }
 .web-stage iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--surface); color-scheme: inherit; }
 .web-stage iframe:not(.loaded) { visibility: hidden; }
 /* Under the panel's strip, each section's own bar, of one height: what it shows, then its few tools. */
-.section-head { display: flex; flex: none; align-items: center; gap: 2px; height: 36px; padding: 0 6px 0 8px; border-bottom: 1px solid var(--line); }
-.section-bar { display: flex; flex: none; align-items: center; gap: 8px; min-height: 36px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
+.section-head { display: flex; flex: none; align-items: center; gap: 2px; height: var(--top); padding: 0 6px 0 8px; border-bottom: 1px solid var(--line); }
+.section-bar { display: flex; flex: none; align-items: center; gap: 8px; min-height: var(--top); padding: 0 6px 0 14px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
 .section-bar:empty { display: none; }
 /* Changes has one bar: what is compared, then how much changed and how it shows. */
 .changes-summary { flex: 1; min-width: 0; min-height: 0; padding: 0 0 0 6px; border: 0; }
@@ -1461,12 +1463,12 @@ body.side-wide #side-edge { display: none; }
 #side .gap { flex: 1; align-self: stretch; }
 
 /* The panel's icon buttons: a small square that lights up under the pointer. */
-#side .tool, #folder-bar .tool { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); transition: background-color 100ms, color 100ms; }
-#side .tool:hover, #folder-bar .tool:hover { background: var(--raised); color: var(--ink); }
-#side .tool.on { color: var(--accent); }
-#side .tool svg, #folder-bar .tool svg { width: 16px; height: 16px; }
+#side .tool, #list .tool { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); transition: background-color 100ms, color 100ms; }
+#side .tool:hover, #list .tool:hover { background: var(--raised); color: var(--ink); }
+#side .tool.on, #list .tool.on { color: var(--accent); }
+#side .tool svg, #list .tool svg { width: 17px; height: 17px; }
 /* The panel's own icons are drawn in lines; a diagram in a preview keeps its fills. */
-:is(#side .tool, #folder-bar .tool, .chevron, .picker, .side-row, .change-head, .files-tree-column .filter, .tree-bar .root) svg { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+:is(#side .tool, #list .tool, #list .filter, .chevron, .picker, .side-row, .change-head) svg { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 
 /* A change's kind as a colour, for its letter, its name and the folders that hold it. */
 .side-row[data-kind], .change-head[data-kind] { --kind: var(--ink); }
@@ -1529,10 +1531,9 @@ body.side-wide #side-edge { display: none; }
 /* Chevrons that turn as a folder or a file unfolds. */
 .chevron { display: grid; flex: none; place-items: center; width: 14px; color: var(--muted); }
 .chevron svg { width: 12px; height: 12px; transform: rotate(-90deg); transition: transform 120ms ease-out; }
-:is(.chevron.open, .change-file.open .chevron) svg { transform: none; }
+.change-file.open .chevron svg { transform: none; }
 
-/* Files: the open file and the tree side by side, or one at a time when narrow. */
-.files-tree-column { display: flex; flex: none; flex-direction: column; width: 260px; min-width: 0; min-height: 0; border-left: 1px solid var(--line); }
+/* A file's tab. */
 .file-view .doc { position: relative; flex: 1; min-height: 0; }
 .file-view .doc > .editor { position: absolute; inset: 0; }
 .unsaved-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
@@ -1549,26 +1550,16 @@ body.side-wide #side-edge { display: none; }
 .file-view .picture { display: grid; place-items: center; height: 100%; padding: 16px; overflow: auto; background: repeating-conic-gradient(var(--field) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
 .file-view .picture img { max-width: 100%; max-height: 100%; object-fit: contain; }
 
-/* The tree, and what the filter finds. Faint guides run down each level. */
-/* The filter: a glass and a field in one soft box, ringed while it has the keys. */
-.files-tree-column .filter { display: flex; flex: none; align-items: center; gap: 8px; height: 30px; margin: 8px 10px 4px; padding: 0 9px; border: 1px solid transparent; border-radius: 8px; background: var(--field); cursor: text; transition: border-color 100ms, background-color 100ms; }
-.files-tree-column .filter:focus-within { border-color: var(--accent-line); background: var(--surface); }
-.files-tree-column .filter svg { flex: none; width: 15px; height: 15px; color: var(--muted); }
-.files-tree-column .filter input { flex: 1; min-width: 0; height: 28px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 13px; outline: none; }
-.tree-bar { display: flex; flex: none; align-items: center; gap: 4px; padding: 0 6px 2px 14px; }
-.tree-bar .root { display: flex; flex: 1; align-items: center; min-width: 0; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; text-align: left; cursor: default; }
-.tree-bar .root span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tree-bar .root svg { display: none; flex: none; color: var(--muted); }
-.tree-bar #files-seek { display: none; }
+/* The tree, and what a search finds. */
 .side-list { flex: 1; min-height: 0; margin: 0; padding: 2px 8px 32px; overflow: auto; list-style: none; overscroll-behavior: contain; }
 .side-row {
   display: flex;
   align-items: center;
   gap: 6px;
   height: 30px;
-  padding: 0 8px 0 calc(4px + var(--depth, 0) * 16px);
+  position: relative;
+  padding: 0 8px 0 calc(6px + var(--depth, 0) * 16px);
   border-radius: 6px;
-  background: repeating-linear-gradient(90deg, transparent 0 7px, color-mix(in srgb, var(--muted) 30%, transparent) 7px 8px, transparent 8px 16px) 4px 0 / calc(var(--depth, 0) * 16px) 100% no-repeat;
   font-size: 13.5px;
   white-space: nowrap;
   cursor: pointer;
@@ -1601,6 +1592,21 @@ body.side-wide #side-edge { display: none; }
 .side-row.found-line .number { flex: none; width: 3.5ch; color: var(--muted); text-align: right; }
 .side-row.found-line .found-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-row.found-line mark { border-radius: 3px; background: color-mix(in srgb, var(--ready) 35%, transparent); color: inherit; }
+/* A commit: what it says, what names it, and how long ago. */
+/* History as a graph, as VS Code's: a line down the commits and a knot on each, a ring on the one checked out, and those not yet upstream in the colour of what is new. */
+#folder-bar .tab-body .side-row.commit { height: 26px; padding-left: 28px; }
+.side-row.commit::before { position: absolute; top: 0; bottom: 0; left: 13px; width: 1.5px; background: color-mix(in srgb, var(--accent) 50%, transparent); content: ""; }
+.side-row.commit.head::before { top: 50%; }
+.side-row.commit.root::before { bottom: 50%; }
+.side-row.commit .knot { position: absolute; top: 50%; left: 13.75px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); transform: translate(-50%, -50%); }
+.side-row.commit.ahead .knot { background: var(--live); }
+.side-row.commit.head .knot { width: 11px; height: 11px; box-sizing: border-box; border: 2px solid var(--accent); background: var(--surface); }
+.side-row.commit.head.ahead .knot { border-color: var(--live); }
+.side-row.commit.head .name { color: var(--ink); font-weight: 500; }
+.side-row.commit .name { flex: 1 1 0; }
+.side-row.commit .ref { flex: none; max-width: 84px; padding: 0 6px; overflow: hidden; border-radius: 9px; background: var(--accent-wash); color: var(--accent); font-size: 10.5px; line-height: 16px; text-overflow: ellipsis; }
+.side-row.commit .ref.remote { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.side-row.commit .when { flex: none; color: var(--quiet); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .changes-index { padding-top: 6px; }
 
 #side:not([hidden]) { animation: slide-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -2077,7 +2083,7 @@ svg.agent.shell { color: var(--muted); }
 
 /* Motion: short and quiet. A view fades in as it takes the window, the panel
    slides in from its edge, a popup settles from just above, and the rows a
-   domain unfolds slide out from under it. Hover colours ease. Only opacity
+   domain unfolds slide out from under it. A button's colours ease. Only opacity
    and transforms move, which the compositor draws without laying anything
    out again, and nothing moves for a person who asks for less motion. */
 @keyframes appear { from { opacity: 0; } }
@@ -2088,9 +2094,12 @@ body.on-map #map, #shell:not([hidden]), #monitor:not([hidden]), #picker:not([hid
 #panel:not([hidden]) { animation: slide-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 /* A sheet only fades with its backdrop: while a transform is in effect on it,
    the fixed menus inside it would be laid out in it rather than the window. */
-#starter, #namer, #tree, #open-list, .node.enter { animation: settle 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* A list settles in as its sign is picked, and as the column comes back. */
+#starter, #namer, #tree, #open-list, .folder-tab, #host-list, .node.enter { animation: settle 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 #toast:not([hidden]) { animation: rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.node, .actions-list .row, #list h3 .fold, #list h3 button, #show-settings, #toggle-list, #top button, .strip button, .strip .tab, #settings-nav button, .session, #usage-tabs button, .segmented button {
+/* A list's rows take the pointer's colour at once: eased, the rows a list
+   scrolls under a still pointer were painted again at every frame. */
+#list h3 .fold, #list h3 button, #top button, .strip button, .strip .tab, #settings-nav button, .session, #usage-tabs button, .segmented button {
   transition: background-color 120ms, color 120ms, opacity 120ms;
 }
 .strip { transition: box-shadow 160ms; }

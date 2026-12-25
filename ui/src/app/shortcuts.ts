@@ -6,7 +6,7 @@ import { closeSettings, openSettings } from "../settings/settings";
 import { $, targetOf } from "../shared/dom";
 import { actionFor, ACTIONS, display, keyOf as keyOn } from "../shared/keys";
 import { shortPath } from "../shared/path";
-import { focusFilter, folderShown, inEditor, readingDoc, saveDoc, sideCarry, sideClose, sideKey, sideTab, sideTabAt, toggleChanges, toggleFiles, toggleSide } from "../side/side";
+import { focusFilter, folderShown, inEditor, readingDoc, saveDoc, sideCarry, sideClose, sideKey, sideTab, sideTabAt, toggleChanges, toggleSide } from "../side/side";
 import { showChat } from "./chats";
 import { closeCommands, openCommands, setupCommands } from "./commands";
 import { closeNamer } from "./domains";
@@ -17,7 +17,7 @@ import { closeRoutine, openRoutine } from "./routines";
 import { closeStarter, openStarter } from "./starter";
 import { paned, state, type TermPane } from "./state";
 import { groups } from "./tiling";
-import { fit, focus, show, showList, ZOOMS, zoomTo } from "./views";
+import { fit, focus, pickList, show, showList, toggleMap, ZOOMS, zoomTo } from "./views";
 
 /**
  * Whether the keys act on the folder shown: in the Folders view, unless a
@@ -30,7 +30,8 @@ const toTabAt = (at: number) => (onFolder() ? sideTabAt(at) : tabAt(at));
 
 /** What each shortcut does. `shared/keys.ts` says which key each is on. */
 const SHORTCUTS: Record<string, () => unknown> = {
-  map: () => show("map"),
+  // The map is the sessions' own: its key shows it, and from it goes back to their panes.
+  map: toggleMap,
   shell: () => show("shell", false),
   folders: () => (show("shell", true), sideCarry()),
   monitor: () => show("monitor"),
@@ -68,23 +69,22 @@ const SHORTCUTS: Record<string, () => unknown> = {
     zoom_out: () => zoomTo(ZOOMS[Math.max(ZOOMS.indexOf(state.zoom) - 1, 0)]),
     zoom_reset: () => zoomTo(1),
   }),
-  files: () => toggleFiles(),
+  // Each list's key does what its sign on the rail does; the search's always takes the keys.
+  sessions_list: () => pickList("sessions", true),
+  files: () => pickList("files", true),
+  changes_list: () => pickList("changes", true),
+  links: () => pickList("links", true),
+  hosts_list: () => pickList("hosts", true),
   changes: () => toggleChanges(),
   side: () => toggleSide(),
   save: () => saveDoc(),
   reading: () => readingDoc(),
-  go_to_file: () => focusFilter(),
   settings: () => ($("settings").hidden ? openSettings() : closeSettings()),
   shortcuts: () => openSettings("shortcuts"),
   commands: () => openCommands(true),
   go_to_tab: () => openCommands(false),
-  // The list's own search: the sessions, or in the Folders view the folder's files.
-  search: () => {
-    if (state.folders && state.view === "shell") return focusFilter();
-    showList(true);
-    $("list-search").focus();
-    $("list-search").select();
-  },
+  // One search for sessions, files and the text in them: the Search list, which always takes the keys.
+  search: () => pickList("search"),
 };
 
 /**

@@ -1,6 +1,6 @@
 // What the rows of the session list, the domain panel and the history picker
-// share: a list whose rows stay in place, ages and chips, a click told from a
-// double click, and a title renamed where it is.
+// share: ages and chips, a click told from a double click, and a title
+// renamed where it is.
 
 import { $, el, targetOf } from "../shared/dom";
 import type { DomainId, MissingSession, Session } from "../shared/types";
@@ -9,11 +9,9 @@ import { renderList } from "./list";
 import { renderPanel } from "./panel";
 import { domainById } from "./state";
 
-/** A row of a list that `fillRows` keeps: what it shows, and how it is brought up to date. */
-export type Row = HTMLElement & { shows?: string; mark?: () => void };
-export type Wanted = [shows: string, make: () => Row];
-
 const CLICK = 220; // Milliseconds a click on a session waits, in case it is the first of a double click.
+// Made once: one made for each row was the larger part of what a long list took to draw.
+const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
 export function ago(seconds: number) {
   const elapsed = Date.now() / 1000 - seconds;
@@ -21,26 +19,7 @@ export function ago(seconds: number) {
   if (elapsed < 3600) return `${Math.max(1, Math.floor(elapsed / 60))}m`;
   if (elapsed < 86400) return `${Math.floor(elapsed / 3600)}h`;
   if (elapsed < 30 * 86400) return `${Math.floor(elapsed / 86400)}d`;
-  return new Date(seconds * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-/**
- * Fills a list of sessions with rows, each given as what it shows and how to
- * make it, and leaves in place every row already there that shows the same.
- * A row's `mark`, if it has one, brings it up to date.
- * Rows out of sight are not laid out, and the list knows how tall one is only
- * while it stays in the list. Made again, the rows above the reader would take
- * a guessed height, and the list would slide under them at every refresh.
- */
-export function fillRows(list: HTMLElement, wanted: Wanted[]) {
-  const there = new Map(([...list.children] as Row[]).map((row) => [row.shows, row]));
-  const rows = wanted.map(([shows, make]) => there.get(shows) ?? Object.assign(make(), { shows }));
-  // The rows no longer wanted go first, so the ones kept need not move around them: a row moved is forgotten as one made anew is.
-  const kept = new Set(rows);
-  for (const row of [...list.children] as Row[]) if (!kept.has(row)) row.remove();
-  rows.forEach((row, at) => list.children[at] !== row && list.insertBefore(row, list.children[at] ?? null));
-  // What passes without the session changing, such as its age, is written again on the rows kept.
-  for (const row of rows) row.mark?.();
+  return DAY.format(seconds * 1000);
 }
 
 /** What a session's row shows, as text: the session, the names of its domains, and `more`. */

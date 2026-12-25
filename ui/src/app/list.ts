@@ -4,7 +4,8 @@
 import { drawAgents } from "../settings/agents";
 import { drawHosts, openConnect } from "../settings/hosts";
 import { openSettings } from "../settings/settings";
-import { $, button, type Child, el, keep, targetOf } from "../shared/dom";
+import { $, button, type Child, el, fillRows, indent, keep, type Row, targetOf, type Wanted } from "../shared/dom";
+import { display, keyOf as keyOn } from "../shared/keys";
 import type { Domain, DomainId, Session } from "../shared/types";
 import { menu, menuItem, menuRule } from "../shared/menu";
 import { carriable } from "./carry";
@@ -13,26 +14,24 @@ import { agentMark, icon } from "./icons";
 import { tick } from "./moods";
 import { openSession, openShell, showPane, stopPane } from "./panes";
 import { ago, clicks, rename, typingIn } from "./rows";
-import { beginSearch, hitOf, matches, phraseOf, saidLine, seek } from "./search";
+import { hitOf, matches, saidLine, seek } from "./search";
 import { drawRoutines } from "./routines";
 import { paneName, readable, renamer, sessionMenu, unassign } from "./sessions";
 import { run } from "./snapshot";
 import { openHere } from "./starter";
 import { domainById, keyOf, map, type Pane, panes, type Part, PARTS, sessionByKey, shown, state } from "./state";
-import { focus, freeLeft, freeRight, show, showList } from "./views";
+import { focus, freeLeft, freeRight, show } from "./views";
 
 /** What a row shows of a session, or of a shell, which has only a title and a folder. */
 export type Listed = Session | { title: string; folder: string | null | undefined; domains: DomainId[]; host?: string; agent?: undefined; id?: undefined; updated?: undefined };
 
 const REREAD = 10000; // Milliseconds between readings of the agents' sessions while some are open.
 const SHOWN = 8; // Sessions a domain in the list shows before it offers the rest.
-const PART_NAMES: Record<Part, string> = { open: "Open", hosts: "Hosts", tree: "Domains", scheduled: "Scheduled" };
+const PART_NAMES: Record<Part, string> = { open: "Open", tree: "Domains", scheduled: "Scheduled" };
 
 /** One row of the list, `depth` steps in. */
-function node(className: string, depth: number, ...children: Child[]) {
-  const row = el("li", { className: `node ${className}`, tabIndex: 0 }, ...children);
-  row.style.setProperty("--depth", String(depth));
-  return row;
+function node(className: string, depth: number, ...children: Child[]): Row {
+  return indent(el("li", { className: `node ${className}`, tabIndex: 0 }, ...children), depth);
 }
 
 /**
@@ -40,17 +39,17 @@ function node(className: string, depth: number, ...children: Child[]) {
  * and a folder. `pane` is where it is open, if it is. Its one tool closes the
  * pane in the open list, and leaves `domain` in the tree.
  */
-function sessionNode(session: Listed, pane: Pane | undefined, depth: number, domain?: DomainId) {
+function sessionNode(session: Listed, pane: Pane | undefined, depth: number, domain?: DomainId | null) {
   // The agent's sign, with a running session's state in its corner.
   const dot = el("span", { className: "dot idle" });
   pane?.dots.push(dot);
   const kind = el("span", { className: "kind" }, agentMark(session.agent, pane?.host), dot);
   const apply = renamer(pane, session.id ? session : undefined);
   const title = el("span", { className: "title", textContent: session.title });
-  const meta = el("span", { className: "meta", textContent: session.updated ? ago(session.updated) : "" });
+  const meta = el("span", { className: "meta" });
   const tools = el("span", { className: "tools" });
-  // In the tree, an empty place where a domain's arrow would be keeps it in line with its sibling domains.
-  const slot = domain === undefined ? null : el("span", { className: "mark" });
+  // Where a routine's earlier runs unfold.
+  const slot = domain == null ? null : el("span", { className: "mark" });
   // A session a routine started is marked so, with the routine's name.
   const routine = (session as Session).routine;
   const scheduled = routine ? el("span", { className: "scheduled", title: `Run by ${routine}` }, icon("clock")) : null;
@@ -58,20 +57,32 @@ function sessionNode(session: Listed, pane: Pane | undefined, depth: number, dom
   // A row of the open list always has its pane, and a row of the tree a session its agent lists.
   const listed = session as Session;
   if (domain === undefined) tools.append(button("close", icon("close"), "Stop and close", () => stopPane(pane!)));
-  else {
+  else if (domain !== null) {
     if (readable(listed.agent, listed.host)) tools.append(button("", icon("chat"), "Read as a chat", () => openSession(listed, "tab", true)));
     tools.append(button("close", icon("close"), "Remove from this domain", () => unassign(domain, listed)));
   }
-  row.classList.toggle("current", Boolean(pane) && state.view === "shell" && shown.includes(pane!));
-  // A shell in the background takes its own colour, and says so to the pointer.
-  row.classList.toggle("away", Boolean(pane?.away));
+  // What changes while the session stays as it is: its age, and where its pane stands.
+  row.mark = () => {
+    const age = session.updated ? ago(session.updated) : "";
+    if (meta.textContent !== age) meta.textContent = age;
+    row.classList.toggle("current", Boolean(pane) && state.view === "shell" && shown.includes(pane!));
+    // A shell in the background takes its own colour, and says so to the pointer.
+    row.classList.toggle("away", Boolean(pane?.away));
+  };
+  row.mark();
   const open = () => (pane ? showPane(pane) : openSession(listed));
   clicks(row, open, () => rename(title, apply));
   carriable(row, () => (pane ? { pane, session: sessionByKey(pane.key) } : { session: listed }));
-  row.addEventListener("contextmenu", (event) => sessionMenu(event, session.id ? listed : sessionByKey(pane?.key), pane, title, domain));
+  row.addEventListener("contextmenu", (event) => sessionMenu(event, session.id ? listed : sessionByKey(pane?.key), pane, title, domain ?? undefined));
   row.addEventListener("keydown", (event) => event.target === row && event.key === "Enter" && open());
   return row;
 }
+
+/** A session's row as the list keeps it: for as long as the session, its pane and its place stay the same. `more` tells apart what else the row shows. */
+const sessionRow = (session: Listed, pane: Pane | undefined, depth: number, domain?: DomainId | null, ...more: unknown[]): Wanted => [
+  JSON.stringify([session, pane?.serial, depth, domain, ...more]),
+  () => sessionNode(session, pane, depth, domain),
+];
 
 /** How the domains nest, and each one's own sessions, most recent first. */
 function treeOf() {
@@ -111,19 +122,8 @@ function unfold(paths: string[], open: boolean) {
   renderList();
 }
 
-/** The rows for a domain and, while it is unfolded, for what it holds. A search unfolds every domain and keeps what matches. */
-function domainRows(tree: ReturnType<typeof treeOf>, domain: Domain, depth: number, path: string): HTMLElement[] {
-  const kids = tree.kids.get(domain.id)!;
-  const own = tree.own.get(domain.id)!;
-  const searching = Boolean(state.query.trim());
-  const inner = kids.flatMap((child) => domainRows(tree, child, depth + 1, `${path}/${child.id}`));
-  const sessions = own.filter((session) => matches(session, state.query));
-  const named = domain.name.toLowerCase().includes(phraseOf(state.query));
-  if (searching && !named && !inner.length && !sessions.length) return [];
-
-  const holds = kids.length + own.length > 0;
-  const open = searching || state.unfolded.has(path);
-  const mark = el("span", { className: "mark" }, holds ? icon("fold") : null);
+/** A row for a domain, which folds and unfolds what it holds. */
+function domainNode(domain: Domain, depth: number, path: string, open: boolean, holds: boolean) {
   const kind = el("span", { className: "kind" }, icon(open && holds ? "folderOpen" : "folder"));
   const title = el("span", { className: "title", textContent: domain.name });
   const count = domain.sessions.length;
@@ -137,19 +137,19 @@ function domainRows(tree: ReturnType<typeof treeOf>, domain: Domain, depth: numb
     }),
     button("", icon("add"), "New session here", () => openHere(row, domain.id)),
   );
-  const row = node(`domain${open ? "" : " folded"}${count ? "" : " empty"}`, depth, mark, kind, title, meta, tools);
+  const row = node(`domain${open ? "" : " folded"}${count ? "" : " empty"}`, depth, kind, title, meta, tools);
   Object.assign(row.dataset, { domain: domain.id, path });
   row.setAttribute("role", "treeitem");
   if (holds) row.setAttribute("aria-expanded", String(open));
   row.title = `${domain.name}\nDouble-click to rename`;
-  row.classList.toggle("current", state.view === "map" && state.focus === domain.id);
-  const toggle = () => holds && !searching && unfold([path], !open);
+  row.mark = () => row.classList.toggle("current", state.view === "map" && state.focus === domain.id);
+  const toggle = () => holds && unfold([path], !open);
   row.addEventListener("click", (event) => event.detail < 2 && !targetOf(event).closest("button, input") && toggle());
   row.addEventListener("dblclick", (event) => {
     if (targetOf(event).closest("button, input")) return;
-    // The first click folded or unfolded the domain and drew the tree again,
+    // The first click folded or unfolded the domain and drew its row again,
     // so the fold goes back and the name is typed in the row now drawn.
-    if (holds && !searching) unfold([path], !state.unfolded.has(path));
+    if (holds) unfold([path], !state.unfolded.has(path));
     const now = $("tree").querySelector<HTMLElement>(`[data-path="${path}"] .title`) ?? title;
     rename(now, (name) => run("rename_domain", { domain: domain.id, name }));
   });
@@ -157,84 +157,115 @@ function domainRows(tree: ReturnType<typeof treeOf>, domain: Domain, depth: numb
     if (event.target !== row) return;
     if (event.key === "Enter" || (event.key === "ArrowRight" && !open) || (event.key === "ArrowLeft" && open)) toggle();
   });
+  return row;
+}
+
+/** A row that slides out as it is made. */
+const entering = ([shows, make]: Wanted): Wanted => [
+  shows,
+  () => {
+    const row = make();
+    row.classList.add("enter");
+    return row;
+  },
+];
+
+/**
+ * The rows for a domain and, while it is unfolded, for what it holds, each as
+ * what it shows and how to make it, so a row that shows the same stays.
+ * `path` is in each, since a domain under two others is listed under both.
+ */
+function domainRows(tree: ReturnType<typeof treeOf>, domain: Domain, depth: number, path: string): Wanted[] {
+  const kids = tree.kids.get(domain.id)!;
+  const own = tree.own.get(domain.id)!;
+  const holds = kids.length + own.length > 0;
+  const open = state.unfolded.has(path);
+  const row: Wanted = [JSON.stringify([path, domain.name, domain.sessions.length, open, holds]), () => domainNode(domain, depth, path, open, holds)];
   if (!open) return [row];
 
-  // A routine's runs stand as one row, its latest, under which the earlier ones fold. A search lists each.
+  const inner = kids.flatMap((child) => domainRows(tree, child, depth + 1, `${path}/${child.id}`));
+  // A routine's runs stand as one row, its latest, under which the earlier ones fold.
   const runsOf = new Map<string, Session[]>();
-  const listed = searching
-    ? sessions
-    : sessions.filter((session) => {
-        const runs = session.routine ? runsOf.get(session.routine) : undefined;
-        if (runs) runs.push(session);
-        else if (session.routine) runsOf.set(session.routine, [session]);
-        return !runs;
-      });
-  const all = searching || state.more.has(path) || listed.length <= SHOWN + 1;
-  const leaf = (session: Session, at: number) => sessionNode(session, panes.find((item) => item.key === keyOf(session)), at, domain.id);
-  const leaves = (all ? listed : listed.slice(0, SHOWN)).flatMap((session) => {
-    const row = leaf(session, depth + 1);
+  const listed = own.filter((session) => {
+    const runs = session.routine ? runsOf.get(session.routine) : undefined;
+    if (runs) runs.push(session);
+    else if (session.routine) runsOf.set(session.routine, [session]);
+    return !runs;
+  });
+  const all = state.more.has(path) || listed.length <= SHOWN + 1;
+  const leaf = (session: Session, at: number, ...more: unknown[]) => sessionRow(session, panes.find((item) => item.key === keyOf(session)), at, domain.id, path, ...more);
+  const leaves = (all ? listed : listed.slice(0, SHOWN)).flatMap((session): Wanted[] => {
     const earlier = (session.routine && runsOf.get(session.routine)?.slice(1)) || [];
-    if (earlier.length) {
-      const key = `${path}/${session.routine}`;
-      const open = state.unfolded.has(key);
+    if (!earlier.length) return [leaf(session, depth + 1)];
+    const key = `${path}/${session.routine}`;
+    const open = state.unfolded.has(key);
+    const [shows, make] = leaf(session, depth + 1, earlier.length, open);
+    const latest = () => {
+      const row = make();
       row.classList.toggle("folded", !open);
       row.setAttribute("aria-expanded", String(open));
       const mark = row.querySelector<HTMLElement>(".mark")!;
       mark.append(icon("fold"));
       mark.title = `${earlier.length} earlier run${earlier.length === 1 ? "" : "s"}`;
       mark.addEventListener("click", (event) => (event.stopPropagation(), unfold([key], !open)));
-      return [row, ...(open ? earlier.map((run) => leaf(run, depth + 2)) : [])];
-    }
-    const hit = hitOf(session, state.query);
-    if (!hit) return row;
-    // What was said goes on a row of its own beneath, which opens the session too.
-    const line = node("quote", depth + 1, saidLine(hit, 8));
-    line.tabIndex = -1;
-    line.addEventListener("click", () => row.click());
-    return [row, line];
+      return row;
+    };
+    return [[shows, latest], ...(open ? earlier.map((run) => leaf(run, depth + 2)) : [])];
   });
   if (!all) {
-    const more = node("more", depth + 1, el("span", { className: "mark" }), el("span", { className: "kind" }), el("span", { className: "title", textContent: `${sessions.length - SHOWN} more` }));
-    const showAll = () => {
-      state.more.add(path);
-      renderList();
-    };
-    more.addEventListener("click", showAll);
-    more.addEventListener("keydown", (event) => event.key === "Enter" && showAll());
-    leaves.push(more);
+    const rest = listed.length - SHOWN;
+    leaves.push([
+      JSON.stringify([path, "more", rest]),
+      () => {
+        const more = node("more", depth + 1, el("span", { className: "kind" }), el("span", { className: "title", textContent: `${rest} more` }));
+        const showAll = () => {
+          state.more.add(path);
+          renderList();
+        };
+        more.addEventListener("click", showAll);
+        more.addEventListener("keydown", (event) => event.key === "Enter" && showAll());
+        return more;
+      },
+    ]);
   }
-  if (revealing.has(path)) for (const shown of [...inner, ...leaves]) shown.classList.add("enter");
-  return [row, ...inner, ...leaves];
+  const held = [...inner, ...leaves];
+  return [row, ...(revealing.has(path) ? held.map(entering) : held)];
 }
 
 let agentsDrawn = ""; // The agents Settings › Agents last drew.
 
+/** What a row shows of an open pane: its session, or for a shell its name and folder. */
+const paneShown = (pane: Pane): Listed => sessionByKey(pane.key) ?? { title: paneName(pane), folder: pane.folder, domains: [] };
+
+/** Whether a pane has a row: a server's shell is Web's to show and stop, and is listed only once it takes a tab or has ended. */
+const listable = (pane: Pane) => !(pane.server && pane.away && !pane.ended);
+
+/** Rows for what is open on `host`, a step in under its row in the Hosts list. */
+export const hostPanes = (host: string) => panes.filter((pane) => pane.host === host && listable(pane)).map((pane) => sessionRow(paneShown(pane), pane, 1));
+
 export function renderList() {
   if (typingIn("list")) return;
   const { domains } = state.snapshot;
-  for (const pane of panes) pane.dots = [];
-  const open = panes.flatMap((pane) => {
-    // A server's shell is Web's to show and stop, and is listed only once it takes a tab or has ended.
-    if (pane.server && pane.away && !pane.ended) return [];
-    const session: Listed = sessionByKey(pane.key) ?? { title: paneName(pane), folder: pane.folder, domains: [] };
-    return matches(session, state.query) ? [sessionNode(session, pane, 0)] : [];
-  });
+  const open = panes.filter(listable).map((pane) => sessionRow(paneShown(pane), pane, 0));
   const tree = treeOf();
   const rows = tree.roots.flatMap((root) => domainRows(tree, root, 0, `${root.id}`));
-  const hosts = drawHosts(state.snapshot.hosts, state.query);
-  const routines = drawRoutines(state.query);
+  drawHosts(state.snapshot.hosts);
+  drawRoutines();
   // Settings › Agents is drawn again only when the agents changed.
   const agents = JSON.stringify(state.snapshot.agents);
   if (agents !== agentsDrawn) drawAgents(JSON.parse((agentsDrawn = agents)));
 
-  // Drawing the tree again replaces the row the keyboard was on, so the keyboard moves to the row drawn in its place.
+  // A domain folded or unfolded has its row made again, so the keyboard moves to the row drawn in its place.
   const held = document.activeElement?.closest?.<HTMLElement>("#tree .node")?.dataset.path;
-  $("open-list").replaceChildren(...open);
-  $("tree").replaceChildren(...rows);
+  // A row kept from the last drawing has slid out already.
+  fillRows($("open-list"), open);
+  fillRows($("tree"), rows);
   revealing.clear();
   if (held) $("tree").querySelector<HTMLElement>(`[data-path="${held}"]`)?.focus();
+  // A pane's marks are those of the rows still in a list.
+  for (const pane of panes) pane.dots = pane.dots.filter((dot) => dot.isConnected);
   // A folded part keeps its heading.
-  for (const [section, list] of [["open", "open-list"], ["hosts", "host-list"], ["tree", "tree"], ["scheduled", "routine-list"]] as const) {
+  for (const [section, list] of [["open", "open-list"], ["tree", "tree"], ["scheduled", "routine-list"]] as const) {
     const folded = state.folded.has(section);
     const head = partNodes[section].querySelector(".fold")!;
     $(list).hidden = folded;
@@ -242,25 +273,22 @@ export function renderList() {
     head.parentElement!.classList.toggle("folded", folded);
   }
   $("open-head").hidden = !open.length;
-  $("hosts-head").hidden = !hosts && !!state.query.trim();
-  $("tree-head").hidden = !rows.length && !!state.query.trim();
-  $("scheduled-head").hidden = !routines && !!state.query.trim();
-  let note = "";
-  if (!domains.length) note = "Double-click the map, or press +, to add a domain.";
-  else if (!open.length && !rows.length && !hosts && !routines) note = "Nothing matches.";
-  $("list-note").textContent = note;
+  const note = domains.length ? "" : "Double-click the map, or press +, to add a domain.";
+  if ($("list-note").textContent !== note) $("list-note").textContent = note;
 
   // The button unfolds every domain, or folds them all once every one is unfolded.
   const paths = foldable(tree);
   const every = paths.length > 0 && paths.every((path) => state.unfolded.has(path));
   const label = every ? "Fold every domain" : "Unfold every domain";
-  $("fold-tree").replaceChildren(icon(every ? "foldAll" : "unfoldAll"));
-  Object.assign($("fold-tree"), { title: label });
-  $("fold-tree").setAttribute("aria-label", label);
+  if ($("fold-tree").getAttribute("aria-label") !== label) {
+    $("fold-tree").replaceChildren(icon(every ? "foldAll" : "unfoldAll"));
+    Object.assign($("fold-tree"), { title: label });
+    $("fold-tree").setAttribute("aria-label", label);
+  }
   tick();
 }
 
-// The list's parts: what is open, the hosts and the domains. A person puts
+// The list's parts: what is open, the domains and the routines. A person puts
 // them in the order they like, by dragging a heading or from its menu, and
 // takes out a part they do not use.
 const partNodes = Object.fromEntries(PARTS.map((part) => [part, document.querySelector<HTMLElement>(`#list-body [data-part="${part}"]`)!])) as Record<Part, HTMLElement>;
@@ -412,16 +440,33 @@ $("add-root").addEventListener("click", () => {
 // reads them again now and then, as it does whenever the window comes back.
 setInterval(() => panes.some((pane) => pane.key) && document.hasFocus() && run("refresh"), REREAD);
 
-$("list-search").addEventListener("input", () => {
-  state.query = $("list-search").value;
-  renderList();
-  seek(state.query, renderList);
-});
-$("list-search").addEventListener("focus", beginSearch);
+const FOUND = 30; // The most sessions a search lists.
 
-$("toggle-list").addEventListener("click", () => showList(!state.listed));
-$("new-session").addEventListener("click", () => openHere($("new-session")));
-$("new-shell").addEventListener("click", () => openShell());
+/**
+ * Rows for the sessions a search finds, by title, folder or agent, or by
+ * what was said in them, the latest first, for the Search list. What was
+ * said stands on a row beneath, and `draw` runs once the core has read it.
+ */
+export function foundSessions(query: string, draw: () => void) {
+  seek(query, draw);
+  const found = state.snapshot.sessions.filter((session) => matches(session, query)).sort((a, b) => b.updated - a.updated);
+  return found.slice(0, FOUND).flatMap((session) => {
+    const row = sessionNode(session, panes.find((pane) => pane.key === keyOf(session)), 0, null);
+    const hit = hitOf(session, query);
+    if (!hit) return row;
+    const line = node("quote", 0, saidLine(hit, 8));
+    line.tabIndex = -1;
+    line.addEventListener("click", () => row.click());
+    return [row, line];
+  });
+}
+
+$("new-session").addEventListener("click", () =>
+  menu($("new-session"), [
+    menuItem("New session", () => openHere($("new-session")), { hint: display(keyOn("new_session")) }),
+    menuItem("New shell", () => openShell(), { hint: display(keyOn("new_shell")) }),
+  ]),
+);
 $("connect-host").addEventListener("click", () => openConnect());
 
 $("show-settings").addEventListener("click", () => openSettings());

@@ -1,71 +1,66 @@
-// The list in the Folders view: three tabs on the folder shown, each with a
-// head row and its body. Files is the folder's tree, which `side.ts` moves
-// here; Changes its repository as Source Control shows it (`source.ts`); and
-// Links the file in front's links both ways and the sessions that wrote it
-// (`links.ts`).
+// The lists about a folder, which the rail offers in either view: Files, the
+// folder's tree (`tree.ts`); Changes, its repository as Source Control shows
+// it, with its commits (`source.ts`, `history.ts`); Links, the file in
+// front's links both ways and the sessions that wrote it (`links.ts`); and
+// Search (`search.ts`). Each is drawn for the folder of the panel on screen:
+// the folder shown in the Folders view, and beside the panes the one the
+// active pane works in.
 
-import { $, keep, kept } from "../shared/dom";
+import { $ } from "../shared/dom";
 import type { FileView } from "./file";
+import { refreshHistory } from "./history";
 import { drawLinks, refreshLinks } from "./links";
-import { icon, rowKeys, shared } from "./panel";
+import { rootOf, rowKeys, shared } from "./panel";
+import { drawSearch, seekText } from "./search";
 import { changedCount, drawSource, refreshSource, setupSource } from "./source";
 
-type Tab = "files" | "changes" | "links";
-/** Each tab's sign, which stands for its name. */
-const SIGNS = { files: "files", changes: "branch", links: "link" } as const;
-let tab = (kept("folder-tab") as Tab | null) ?? "files";
+/** The list in the column, as the rail chose it. */
+const inFront = () => $("list").dataset.list!;
 
-const foldered = () => document.body.classList.contains("foldered");
+/** Whether a list about a folder is on screen. */
+export const listing = () => document.body.classList.contains("listed") && !["sessions", "hosts"].includes(inFront());
 
-/** What the Links tab was read for: the file in front, and the folder's changes, which a write to a note shows in. */
-const linksKey = (path: string | null) => `${shared.panel.root}\n${path}\n${JSON.stringify(shared.panel.changes?.files.map((change) => change.stamp))}`;
+/** What the Links list was read for: the file in front, and the folder's changes, which a write to a note shows in. */
+const linksKey = (path: string | null) => `${rootOf(shared.panel)}\n${path}\n${JSON.stringify(shared.panel.changes?.files.map((change) => change.stamp))}`;
 
-/** Shows the tab `to` of the list. */
-export function showTab(to: Tab) {
-  if (tab === to) return;
-  tab = to;
-  keep("folder-tab", to);
+/** Draws the list about a folder the rail has put in front, and reads the folder for it. */
+export function showFolderList() {
+  if (!shared.panel) return;
   drawBar();
+  shared.refresh();
+  if (inFront() === "search" && listing()) seekText();
 }
 
-/** Marks the tab in front, and counts the files changed on Changes. */
-function drawTabs() {
-  $("folder-bar").dataset.tab = tab;
-  for (const button of $("folder-tabs").querySelectorAll<HTMLElement>("button")) {
-    const on = button.dataset.tab === tab;
-    button.classList.toggle("on", on);
-    button.setAttribute("aria-selected", String(on));
-  }
+/** Counts the files changed on the rail's sign for Changes. */
+function drawCount() {
   const count = changedCount();
-  $("folder-tabs").querySelector(".count")!.textContent = count > 99 ? "99+" : count ? String(count) : "";
+  $("rail-lists").querySelector(".count")!.textContent = count > 99 ? "99+" : count ? String(count) : "";
 }
 
-/** Draws the list for the folder's panel on screen. The Links tab reads the file in front's links while it shows. */
+/** Draws the list in front for the panel on screen. Links reads the file in front's links while it shows. */
 export function drawBar() {
   const panel = shared.panel;
-  if (panel.root === undefined || !foldered()) return;
-  drawTabs();
+  drawCount();
+  if (!listing()) return;
   drawSource(panel);
-  if (tab !== "links") return;
+  if (inFront() === "search") drawSearch(panel);
+  if (inFront() !== "links") return;
   const doc = panel.front?.kind === "file" ? (panel.front as FileView) : null;
   drawLinks(panel);
   refreshLinks(panel, doc?.path ?? null, linksKey(doc?.path ?? null));
 }
 
-/** Reads the folder's repository again, as the panel looks again every few seconds. */
-export async function refreshBar() {
+/** Reads the folder's repository again, as the panel looks again every few seconds: for the list in front, or when `counting`, for the count on the rail alone. */
+export async function refreshBar(counting: boolean) {
   const panel = shared.panel;
-  if (panel.root === undefined || !foldered()) return;
-  await refreshSource(panel);
-  drawTabs();
+  if (!listing() && !counting) return;
+  const [, commits] = await Promise.all([refreshSource(panel), inFront() === "changes" && listing() && refreshHistory(panel)]);
+  if (commits) drawSource(panel);
+  drawCount();
 }
 
-/** Sets the tabs up, and `compare` on the button that reviews every change. */
+/** Sets the lists up, and `compare` on the button that reviews every change. */
 export function setupBar(compare: () => unknown) {
-  for (const button of $("folder-tabs").querySelectorAll<HTMLElement>("button")) {
-    button.prepend(icon(SIGNS[button.dataset.tab as Tab]));
-    button.addEventListener("click", () => showTab(button.dataset.tab as Tab));
-  }
   for (const body of $("folder-bar").querySelectorAll<HTMLElement>(".tab-body")) rowKeys(body);
   setupSource(() => shared.panel);
   $("folder-compare").addEventListener("click", compare);
