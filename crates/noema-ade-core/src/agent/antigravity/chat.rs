@@ -6,6 +6,7 @@
 //! | --- | --- |
 //! | `USER_INPUT` | What the person said: what its `<USER_REQUEST>` holds |
 //! | `PLANNER_RESPONSE` | What the agent thought and said, and a step for each tool it called |
+//! | `PLANNER_RESPONSE` whose `status` is `ERROR` | Nothing: `agy` asks for it again |
 //! | `GENERIC` | What the oldest call still unanswered answered |
 //! | `ERROR_MESSAGE`, `CHECKPOINT` | A note |
 //!
@@ -87,6 +88,10 @@ impl Decoder {
                 let text = request(step["content"].as_str().unwrap_or_default());
                 vec![item(index.to_string(), Row::Said { by: By::You, text, pictures: 0 })]
             }
+            // A response whose stream broke is asked for again from its
+            // start, so what it had said by then would be said twice; the
+            // error that follows it tells of the break.
+            "PLANNER_RESPONSE" if step["status"] == "ERROR" => Vec::new(),
             "PLANNER_RESPONSE" => {
                 let mut told = Vec::new();
                 if let Some(text) = step["thinking"].as_str().filter(|text| !text.trim().is_empty())
@@ -323,6 +328,26 @@ mod tests {
         assert!(
             matches!(&rows[5].row, Row::Said { by: By::Agent, text, .. } if text.ends_with("followed by `alpha`."))
         );
+    }
+
+    #[test]
+    fn a_response_that_broke_and_was_asked_for_again_is_said_once() {
+        let lines = [
+            r#"{"step_index":0,"type":"USER_INPUT","content":"<USER_REQUEST>\nGo\n</USER_REQUEST>"}"#,
+            r#"{"step_index":1,"type":"PLANNER_RESPONSE","status":"ERROR","error":"unexpected EOF","thinking":"Hmm","content":"Half an ans"}"#,
+            r#"{"step_index":2,"type":"ERROR_MESSAGE","error":"API error (attempt 1): unexpected EOF"}"#,
+            r#"{"step_index":3,"type":"PLANNER_RESPONSE","status":"DONE","content":"Half an answer, and the rest."}"#,
+        ];
+        let mut decoder = Decoder::default();
+        let events: Vec<Event> = lines.iter().flat_map(|line| decoder.read(line)).collect();
+        let said: Vec<_> = rows(&events)
+            .into_iter()
+            .filter_map(|item| match &item.row {
+                Row::Said { by: By::Agent, text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(said, ["Half an answer, and the rest."]);
     }
 
     #[test]
