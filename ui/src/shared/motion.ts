@@ -15,11 +15,15 @@ const endless = (animation: Animation) => animation instanceof CSSAnimation && a
 
 function frame(now: number) {
   const moving = document.getAnimations().filter(endless);
-  for (const animation of moving) {
+  // Every animation is asked before any is moved. Asking one resolves the
+  // page's style, and once another has moved that walks every layer of the
+  // page, a long chat's every row: once for each animation in each frame.
+  const running = moving.filter((animation) => {
     if (!began.has(animation)) began.set(animation, animation.startTime === null ? now : Number(animation.startTime));
-    if (animation.playState !== "paused") animation.pause();
-    animation.currentTime = now - began.get(animation)!;
-  }
+    return animation.playState !== "paused";
+  });
+  for (const animation of running) animation.pause();
+  for (const animation of moving) animation.currentTime = now - began.get(animation)!;
   looping = moving.length > 0;
   if (looping) requestAnimationFrame(frame);
 }
