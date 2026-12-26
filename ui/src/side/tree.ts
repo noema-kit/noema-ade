@@ -83,7 +83,18 @@ async function listFolders(folders: string[], redraw = true) {
   if (changed && redraw) drawTree();
 }
 
-/** Each changed file by its full path, and the folders that hold one, by the kind they hold. */
+const isNew = (kind: ChangeKind) => kind === "added" || kind === "untracked";
+/** The kind a folder shows that held `before` and holds a change of `kind` too. */
+function held(before: ChangeKind | undefined, kind: ChangeKind): ChangeKind {
+  if (before === "conflicted" || kind === "conflicted") return "conflicted";
+  return isNew(kind) && (!before || isNew(before)) ? kind : "modified";
+}
+
+/**
+ * Each changed file by its full path, and the folders that hold one: by the
+ * kind they hold while everything in them is new, else as modified. A folder
+ * the tree lists is there, whatever was deleted from it.
+ */
 function marks() {
   const kinds = new Map<string, ChangeKind>();
   const holding = new Map<string, ChangeKind>();
@@ -93,7 +104,7 @@ function marks() {
     const path = `${changes.root}/${change.path}`;
     kinds.set(path, change.kind);
     for (let folder = parentOf(path); inside(folder, changes.root); folder = parentOf(folder)) {
-      if (!holding.has(folder) || change.kind === "modified") holding.set(folder, change.kind);
+      holding.set(folder, held(holding.get(folder), change.kind));
       if (folder === changes.root) break;
     }
   }
