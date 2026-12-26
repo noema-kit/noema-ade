@@ -7,6 +7,7 @@ import type { Terminal } from "@xterm/xterm";
 import { checkHosts } from "../settings/hosts";
 import { look } from "../settings/theme";
 import { mac } from "../shared/keys";
+import { timing } from "../shared/timing";
 import type { PaneReply } from "../shared/types";
 import { type CompositionHelper, coreOf } from "../terminal/xterm";
 import { asDrawn } from "./dress";
@@ -14,7 +15,7 @@ import { seen } from "./moods";
 import { closePane } from "./panes";
 import { holdRedraw, placeOf, REDRAW, showRedraw, waitRedraw } from "./redraw";
 import { paneCall, tauri } from "./requests";
-import { type Pane, paned, panes, shown, type TermPane, timing } from "./state";
+import { type Pane, paned, panes, shown, type TermPane } from "./state";
 import { arrange, KEPT } from "./tiling";
 import { watchTyped } from "./typed";
 
@@ -57,7 +58,7 @@ export function drawers() {
   });
 }
 
-/** The text a pane's terminal holds, for the self-test: the pane given, or one of those shown, by its place. */
+/** The text a pane's terminal holds, for the tests: the pane given, or one of those shown, by its place. */
 export function screenText(of: Pane | number = 0) {
   const buffer = ((typeof of === "number" ? shown[of] : of) as TermPane | undefined)?.term.buffer.active;
   if (!buffer) return "";

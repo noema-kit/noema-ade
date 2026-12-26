@@ -52,7 +52,7 @@ Keys with ⌘ never reach a program, whatever it asked, so the menu's Copy, Past
 
 ## Input methods
 
-Under an input method, as when typing Chinese, WebKit hands a character typed with ⇧, such as + or ？, to the page before its key. xterm.js 6.0.0 dropped it, and 6.1 sends it. Other text a key added, xterm.js reads once a timer fires: the character of a key that composes nothing, such as a digit, and the words a composition committed with the sign that ended them. Text that came after the timer and before the key was let go would be lost, so the page notes what xterm.js read and sends what came later. That order was made with events in the self-test, and not seen from a real input method.
+Under an input method, as when typing Chinese, WebKit hands a character typed with ⇧, such as + or ？, to the page before its key. xterm.js 6.0.0 dropped it, and 6.1 sends it. Other text a key added, xterm.js reads once a timer fires: the character of a key that composes nothing, such as a digit, and the words a composition committed with the sign that ended them. Text that came after the timer and before the key was let go would be lost, so the page notes what xterm.js read and sends what came later. That order was made with events in the `terminal` suite, and not seen from a real input method.
 
 What is being composed shows at the cursor in the ink, underlined, on the terminal's ground, as macOS shows it, not on xterm.js's black plate.
 

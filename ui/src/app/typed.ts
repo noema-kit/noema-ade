@@ -2,6 +2,7 @@
 // `agy`: its tab becomes the session's, which can show as a chat, and turns
 // back into the shell when the session ends.
 
+import { timing } from "../shared/timing";
 import type { Agent, PaneReply } from "../shared/types";
 import { agentMark, AGENTS } from "./icons";
 import { renderList } from "./list";
@@ -18,7 +19,6 @@ import { complain, toast } from "./toast";
 
 const AFTER = [300, 1200, 3000]; // Milliseconds after a line is typed in a shell that ADE looks at what it runs.
 const EVERY = 2000; // Milliseconds between looks while a shell runs an agent, to see it end.
-const GRACE = 2500; // Milliseconds a shell has to start the agent it was told to run again.
 const REFRESH = 3000; // Milliseconds between readings of the agents' sessions while one typed is not yet found.
 
 let refreshed = 0; // When the agents' sessions were last read for a session typed in a shell.
@@ -47,7 +47,7 @@ async function look(pane: TermPane) {
     const reply: PaneReply | null = await paneCall("typed", { pane: id }).catch(() => null);
     if (!reply || pane.id !== id || pane.runs !== "terminal") return;
     // A session going back to the agent's own interface has a moment to start it.
-    if (!reply.agent) return void (pane.typed && Date.now() - pane.typed.since > GRACE && leave(pane));
+    if (!reply.agent) return void (pane.typed && Date.now() - pane.typed.since > timing.grace && leave(pane));
     if (pane.typed?.agent !== reply.agent) await become(pane, reply.agent, reply.light);
     else if (pane.light !== reply.light) {
       // A shell given back to the agent may have been dressed for another mode.

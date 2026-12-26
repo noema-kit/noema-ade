@@ -3,10 +3,11 @@
 // is away.
 
 import { $ } from "../shared/dom";
+import { timing } from "../shared/timing";
 import type { DomainId } from "../shared/types";
 import { waits } from "../terminal/status";
 import { tauri } from "./requests";
-import { choices, map, type Pane, paned, panes, sessionByKey, shown, timing } from "./state";
+import { choices, map, type Pane, paned, panes, sessionByKey, shown } from "./state";
 
 /** Whether a pane is where the person can see it. */
 export const seen = (pane: Pane) => paned() && shown.includes(pane) && document.hasFocus();

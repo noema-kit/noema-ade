@@ -25,12 +25,11 @@ import { menu, menuItem, menuRule } from "../shared/menu";
 import { type Context, files, type KeptView, onChanges, type Panel, rootOf, setChanges, shared, type SideLent, signOf, type View } from "./panel";
 import { inside, nameOf, parentOf, relative, shortPath } from "../shared/path";
 import { look, watch } from "../settings/theme";
+import { timing } from "../shared/timing";
 import { channels, HEX } from "../terminal/turn";
 import { drawTree, markActive, refreshTree, setupTree, treeChanged, treeFollow } from "./tree";
 import { makePage, type PageView, setupWeb } from "./web";
 
-/** Milliseconds between the panel's looks while it shows. The self-test shortens it. */
-export const sideTiming = { every: 2500 };
 /**
  * The board beside the middle: the panel beside the panes, and in the Folders
  * view the panes beside a folder's files. Each has the narrowest, usual and
@@ -160,7 +159,7 @@ function arrange() {
   keep("side", state.open ? "shown" : "hidden");
   drawBar();
   clearInterval(state.timer);
-  state.timer = window.setInterval(refresh, sideTiming.every);
+  state.timer = window.setInterval(refresh, timing.side);
   if (seen()) refresh();
 }
 

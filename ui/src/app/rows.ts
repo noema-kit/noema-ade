@@ -3,13 +3,13 @@
 // renamed where it is.
 
 import { $, el, targetOf } from "../shared/dom";
+import { timing } from "../shared/timing";
 import type { DomainId, MissingSession, Session } from "../shared/types";
 import { carried } from "./carry";
 import { renderList } from "./list";
 import { renderPanel } from "./panel";
 import { domainById } from "./state";
 
-const CLICK = 220; // Milliseconds a click on a session waits, in case it is the first of a double click.
 // Made once: one made for each row was the larger part of what a long list took to draw.
 const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
@@ -31,7 +31,7 @@ export function clicks(node: HTMLElement, once: () => void, twice: () => void) {
   node.addEventListener("click", (event) => {
     if (targetOf(event).closest("button, input") || Date.now() - carried < 300) return;
     clearTimeout(timer);
-    if (event.detail < 2) timer = setTimeout(once, CLICK);
+    if (event.detail < 2) timer = setTimeout(once, timing.click);
   });
   node.addEventListener("dblclick", (event) => {
     if (targetOf(event).closest("button, input")) return;

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stands in for the program that opens links. Opening one would start an
+# app, so it only notes beside itself what it was given.
+printf '%s\n' "$*" >> "$(dirname "$0")/opened"

@@ -1,7 +1,7 @@
 #!/bin/sh
-# A stand-in for the macOS Keychain's tool, for the tests and the self-test.
-# It keeps each password in a file beside itself, named after its account,
-# as the tool was given it.
+# A stand-in for the macOS Keychain's tool, for the tests. It keeps each
+# password in a file beside itself, named after its account, as the tool was
+# given it.
 dir="$(dirname "$0")/kept"
 mkdir -p "$dir"
 if [ "$1" = -i ]; then

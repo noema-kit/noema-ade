@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stands in for `agy` in a terminal, which chooses a new conversation's ID
+# itself: it stores one at once. It answers `/usage` with a quarter of the
+# Gemini models' week used, and speaks ACP as a chat's agent.
+work=$(dirname "$0")
+[ "$1" = --print ] && exec echo '{"status":"SUCCESS","command":{"data":{"groups":[{"name":"Gemini Models","buckets":[{"window":"weekly","remaining_fraction":0.75,"reset_time":"2100-01-01T00:00:00Z"}]}]}}}'
+[ "$1" = acp ] && exec "$work/chat/agy"
+# A new conversation is started in Auto mode.
+[ "$1 $2" = "--mode auto" ] && "$work/conversation" 6b4c3a20-0000-4000-8000-00000000000a "$(pwd -P)" Hello
+echo "fake agy $*"
+while read -r line; do echo "got $line"; done

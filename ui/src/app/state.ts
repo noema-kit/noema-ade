@@ -133,13 +133,6 @@ export type Opening = "chat" | "terminal";
 export const WIDTHS = { list: [150, 240, 520], panel: [260, 320, 560] };
 export type Side = keyof typeof WIDTHS;
 
-/** How long ADE waits on a pane, in milliseconds. The self-test shortens these and waits each one out. */
-export const timing = {
-  quiet: 3000, // Without output before an open session counts as quiet.
-  linger: 2000, // A pane whose process ends sooner stays up, so what it printed can be read.
-  settle: 5000, // A new pane spends drawing itself before its output counts as news.
-};
-
 /** The lists the rail offers: the sessions, then those about a folder. */
 export const LISTS = ["sessions", "files", "changes", "links", "search", "hosts"] as const;
 export type ListName = (typeof LISTS)[number];

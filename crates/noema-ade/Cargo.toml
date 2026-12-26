@@ -20,6 +20,7 @@ clap.workspace = true
 noema-ade-cli.workspace = true
 noema-ade-core.workspace = true
 parking_lot.workspace = true
+serde_json.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 

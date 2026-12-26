@@ -68,7 +68,7 @@ flowchart LR
 
 | Folder | Holds |
 | --- | --- |
-| `main.ts` | The entry: sets every part up, reopens the last run, and lends the self-test and the screenshot script what they drive |
+| `main.ts` | The entry: sets every part up, reopens the last run, and lends the tests and the screenshot script what they drive |
 | `app/` | The window as a whole. `state.ts` holds what several modules change, `requests.ts` the calls to the core and `snapshot.ts` draws each answer. `list.ts`, `rows.ts`, `search.ts`, `sessions.ts` and `moods.ts` make the session list, `panel.ts` the domain panel, `starter.ts` and `picker.ts` start and add sessions, `routines.ts` draws the routines and their sheet, and `domains.ts`, `views.ts` and `carry.ts` the map's gestures, the views and dragging. `panes.ts`, `tiling.ts` and `restore.ts` open, lay out and keep panes, `terminal.ts`, `redraw.ts`, `dress.ts`, `find.ts` and `links.ts` run their terminals, `chats.ts` their chats, `control.ts` answers what agents ask of the window, and `shortcuts.ts` and `commands.ts` the keys and the command center. `icons.ts` and `toast.ts` draw icons and notices |
 | `map/` | `map.ts` runs the map and hands its drawing to the theme's painter |
 | `chat/` | `chat.ts` and `compose.ts`: a session's chat and its composer |
@@ -78,7 +78,7 @@ flowchart LR
 | `settings/` | `settings.ts` and `theme.ts` put on and change the look, `usage.ts` draws the Usage and Profile pages, `profile.ts` keeps the name and picture, `agents.ts` names agents speaking ACP, and `hosts.ts` draws the hosts in the list, the palette that connects to one and their page |
 | `terminal/` | `status.ts` reads what the programs in panes say they are doing, `turn.ts` turns a program's colours over for the other mode and softens them to a theme's tone, and `xterm.ts` names the parts of xterm.js that it does not publish |
 | `shared/` | `types.ts` mirrors what the core answers, `dom.ts` finds the page's elements, makes new ones and fills a list while keeping the rows that show the same, `path.ts` reads and matches paths, `menu.ts` opens small menus, `keys.ts` holds the shortcuts and `tip.ts` shows tooltips |
-| `test/` | `selftest.ts` drives the interface for `scripts/selftest.sh` |
+| `test/` | What `scripts/test.mjs` runs inside the page: `harness.ts` runs a suite and reports each case, `page.ts` reads the page and acts on it as a person would, `suites/` holds the cases for each part of the window, and `perf/` the measures |
 
 `ui/public` holds what is served as written. Each theme is a folder in `ui/themes/`, as [Themes](../themes.md) tells.
 
@@ -101,4 +101,4 @@ Every rule lives in the core: a refused link, a domain's count, which sessions a
 
 ## Local server
 
-`noema-ade serve` gives the same interface to a browser. It listens on this machine only. Because a pane can type into an agent, it answers only its own page and only JSON requests, which a page from another site cannot send. With `NOEMA_ADE_SELFTEST` set, the page runs the self-test, and the server prints its report and exits with its outcome.
+`noema-ade serve` gives the same interface to a browser. It listens on this machine only. Because a pane can type into an agent, it answers only its own page and only JSON requests, which a page from another site cannot send. With `NOEMA_ADE_TEST` naming a suite, the page runs it, and the server prints each case as it ends and exits with the outcome.

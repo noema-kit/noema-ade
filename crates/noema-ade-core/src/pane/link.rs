@@ -15,7 +15,7 @@ use anyhow::{Context, Result, bail};
 use crate::agent;
 
 /// The program that opens a link as a click in Finder would, unless
-/// `NOEMA_ADE_OPEN` names another, as the self-test's stand-in.
+/// `NOEMA_ADE_OPEN` names another, as the tests' stand-in.
 fn opener() -> String {
     let own = if cfg!(target_os = "macos") { "/usr/bin/open" } else { "xdg-open" };
     agent::program("NOEMA_ADE_OPEN", own)

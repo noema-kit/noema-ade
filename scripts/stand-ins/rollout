@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stores a Codex rollout beside itself, as Codex stores a session: what the
+# session `$1` is and where it ran, `$2`, then its first prompt, `$3`.
+day="$(dirname "$0")/codex/sessions/2026/11/26"
+mkdir -p "$day"
+{
+    printf '{"type":"session_meta","payload":{"id":"%s","cwd":"%s","source":"cli"}}\n' "$1" "$2"
+    printf '{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"%s"}]}}\n' "$3"
+} > "$day/rollout-2026-11-26T10-00-00-$1.jsonl"

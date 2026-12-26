@@ -12,7 +12,8 @@
 #
 # Run as `agy named`, it stands in for an agent named in ADE's Settings
 # instead: nothing lists its sessions, and loading one replays what was said,
-# or fails where nothing was.
+# or fails where nothing was. A new session takes it a moment, as it takes an
+# agent, so ADE has listed the session under an ID of its own by then.
 here=$(dirname "$0")
 named=$([ "$1" = named ] && echo yes)
 kept="$here/agy.jsonl"
@@ -77,7 +78,7 @@ while IFS= read -r told; do
         *'"method":"initialize"'*) answer "$told" "$(result 2)" ;;
         *'"method":"session/new"'*)
             session=6b4c3a20-0000-4000-8000-00000000000c
-            if [ -n "$named" ]; then session=ses_named1; else "$here/../conversation" "$session" "$folder" Hello; fi
+            if [ -n "$named" ]; then session=ses_named1 && sleep 0.2; else "$here/../conversation" "$session" "$folder" Hello; fi
             # As `agy` does when it cannot reach its models, it opens one session with its modes alone.
             if [ -s "$here/modelless" ]; then
                 : > "$here/modelless"

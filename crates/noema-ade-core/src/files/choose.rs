@@ -15,7 +15,7 @@ use crate::{
     model::folder::{from_label, label},
 };
 
-/// Names a program that stands in for every panel, as the self-test's does.
+/// Names a program that stands in for every panel, as the tests' does.
 const STAND_IN: &str = "NOEMA_ADE_CHOOSE";
 
 /// A panel that asks for a folder, or a file, starting in a folder, and

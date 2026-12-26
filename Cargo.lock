@@ -2098,6 +2098,7 @@ dependencies = [
  "noema-ade-cli",
  "noema-ade-core",
  "parking_lot",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

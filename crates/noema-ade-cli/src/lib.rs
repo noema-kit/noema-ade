@@ -10,6 +10,7 @@ mod commands;
 mod find;
 mod page;
 mod print;
+pub mod testing;
 pub mod tools;
 
 use std::path::Path;

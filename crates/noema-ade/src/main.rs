@@ -7,14 +7,13 @@
 #![expect(clippy::needless_pass_by_value, reason = "Tauri hands a command its arguments by value")]
 
 use std::{
-    env,
     path::{Path, PathBuf},
     sync::Arc,
 };
 
 use anyhow::Result;
 use clap::Parser;
-use noema_ade_cli::Cli;
+use noema_ade_cli::{Cli, testing};
 use noema_ade_core::{
     Ade, Snapshot,
     chat::{Reply as ChatReply, Request as ChatRequest},
@@ -169,8 +168,8 @@ fn fonts() -> &'static [Font] {
 /// while the window was away. Only macOS is told.
 #[tauri::command]
 fn notify(app: AppHandle, title: String, body: String) {
-    // A self-test's agents are stand-ins, and nobody is to be told of them.
-    if env::var_os("NOEMA_ADE_SELFTEST").is_some() {
+    // A test's agents are stand-ins, and nobody is to be told of them.
+    if testing::suite().is_some() {
         return;
     }
     #[cfg(target_os = "macos")]
@@ -187,11 +186,13 @@ fn notify(app: AppHandle, title: String, body: String) {
     let _ = (app, title, body);
 }
 
-/// Ends a self-test: prints what the interface reported and exits.
+/// Prints what the page under test reports, and ends the app once its suite
+/// has ended.
 #[tauri::command]
-fn selftest_done(app: AppHandle, report: String, failed: bool) {
-    println!("{report}");
-    app.exit(i32::from(failed));
+fn tested(app: AppHandle, event: serde_json::Value) {
+    if let Some(failed) = testing::report(&event) {
+        app.exit(i32::from(failed));
+    }
 }
 
 fn main() -> Result<()> {
@@ -210,9 +211,7 @@ fn main() -> Result<()> {
     if let Err(error) = ade.listen() {
         eprintln!("{error:#}");
     }
-    // `scripts/selftest.sh` sets this, along with fixtures for everything the
-    // app reads.
-    let selftest = env::var("NOEMA_ADE_SELFTEST").ok();
+    let suite = testing::suite();
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.menu(menu).on_menu_event(|app, event| {
@@ -228,42 +227,15 @@ fn main() -> Result<()> {
             if payload.event() == PageLoadEvent::Finished {
                 tell_full_screen(webview.app_handle(), webview.label());
             }
-            if let (Some(mode), PageLoadEvent::Finished) = (&selftest, payload.event()) {
-                let start = match mode.as_str() {
-                    "perf" => "perf()",
-                    "hold" => "run(true)",
-                    _ => "run(false)",
-                };
-                // The window says a page has finished before the page's own
-                // script has run, so the self-test waits for the page to
-                // load. One that cannot start says why, and does not leave
-                // the window waiting.
-                let script = format!(
-                    "(async () => {{
-                        if (document.readyState !== 'complete') await new Promise((loaded) => addEventListener('load', loaded));
-                        return (await adeTest()).{start};
-                    }})().catch((error) => window.__TAURI__.core.invoke('selftest_done',
-                        {{ report: `The self-test did not start: ${{error}}`, failed: true }}))"
-                );
-                let _ = webview.eval(script);
+            // The window says a page has finished before the page's own
+            // script has run, so the script waits for the page to load.
+            if let (Some(suite), PageLoadEvent::Finished) = (&suite, payload.event()) {
+                let _ = webview.eval(testing::start(suite));
             }
         })
         .invoke_handler(tauri::generate_handler![
-            map,
-            pane,
-            chat,
-            control,
-            usage,
-            limits,
-            search,
-            monitor,
-            hosts,
-            files,
-            opened,
-            fonts,
-            schedule,
-            notify,
-            selftest_done
+            map, pane, chat, control, usage, limits, search, monitor, hosts, files, opened, fonts,
+            schedule, notify, tested
         ])
         .build(tauri::generate_context!())?;
     app.run(|app, event| match event {

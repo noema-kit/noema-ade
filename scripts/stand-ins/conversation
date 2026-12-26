@@ -1,0 +1,16 @@
+#!/bin/sh
+# Stores an Antigravity conversation beside itself, as `agy` stores one: its
+# summary, where `agy` lists it, and its file. The conversation `$1` ran in
+# `$2`. As in `agy`, a new one has no title, only its first message, `$3`.
+agy="$(dirname "$0")/antigravity"
+mkdir -p "$agy/conversations"
+sqlite3 "$agy/conversation_summaries.db" "CREATE TABLE IF NOT EXISTS conversation_summaries (
+    conversation_id text PRIMARY KEY, title text NOT NULL DEFAULT '',
+    preview text NOT NULL DEFAULT '', step_count integer NOT NULL DEFAULT 0,
+    last_modified_time datetime NOT NULL, workspace_uris text NOT NULL,
+    parent_conversation_id text NOT NULL DEFAULT '',
+    nesting_depth integer NOT NULL DEFAULT 0);
+    INSERT INTO conversation_summaries
+    (conversation_id, preview, step_count, last_modified_time, workspace_uris)
+    VALUES ('$1', '$3', 1, '2026-11-27 10:00:00+00:00', '[\"file://$2\"]')"
+: > "$agy/conversations/$1.db"

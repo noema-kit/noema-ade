@@ -13,6 +13,6 @@ interface Window {
       };
     };
   };
-  /** Loads the self-test, which also hands the page to the screenshot script. */
-  adeTest(): Promise<typeof import("./test/selftest")>;
+  /** Loads the tests' harness, which also hands the page to the screenshot script. */
+  adeTest(): Promise<typeof import("./test/harness")>;
 }

@@ -5,13 +5,13 @@
 //! And a request must be JSON, which a page from another site cannot send here
 //! without asking first, and this server never grants that.
 //!
-//! `scripts/selftest.sh` serves the page this way to a headless browser, with
-//! `NOEMA_ADE_SELFTEST` set: the page then runs its self-test, and the server
-//! prints the report and exits with its outcome. Set to `perf`, as
-//! `scripts/perf.sh` sets it, the page times its operations instead.
+//! `scripts/test.mjs` serves the page this way to a headless browser, with
+//! `NOEMA_ADE_TEST` naming a suite of tests: the page then runs it and tells
+//! of each case as it ends, which the server prints, and the server exits
+//! once the suite has ended.
 
 use std::{
-    env, fs,
+    fs,
     io::{BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
@@ -25,6 +25,8 @@ use anyhow::{Context, Result, ensure};
 use noema_ade_core::{Ade, routine::Preview};
 use serde::de::DeserializeOwned;
 use serde_json::json;
+
+use crate::testing;
 
 /// The largest request body read. Requests are small; a file saved from the
 /// side panel, up to the 4 MiB it opens, written as JSON, is the most.
@@ -46,10 +48,7 @@ pub fn run(ade: Arc<Ade>, ui: &Path, port: u16) -> Result<()> {
     if let Err(error) = ade.listen() {
         eprintln!("{error:#}");
     }
-    let selftest = env::var("NOEMA_ADE_SELFTEST")
-        .ok()
-        .map(|mode| if mode == "perf" { PERF } else { SELFTEST });
-    let server = Arc::new(Server { ade, ui: ui.into(), port, selftest });
+    let server = Arc::new(Server { ade, ui: ui.into(), port, suite: testing::suite() });
     for stream in listener.incoming() {
         let server = Arc::clone(&server);
         // A read waits for a pane's output, so each connection gets a thread.
@@ -66,8 +65,8 @@ struct Server {
     ade: Arc<Ade>,
     ui: PathBuf,
     port: u16,
-    /// What starts the page's self-test, if it runs one.
-    selftest: Option<&'static str>,
+    /// The suite of tests the page runs, if it runs one.
+    suite: Option<String>,
 }
 
 /// The parts of a request this server reads.
@@ -113,9 +112,7 @@ impl Server {
             return Response::text("403 Forbidden");
         }
         match (request.method.as_str(), request.path.as_str()) {
-            ("POST", "/selftest") if self.selftest.is_some() && request.is_json => {
-                finish(&request.body)
-            }
+            ("POST", "/test") if self.suite.is_some() && request.is_json => tested(&request.body),
             ("POST", route) if request.is_json => match self.call(route, &request.body) {
                 Ok(Some(body)) => Response { status: "200 OK", kind: "application/json", body },
                 Ok(None) => Response::text("400 Bad Request"),
@@ -161,9 +158,10 @@ impl Server {
             _ => "application/octet-stream",
         };
         match fs::read(self.ui.join(name)) {
-            // The page runs its self-test once it has loaded, as the desktop
+            // The page runs its suite once it has loaded, as the desktop
             // window has it do.
-            Ok(mut body) if let (Some(start), "index.html") = (self.selftest, name) => {
+            Ok(mut body) if let (Some(suite), "index.html") = (&self.suite, name) => {
+                let start = format!("<script type=\"module\">{}</script>\n", testing::start(suite));
                 body.extend_from_slice(start.as_bytes());
                 Response { status: "200 OK", kind, body }
             }
@@ -178,25 +176,16 @@ fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T> {
     serde_json::from_slice(body).context("Invalid request")
 }
 
-/// Starts the self-test in a page that has loaded.
-const SELFTEST: &str = r#"<script type="module">
-addEventListener("load", () => adeTest().then((test) => test.run(false)));
-</script>
-"#;
-
-/// Starts the timings in a page that has loaded.
-const PERF: &str = r#"<script type="module">
-addEventListener("load", () => adeTest().then((test) => test.perf()));
-</script>
-"#;
-
-/// Prints the self-test's report and exits, failing if a step failed.
-fn finish(body: &[u8]) -> Response {
-    let Ok(outcome) = serde_json::from_slice::<serde_json::Value>(body) else {
+/// Prints what the page under test reports, and exits once its suite has
+/// ended, failing if a case failed.
+fn tested(body: &[u8]) -> Response {
+    let Ok(event) = serde_json::from_slice(body) else {
         return Response::text("400 Bad Request");
     };
-    println!("{}", outcome["report"].as_str().unwrap_or_default());
-    process::exit(i32::from(outcome["failed"].as_bool() != Some(false)));
+    if let Some(failed) = testing::report(&event) {
+        process::exit(i32::from(failed));
+    }
+    Response::text("200 OK")
 }
 
 fn read(stream: &TcpStream) -> Result<Request> {

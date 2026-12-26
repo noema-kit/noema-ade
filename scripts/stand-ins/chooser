@@ -1,0 +1,12 @@
+#!/bin/sh
+# Stands in for the system's panel, which would wait for a person, and
+# chooses for them: a folder for a routine, then the prompt in it, then its
+# skill.
+work=$(dirname "$0")
+for start; do kind=$last; last=$start; done
+case "$kind:$start" in
+    folder:*) printf '%s/\n' "$work/routine" ;;
+    file:*) [ -e "$work/loaded" ] && skill=.claude/skills/journal/SKILL.md || skill=
+        touch "$work/loaded"
+        printf '%s\n' "$start/${skill:-prompt.md}" ;;
+esac

@@ -40,11 +40,11 @@ import { openTarget, restoreSide, setupSide, sideCarry } from "./side/side";
 /** Each list's sign on the rail. */
 const RAIL_SIGNS: Record<ListName, keyof typeof ICONS> = { sessions: "chat", files: "files", changes: "branch", links: "link", search: "search", hosts: "host" };
 
-// What the self-test and the screenshot script reach through
-// `window.adeTest`. The self-test imports it from here, so it waits for the
-// page to start.
+// What the tests and the screenshot script reach through `window.adeTest`.
+// They import it from here, so they wait for the page to start.
 export type { Face, Pane, TermPane } from "./app/state";
-export { map, panes, state, timing } from "./app/state";
+export { map, panes, state } from "./app/state";
+export { timing } from "./shared/timing";
 export { send } from "./app/requests";
 export { pickList, setWidth, show, showList } from "./app/views";
 export { reopen } from "./app/restore";
@@ -78,9 +78,9 @@ window.addEventListener("pagehide", () => {
   }
 });
 
-// The self-test and the screenshot script, which run from outside the page,
+// The tests and the screenshot script, which run from outside the page,
 // reach it through this. Nothing of theirs loads until one of them asks.
-window.adeTest = () => import("./test/selftest");
+window.adeTest = () => import("./test/harness");
 
 // The Enter that picks an input method's candidate only picks it: no field
 // takes it as its own, to send or rename. A terminal's own text area keeps

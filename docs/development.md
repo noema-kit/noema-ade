@@ -35,16 +35,23 @@ The interface in `ui/` is TypeScript, which `scripts/ui.sh` checks and builds in
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-scripts/selftest.sh
+scripts/test.mjs         # the interface's suites, in about half a minute
+scripts/test.mjs perf    # its measures, in about 40 s
 ```
 
-`scripts/selftest.sh` builds the interface first, and that build fails on a type error. `npm run check` in `ui/` checks the types alone.
+`scripts/test.mjs` builds the interface first, and that build fails on a type error. `npm run check` in `ui/` checks the types alone. Name suites to run only those, as `scripts/test.mjs chat hosts`.
 
-The self-test drives the map, the session list, terminal tabs and groups, the side panel, the lists about a folder, the Folders view, the monitor, a new session, an import, hosts, Settings with its Profile, Agents, Usage and Hosts pages, chats of every agent, one on a host, the Web section, and shortcuts from inside the page. It uses a fixture store, fixture sessions with a reply's tokens each, a small Git repository, an `ssh` config that names one host, and stand-ins for Claude Code, Codex, Antigravity, `ssh`, which runs what it is given on this machine, gives each host a Claude Code folder of its own and wants a password of one host, the Keychain, and the program that opens links, so it changes nothing of yours, and reads only what this machine is doing, for the monitor. It shortens ADE's waits on panes (`timing` in `ui/src/app/state.ts`), and each step that tests one waits it out, so a run takes about half a minute. The steps build on one another, so they run as a whole.
+A suite is a file of `ui/src/test/suites`, for one part of the window: the map, the sessions, panes, tiling, the terminal, files, tools, chats, turns, agents, hosts, routines and settings. Its cases drive the interface from inside the page, as a person would, and build on one another in the order written. Each suite runs alone in a made-up world of its own (`scripts/test/worlds.mjs`): a store, sessions with a reply's tokens each, a small Git repository, an `ssh` config that names one host, and stand-ins for Claude Code, Codex, Antigravity, `ssh`, which runs what it is given on this machine, the Keychain, and the program that opens links. So suites run side by side, nothing of yours is read or changed but what this machine is doing, for the monitor, and a suite that fails can be run again by itself.
+
+Each case is told of as it ends. The first that fails ends its suite and says what the page showed then: an error nobody caught, its message to the person, and each tab's last line. `--waits` lists under each case what it waited for longest.
+
+On a Mac the page is WebKit's, which ADE's window draws with, in a window off every screen that never takes the keys (`scripts/test/webkit.swift`, compiled on first use, which needs Xcode's command line tools). `--chrome` gives it to a headless Chrome, as happens elsewhere; `CHROME` names another Chromium browser. Neither is the desktop window: `--window` runs the suites there, one after another, which also proves what only the window does, its commands, its version and zooming. Run that before a release, with the window in front and your hands off it.
+
+To add a case, write `test(name, run)` in the suite it belongs to, or a new file for a new part. `harness.ts` gives `before`, for what readies the map, `until`, which waits for something and says what it waited for, and `expect`; `page.ts` reads the page and acts on it. The suites shorten ADE's waits (`ui/src/shared/timing.ts`), and a case that tests one waits it out.
 
 `scripts/stand-ins/chat/` keeps one short real turn of each agent in its structured mode, with the same turn's record beside it: Claude Code 2.1.333 (`claude -p` on `stream-json`), Codex 0.172.0 (`codex app-server`) and Antigravity 1.5.21 (`agy acp`). In each the agent reads a file, changes it and runs a command, asking leave on the way; Claude Code asks a question first. The core's chat tests read them. Before they were kept, the folder became `/work/demo` and the home `/Users/me`, the lists of tools, commands and models were cut to a few, and what told of the account, the machine, its MCP servers and its hooks was taken out; of Codex's rollout only its events are kept. Record them again when an agent changes what it sends.
 
-The scripts beside them stand in for each agent in the self-test, playing the kept turn for each message under IDs of their own:
+The scripts beside them stand in for each agent in the suites, playing the kept turn for each message under IDs of their own:
 
 - `claude` answers the greeting as the agent did, says what it runs with and changes it when asked, waits where the agent was given an answer, and ends the turn when told to stop. Told of a plan, it first makes a task list, starts background work and offers a shell block to run; it tells how full its context is, stops background work and puts files back. On a host it keeps the session's record there.
 - `codex` starts, resumes or forks a thread, lists two models and no skills, and tells how full the context is.
@@ -52,19 +59,11 @@ The scripts beside them stand in for each agent in the self-test, playing the ke
 
 The task list, background work, sub-agents, context use, file rewind and forks were seen on Claude Code 2.1.333 and Codex 0.172.0 and are tested from their shapes, not from kept turns.
 
-By default the local server gives the page to a headless Chrome, so no window opens and nothing takes your focus; `CHROME` names another Chromium browser. `scripts/selftest.sh window` runs it in the real desktop window instead, which also proves what only the window does: its commands, its version and zooming. Run that before a release, with the window in front and your hands off it: out of sight a page's timers run slow, so the run stops and says so. The last line of the report gives the time a run took.
-
 ## Performance
 
-`scripts/perf.sh` measures release builds on made-up records: about 500 Claude Code and 250 Codex sessions over 30 folders, with a 400-turn, a 120-turn and a 150-turn Codex chat of prose, lists, code, tables, math, thinking and tool calls. `SCALE=2` doubles the counts. It reports:
+`scripts/test.mjs perf` runs the measures of `ui/src/test/perf` the same way, one suite at a time: what the core answers (`core`), panes and tabs (`panes`), a long chat (`chat`), and the map and lists (`list`). Their world holds about 500 Claude Code and 250 Codex sessions over 30 folders, chats of 400, 120 and 60 turns and a Codex one of 150, with prose, lists, code, tables, math, thinking and tool calls, and one whose last turn is two thousand steps long. `SCALE=2` doubles the counts.
 
-- **Cold commands:** how long `sessions`, `search` and `usage` take and the most memory each holds.
-- **Operations:** the core's answers as the page asks for them, then opening chats and shells, switching tabs and views, hiding the list, scrolling a long chat, typing and closing panes. Each is timed from inside the page to the frame painted after it (`ui/src/test/perf.ts`), with its median and the longest gap between frames while it ran.
-- **Reading back:** how far what is read moved by itself while the long chat is read up from far back, a flick at a time, and in how many gliding frames the chat wrote the view's scroll, which ends a glide in WebKit.
-- **The page:** how many elements it holds and its script heap, as it starts, with seven panes open, once they are closed, and after a long chat has opened and closed three times.
-- **Memory and storage:** the most the core and the page hold, sampled twice a second, and the store's size.
-
-The last line names a JSON copy of the operations and sizes, to compare runs. Headless Chrome paints at most every 16.7 ms, so an operation within a frame or two of that costs little; one with a worst frame well past it stalled. `scripts/perf.sh window` times the desktop window instead, where WebKit's costs differ: its style work grows with the number of elements, and its terminals' WebGL contexts take graphics memory.
+`measure(name, operation, { repeat, budget, frame })` times an operation from inside the page to the frame painted after it, and notes its median and the longest gap between frames while it ran. `note(name, value, allowed)` notes any other figure: the elements a closed tab leaves behind, how far what is read moved by itself while a long chat is read up. A figure over what it is allowed fails the case, and `BUDGET=3` allows each three times as much, for a slower machine. The figures are printed with each case and written to `target/perf.json`, to compare runs.
 
 ## Screenshots
 
@@ -97,5 +96,5 @@ cd crates/noema-ade && npx @tauri-apps/cli@2.12.6 build --bundles app,dmg
 | Files | Note |
 | --- | --- |
 | `ui/dist`, `ui/node_modules` | The built interface and its packages. Neither is committed. |
-| `ui/package.json` | Pins CodeMirror's and Lezer's packages to exact versions, for the side panel's editor and Markdown, and KaTeX's and Mermaid's, for its math and diagrams. It also pins xterm.js and its fit, WebGL, search and grapheme add-ons to exact versions of the 6.1 line, which is published only as pre-releases so far. ADE needs it: it is the first to tell a program of keys in full, which every agent asks for, and to keep a character an input method types with ⇧, and the grapheme add-on of the 6.0 line gives some emoji one cell. Move to 6.1.0 once it is released. `ui/src/terminal/xterm.ts` names the parts ADE reaches that xterm.js does not publish, so run the self-test after changing a version. The app carries their MIT licences in `licenses/`. |
+| `ui/package.json` | Pins CodeMirror's and Lezer's packages to exact versions, for the side panel's editor and Markdown, and KaTeX's and Mermaid's, for its math and diagrams. It also pins xterm.js and its fit, WebGL, search and grapheme add-ons to exact versions of the 6.1 line, which is published only as pre-releases so far. ADE needs it: it is the first to tell a program of keys in full, which every agent asks for, and to keep a character an input method types with ⇧, and the grapheme add-on of the 6.0 line gives some emoji one cell. Move to 6.1.0 once it is released. `ui/src/terminal/xterm.ts` names the parts ADE reaches that xterm.js does not publish, so run the suites after changing a version. The app carries their MIT licences in `licenses/`. |
 | `crates/noema-ade/icons/*.png`, `icon.icns`, `ui/public/icon*.svg` | Written by `scripts/icons.sh`, which needs `rsvg-convert`, from the mark's two masters, `icon.svg` in light and `icon-dark.svg` in dark. The app's icon is the light one. The page's two leave out a macOS icon's margin. |

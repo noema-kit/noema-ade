@@ -9,6 +9,7 @@ import { menu, menuItem } from "../shared/menu";
 import type { Links } from "../markdown/markdown";
 import { counts } from "../side/panel";
 import { inside, nameOf, relative, shortPath, slash } from "../shared/path";
+import { timing } from "../shared/timing";
 import type { ChatAnswer, ChatAsk, ChatEvent, ChatItem, ChatJob, ChatReply, ChatStep, Picture, Plan } from "../shared/types";
 
 /** What a chat needs of the page. */
@@ -106,7 +107,6 @@ type Work = ChatItem & { row: "step" | "thought" };
 type Preview = { address: string; title?: string; serverId?: string; tabId?: string; open: boolean; shot?: [string, number] };
 type Kind = ChatStep["does"] | "thought";
 
-const EVERY = 1500; // Milliseconds between looks at a record that may have grown.
 const EDGE = 240; // How near an end of the transcript counts as at it, in pixels.
 const AHEAD = 2; // How many screens from the top the turns before are read, so they come before the reader does.
 const NEAR = 1.5; // How many screens around the view rows are filled in, so they take their height before they show.
@@ -1903,7 +1903,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
         // A tab that comes forward starts its agent as one opened in sight does.
         if (lent.wakes() || renewing || lent.record === "none") wake();
         if (!live || (lent.record === "same" && !place?.to)) look();
-      }, EVERY);
+      }, timing.chat);
     },
     focus: () => (held ? scroll.focus({ preventScroll: true }) : composer.focus()),
     tell,
