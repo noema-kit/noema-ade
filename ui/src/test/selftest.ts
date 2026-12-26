@@ -1307,6 +1307,24 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     key("3", { ctrlKey: true, metaKey: true });
     await until("the folder's tabs again", () => foldered() && sideNames() === "README.md,notes.md,new.md");
 
+    // The middle's + starts a shell in the folder shown, and a right click in the tree one where the file lies; each joins the panes at the right.
+    const root = $("files-pick").title;
+    const beside = panes.length;
+    const shells = [
+      () => ($("side-add").click(), choose("Terminal")),
+      () => {
+        all(".side-row", $("files-tree")).find((row) => row.textContent?.includes("README.md"))!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 90, clientY: 200 }));
+        choose("Open in Terminal");
+      },
+    ];
+    for (const open of shells) {
+      open();
+      const shell = await until("the shell", () => (panes.length === beside + 1 && newest().id != null ? newest() : null));
+      expect(foldered() && shell.shell && root.endsWith(shell.folder!.replace(/^~/, "")), `the shell opened in ${shell.folder}, not ${root}`);
+      one(".close", shell.tab).click();
+      await until("the shell closed", () => panes.length === beside);
+    }
+
     // Out of a pane, the keys for tabs are for the folder's own: they cycle them and close the one in front, and the pane stays.
     (document.activeElement as HTMLElement).blur();
     const before = sideFrontName();

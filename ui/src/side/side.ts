@@ -17,6 +17,7 @@
 
 import { type ChangesView, makeChanges } from "./changes";
 import { $, dragging, el, keep, kept } from "../shared/dom";
+import { display, keyOf } from "../shared/keys";
 import { filesChanged, type FileView, makeFile, openFile, saveFile, toggleReading } from "./file";
 import { drawBar, listing, refreshBar, setupBar } from "./folders";
 import { menu, menuItem, menuRule } from "../shared/menu";
@@ -269,6 +270,9 @@ function newPage() {
   front(makePage(shared.panel));
   shared.panel.front!.face.focus();
 }
+
+/** Opens a shell in the folder shown, in the panes docked beside its files. */
+const openTerminal = () => shared.lent.shell(folderShown() ?? undefined);
 
 /** Puts the keys in the Search list, which finds a file by its name. */
 export const focusFilter = () => shared.lent.showList("search");
@@ -701,6 +705,7 @@ export function setupSide(given: SideLent) {
   $("files-pick").addEventListener("click", () => folderMenu($("files-pick")));
   $("blank-search").addEventListener("click", focusFilter);
   $("blank-changes").addEventListener("click", () => openChanges());
+  $("blank-terminal").addEventListener("click", openTerminal);
   $("blank-choose").addEventListener("click", () => folderMenu($("blank-choose")));
 
   // The board beside the middle drags wider from its left edge. That moves only the layout; the choice is kept on letting go.
@@ -711,7 +716,16 @@ export function setupSide(given: SideLent) {
   dragging($("board-edge"), (event) => besideAt(innerWidth - event.clientX), () => keepBeside());
   $("board-edge").addEventListener("dblclick", () => keepBeside(besideAt().sizes[1]));
   $("side-scope").addEventListener("click", () => scopeTo(!state.folder));
-  $("side-add").addEventListener("click", () => menu($("side-add"), [menuItem("Changes", () => openChanges()), menuItem("File…", focusFilter), menuItem("Page", newPage)]));
+  $("side-add").addEventListener("click", () => {
+    const offer = (label: string, sign: string, action: string | null, act: () => unknown) => menuItem(label, act, { mark: shared.lent.icon(sign), hint: action ? display(keyOf(action)) : undefined });
+    menu($("side-add"), [
+      offer("Changes", "changes", "changes", () => openChanges()),
+      offer("File…", "file", "search", focusFilter),
+      offer("Page", "web", null, newPage),
+      // Beside the panes, their own + starts one.
+      foldered() ? offer("Terminal", "shell", "new_shell", openTerminal) : null,
+    ]);
+  });
   $("side-wide").addEventListener("click", widen);
   document.addEventListener("visibilitychange", () => refresh());
   drawTree();

@@ -212,6 +212,7 @@ setupSide({
     return local.filter((session) => near(real.get(session.folder!)!)).sort((a, b) => b.updated - a.updated).slice(0, 8);
   },
   openSession: (key) => void (sessionByKey(`${key.agent}/${key.id}`) && openSession(sessionByKey(`${key.agent}/${key.id}`)!)),
+  shell: (folder) => void openShell(folder),
   focusPane: () => state.active?.face.focus(),
   outside: showOutside,
   context: (pane) => contextOf(numbered(pane)),

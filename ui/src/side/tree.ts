@@ -164,7 +164,7 @@ function treeRow(path: string, name: string, dir: boolean, unfolded: boolean, de
   );
   indent(row, depth);
   row.addEventListener("click", () => (dir ? toggleFolder(path) : open(path)));
-  row.addEventListener("contextmenu", (event) => fileMenu(row, path, event, home(), dir ? undefined : () => open(path)));
+  row.addEventListener("contextmenu", (event) => fileMenu(row, path, event, home(), dir ? undefined : () => open(path), dir ? path : undefined));
   return row;
 }
 

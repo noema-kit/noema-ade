@@ -59,6 +59,8 @@ export interface SideLent {
   paneFolders(): string[];
   /** The latest sessions on this Mac that worked in `root`, in a folder of it or in one that holds it. */
   sessionsAt(root: string): Promise<(SessionKey & { title: string })[]>;
+  /** Opens a shell in a pane: in `folder`, or else where a new one opens. */
+  shell(folder?: string): void;
   /** Opens a session in a pane. */
   openSession(session: SessionKey): void;
 }
@@ -245,12 +247,13 @@ export function rowKeys(list: HTMLElement, rows = ".side-row") {
 /** Copies `text`, and says so. */
 export const copy = (text: string) => navigator.clipboard?.writeText(text).then(() => shared.lent.toast(`Copied ${text}`));
 
-/** What a right click on a file or folder offers: opening it, finding it, and copying where it is. */
-export function fileMenu(row: HTMLElement, path: string, event: MouseEvent, root: string | undefined, open?: () => unknown) {
+/** What a right click on a file, or on the folder `path` given as `folder`, offers: opening it, a terminal there, finding it, and copying where it is. */
+export function fileMenu(row: HTMLElement, path: string, event: MouseEvent, root: string | undefined, open?: () => unknown, folder = open && parentOf(path)) {
   event.preventDefault();
   const within = relative(path, root);
   menu(row, [
     open ? menuItem("Open", open) : null,
+    folder ? menuItem("Open in Terminal", () => shared.lent.shell(folder)) : null,
     menuItem("Open in its app", () => shared.lent.outside(path)),
     menuItem("Show in Finder", () => shared.lent.outside(parentOf(path))),
     menuItem("Copy path", () => copy(path)),
