@@ -6,7 +6,7 @@ import { $, dragging, el, fillRows, hold, indent, keep, kept, type Row, type Wan
 import { inside, nameOf, parentOf, score, shortPath, slash } from "../shared/path";
 import type { ChangeKind, Listing } from "../shared/types";
 import { type FileView, showFile, unsaved } from "./file";
-import { fileIcon, fileMenu, files, groupHead, icon, letter, note, rowKeys, rowTool, same, shared } from "./panel";
+import { fileIcon, fileMenu, files, groupHead, icon, letter, note, rowKeys, rowTool, same, shared, signOf } from "./panel";
 
 /** A row a search found: a file's name and folder. */
 export function foundRow(name: string, className: string) {
@@ -56,10 +56,9 @@ function drawOpen() {
   const rows = tabs.map((view) => {
     const name = view.title.textContent ?? "";
     const path = view.kind === "file" ? (view as FileView).path : "";
-    const sign = path ? fileIcon(name) : icon(view.kind === "page" ? "web" : "changes");
     // Its folder tells two files of one name apart.
     const folder = el("span", { className: "folder", textContent: path ? nameOf(parentOf(path)) : "" });
-    const row = el("li", { className: `side-row${view === front ? " on" : ""}`, title: view.tab.title, tabIndex: -1 }, sign, el("span", { className: "name", textContent: name }), folder, el("span", { className: "row-tools" }, rowTool("close", "Close", () => shared.close(view))));
+    const row = el("li", { className: `side-row${view === front ? " on" : ""}`, title: view.tab.title, tabIndex: -1 }, signOf(view), el("span", { className: "name", textContent: name }), folder, el("span", { className: "row-tools" }, rowTool("close", "Close", () => shared.close(view))));
     row.addEventListener("click", () => (shared.reveal(), shared.front(view)));
     return row;
   });

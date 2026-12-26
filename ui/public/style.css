@@ -1537,6 +1537,7 @@ body.foldered #side-wide, body.foldered #side-scope { display: none; }
 
 /* A file's tab. */
 .file-view .doc { position: relative; flex: 1; min-height: 0; }
+.file-view .doc:focus, .file-view .preview:focus { outline: none; }
 .file-view .doc > .editor { position: absolute; inset: 0; }
 .unsaved-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 /* A file's controls, as Obsidian's: in its top right corner, shown only while the pointer is over the file or they have the keys. */
@@ -1577,10 +1578,10 @@ body.foldered #side-wide, body.foldered #side-scope { display: none; }
 /* A folder as a domain of the session list is drawn, and a file's sign in the tint of what it holds: words, code, data, a picture. */
 .side-row.dir .name { font-weight: 500; }
 #files-tree .side-row.dir > svg { fill: var(--accent-wash); color: var(--accent); }
-.side-row > svg[data-file="text"] { color: var(--away); }
-.side-row > svg[data-file="code"] { color: var(--live); }
-.side-row > svg[data-file="data"] { color: var(--ready); }
-.side-row > svg[data-file="image"] { color: var(--danger); }
+.side-row > svg[data-file="text"], .choice .kind svg[data-file="text"] { color: var(--away); }
+.side-row > svg[data-file="code"], .choice .kind svg[data-file="code"] { color: var(--live); }
+.side-row > svg[data-file="data"], .choice .kind svg[data-file="data"] { color: var(--ready); }
+.side-row > svg[data-file="image"], .choice .kind svg[data-file="image"] { color: var(--danger); }
 .side-row[data-kind] .name { color: var(--kind); }
 .side-row[data-kind="deleted"] .name { text-decoration: line-through; }
 .side-row .folder { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; }

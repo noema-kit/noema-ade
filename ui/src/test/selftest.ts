@@ -70,6 +70,14 @@ const sideFrontName = () => sideFront()?.querySelector(".title")?.textContent;
 /** The body of the tab in front of the side panel on screen. */
 const VIEW = "#side-boards .side-board:not([hidden]) .view:not([hidden])";
 const inView = <Found extends HTMLElement = HTMLElement>(selector: string) => one(`${VIEW} ${selector}`) as Found;
+/** The tabs the command center offers, and the one Return would take. */
+const offeredTabs = () => {
+  const title = (row: Element) => one(".title", row).textContent;
+  return `${all(".choice", $("commands-list")).map(title).join()} > ${all(".choice.on", $("commands-list")).map(title).join()}`;
+};
+/** Asks for the open tabs of the middle, or with `beside` of the board beside it, and answers what is offered. */
+const goTo = (beside = false) => (key("p", { metaKey: true, altKey: beside }), offeredTabs());
+const take = () => key("Enter");
 /** Presses a tab, which brings it forward. */
 const press = (tab: Element) => tab.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
 /** Shows the side panel, or hides it, by its toggle. */
@@ -1051,6 +1059,18 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the diagram", () => page()?.querySelector(".diagram svg"), 15000);
     one("a.wiki", page()!).click();
     await until("the linked note in a tab", () => sideNames() === "README.md,notes.md");
+    // ⌥⌘P offers the panel's tabs, the one not in front chosen, and ⌘P the sessions, wherever the keys are. A hidden panel shows for a tab gone to.
+    expect(goTo(true) === "README.md,notes.md > README.md", `⌥⌘P offered ${offeredTabs()}`);
+    expect($("commands-input").placeholder.includes("file") && one(".choice .kind svg", $("commands-list")).dataset.file === "text", "⌥⌘P did not offer files");
+    take();
+    await until("the other file", () => sideFrontName() === "README.md" && $("side").contains(document.activeElement));
+    expect(goTo().split(" > ")[0] === panes.map((open) => open.title.textContent).join() && $("commands-input").placeholder.includes("session"), `⌘P offered ${offeredTabs()}`);
+    key("Escape");
+    side(false);
+    expect(goTo(true) === "README.md,notes.md > README.md", `with the panel hidden, ⌥⌘P offered ${offeredTabs()}`);
+    key("ArrowDown");
+    take();
+    await until("the panel with the note", () => !$("side").hidden && sideFrontName() === "notes.md");
     // The lit sign pressed again hides the column. Filling the window without it, the panel's tabs start after the buttons at the top left.
     sign("files").click();
     expect(!state.listed && !document.querySelector("#rail-lists .on") && $("list").offsetParent === null, "the lit sign did not hide the column");
@@ -1340,6 +1360,23 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
       one(".close", shell.tab).click();
       await until("the shell closed", () => panes.length === beside);
     }
+
+    // The keys of Sessions turn round with the boards: ⌘P goes to a file of the folder, from a pane too, and ⌥⌘P to a session, showing the dock if it was hidden.
+    pane.term.focus();
+    const other = sideNames().split(",").find((name) => name !== sideFrontName())!;
+    expect(goTo() === `README.md,notes.md,new.md > ${other}` && $("commands-input").placeholder.includes("file"), `in Folders ⌘P offered ${offeredTabs()}`);
+    take();
+    await until("the folder's other file", () => sideFrontName() === other && $("side").contains(document.activeElement));
+    one(".side-toggle").click();
+    expect(!state.docked, "the dock did not hide");
+    expect(goTo(true) === `${pane.title.textContent} > ${pane.title.textContent}` && $("commands-input").placeholder.includes("session"), `in Folders ⌥⌘P offered ${offeredTabs()}`);
+    take();
+    await until("the session beside the files", () => foldered() && state.docked && pane.node.contains(document.activeElement));
+    // From the monitor, which Folders may be left for, ⌘P comes back to a file.
+    key("4", { ctrlKey: true, metaKey: true });
+    expect(goTo().startsWith("README.md,notes.md,new.md > "), `on the monitor ⌘P offered ${offeredTabs()}`);
+    take();
+    await until("the folder's files again", () => foldered() && $("monitor").hidden && sideFrontName() === "README.md");
 
     // Out of a pane, the keys for tabs are for the folder's own: they cycle them and close the one in front, and the pane stays.
     (document.activeElement as HTMLElement).blur();

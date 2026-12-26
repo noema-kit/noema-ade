@@ -6,7 +6,7 @@ import { closeSettings, openSettings } from "../settings/settings";
 import { $, targetOf } from "../shared/dom";
 import { actionFor, ACTIONS, display, keyOf as keyOn } from "../shared/keys";
 import { shortPath } from "../shared/path";
-import { focusFilter, openBrowser, folderShown, inEditor, readingDoc, saveDoc, sideCarry, sideClose, sideKey, sideTab, sideTabAt, toggleChanges, toggleSide } from "../side/side";
+import { focusFilter, openBrowser, folderShown, inEditor, readingDoc, saveDoc, sideCarry, sideChoices, sideClose, sideKey, sideTab, sideTabAt, toggleChanges, toggleSide } from "../side/side";
 import { showChat } from "./chats";
 import { closeCommands, openCommands, setupCommands } from "./commands";
 import { closeNamer } from "./domains";
@@ -82,8 +82,9 @@ const SHORTCUTS: Record<string, () => unknown> = {
   reading: () => readingDoc(),
   settings: () => ($("settings").hidden ? openSettings() : closeSettings()),
   shortcuts: () => openSettings("shortcuts"),
-  commands: () => openCommands(true),
-  go_to_tab: () => openCommands(false),
+  commands: () => openCommands("commands"),
+  go_to_tab: () => openCommands("middle"),
+  go_to_beside: () => openCommands("beside"),
   // One search for sessions, files and the text in them: the Search list, which always takes the keys.
   search: () => pickList("search"),
 };
@@ -124,26 +125,30 @@ function closeFront() {
   return true;
 }
 
-// The command center offers every shortcut by name, but those that pick a tab by its place, and the open tabs in their groups' order.
+/** The panes' tabs, in their groups' order. */
+const paneChoices = () =>
+  groups(state.layout)
+    .flatMap((group) => group.tabs)
+    .map((pane) => ({
+      title: pane.title.textContent ?? "",
+      meta: [pane.host, pane.folder && shortPath(pane.folder)].filter(Boolean).join(" · "),
+      front: pane === state.active && paned(),
+      mark: pane.tab.querySelector(".kind > svg")?.cloneNode(true) as Element | null,
+      run: () => showPane(pane),
+    }));
+
+// The command center offers every shortcut by name, but those that pick a tab, and the open tabs of either board:
+// the panes stand in the middle in Sessions, and beside a folder's files in Folders.
 setupCommands({
   commands: () =>
-    ACTIONS.filter((action) => SHORTCUTS[action.id] && !/^(tab_|commands$|go_to_tab$)/.test(action.id)).map((action) => ({
+    ACTIONS.filter((action) => SHORTCUTS[action.id] && !/^(tab_|commands$|go_to_)/.test(action.id)).map((action) => ({
       id: action.id,
       title: action.label,
       meta: action.group,
       key: display(keyOn(action.id)),
       run: SHORTCUTS[action.id],
     })),
-  tabs: () =>
-    groups(state.layout)
-      .flatMap((group) => group.tabs)
-      .map((pane) => ({
-        title: pane.title.textContent ?? "",
-        meta: [pane.host, pane.folder && shortPath(pane.folder)].filter(Boolean).join(" · "),
-        front: pane === state.active,
-        mark: pane.tab.querySelector(".kind > svg")?.cloneNode(true) as Element | null,
-        run: () => showPane(pane),
-      })),
+  tabs: (beside) => (beside === state.folders ? { of: "session", choices: paneChoices() } : { of: "file", choices: sideChoices(state.folders) }),
 });
 
 document.addEventListener("keydown", (event) => {

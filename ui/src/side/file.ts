@@ -59,10 +59,11 @@ export function makeFile(home: Panel, path: string, mode: Mode): FileView {
   doc.bar = el("div", { className: "file-tools" });
   doc.banner = el("div", { className: "file-banner", hidden: true });
   doc.banner.setAttribute("role", "status");
-  doc.doc = el("div", { className: "doc" });
+  doc.doc = el("div", { className: "doc", tabIndex: -1 });
   doc.node.append(doc.bar, doc.banner, doc.doc);
   doc.face = {
-    focus: () => doc.editor?.view.focus(),
+    // Without an editor its page takes the keys, which would otherwise stay in the pane left.
+    focus: () => (doc.editor?.view ?? doc.doc.querySelector<HTMLElement>(".preview") ?? doc.doc).focus(),
     fit() {},
     clear() {},
     find() {},
@@ -171,6 +172,8 @@ async function load(doc: FileView, mode: Mode) {
   })().catch((error: Error) => doc.doc.replaceChildren(note(error.message)));
   doc.loading = work;
   await work;
+  // Given the keys before it was read, it passes them on to what it shows now.
+  if (document.activeElement === doc.doc) doc.face.focus();
   drawHead(doc);
   shared.changed(doc.home);
 }
@@ -204,12 +207,14 @@ async function preview(doc: FileView, text: string, again = false) {
   if (!again && doc.previewed === text && doc.doc.querySelector(".preview")) return;
   const { render } = await import("../markdown/markdown");
   if (!opened.has(doc) || doc.mode !== "preview") return;
-  const scroll = el("div", { className: "preview" });
+  const scroll = el("div", { className: "preview", tabIndex: -1 });
+  const held = doc.doc.contains(document.activeElement);
   const top = doc.doc.querySelector(".preview")?.scrollTop ?? 0;
   doc.outline = render(scroll, text, parentOf(doc.path), linksOf(doc));
   doc.previewed = text;
   doc.doc.replaceChildren(scroll);
   scroll.scrollTop = top;
+  if (held) scroll.focus({ preventScroll: true });
   // Live preview is a click away, so its editor loads now and opens at once.
   Promise.all([import("./editor"), import("./live")]).catch(() => {});
 }

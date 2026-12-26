@@ -190,6 +190,9 @@ export function fileIcon(path: string) {
   return drawn;
 }
 
+/** A tab's sign: its file's, or its kind's. */
+export const signOf = (view: View) => (view.kind === "file" ? fileIcon(view.title.textContent ?? "") : icon(view.kind === "page" ? "web" : "changes"));
+
 /** Whether two values hold the same data. */
 export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 

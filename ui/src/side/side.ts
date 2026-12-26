@@ -15,14 +15,15 @@
 // drawn for the panel on screen in either view, and open their files in it.
 // The core is asked again every few seconds for what shows.
 
+import type { Choice } from "../app/commands";
 import { type ChangesView, makeChanges } from "./changes";
 import { $, dragging, el, keep, kept } from "../shared/dom";
 import { display, keyOf } from "../shared/keys";
 import { filesChanged, type FileView, makeFile, openFile, saveFile, toggleReading } from "./file";
 import { drawBar, listing, refreshBar, setupBar } from "./folders";
 import { menu, menuItem, menuRule } from "../shared/menu";
-import { type Context, files, type KeptView, onChanges, type Panel, rootOf, setChanges, shared, type SideLent, type View } from "./panel";
-import { inside, parentOf, shortPath } from "../shared/path";
+import { type Context, files, type KeptView, onChanges, type Panel, rootOf, setChanges, shared, type SideLent, signOf, type View } from "./panel";
+import { inside, nameOf, parentOf, relative, shortPath } from "../shared/path";
 import { look, watch } from "../settings/theme";
 import { channels, HEX } from "../terminal/turn";
 import { drawTree, markActive, refreshTree, setupTree, treeChanged, treeFollow } from "./tree";
@@ -267,10 +268,31 @@ export function openPage(address: string, where: Where = {}) {
 
 /** Brings the browser forward, a new tab when `fresh` or the panel has none, as Claude's desktop app does, and gives it the keys. */
 export function openBrowser(fresh = false) {
-  const view = (!fresh && shared.panel.tabs.find((tab) => tab.kind === "page")) || makePage(shared.panel);
+  bring((!fresh && shared.panel.tabs.find((tab) => tab.kind === "page")) || makePage(shared.panel));
+}
+
+/** Brings a tab forward where the person sees it, and gives it the keys. */
+function bring(view: View) {
   front(view);
   present(view, {});
   view.face.focus();
+}
+
+/** The tabs of the folder the Folders view shows, or of the panel beside the panes, for the command center to offer. */
+export function sideChoices(inFolders: boolean): Choice[] {
+  const panel = inFolders ? folderPanel(folders.shown) : shared.panel;
+  return panel.tabs.map((view) => {
+    const folder = view.kind === "file" ? parentOf((view as FileView).path) : null;
+    const title = view.title.textContent ?? "";
+    return {
+      title,
+      // Where a file lies, in the folder, by its name for the folder itself, or from `~`, and a page's address.
+      meta: folder === null ? (view.tab.title === title ? "" : view.tab.title) : (relative(folder, rootOf(panel)) ?? (folder === rootOf(panel) ? nameOf(folder) : shortPath(folder))),
+      front: view === panel.front && visible(),
+      mark: signOf(view),
+      run: () => bring(view),
+    };
+  });
 }
 
 /** Opens a shell in the folder shown, in the panes docked beside its files. */

@@ -1,6 +1,7 @@
 // The command center, as in VS Code: ⇧⌘P runs any command by its name, the
-// ones run last first, and ⌘P brings an open tab forward. Typing `>` first
-// asks for commands.
+// ones run last first, ⌘P brings forward an open tab of the board in the
+// middle, and ⌥⌘P one of the board beside it. Typing `>` first asks for
+// commands.
 
 import { $, el, hold, keep, kept } from "../shared/dom";
 
@@ -16,7 +17,14 @@ export interface Choice {
   run(): unknown;
 }
 
-let offer: { tabs(): Choice[]; commands(): Choice[] };
+/** The open tabs of one board, and what they are, a session or a file. */
+export interface Tabs {
+  of: string;
+  choices: Choice[];
+}
+
+let offer: { tabs(beside: boolean): Tabs; commands(): Choice[] };
+let beside = false; // Whether the tabs offered are those of the board beside the middle.
 let chosen = 0; // The row that Return takes.
 let before: HTMLElement | null = null; // What had the keys, to give them back.
 const RECENT = 12; // Commands remembered as run lately.
@@ -40,7 +48,7 @@ function found() {
   const typed = $("commands-input").value;
   const asks = typed.startsWith(">");
   const words = (asks ? typed.slice(1) : typed).toLowerCase().split(/\s+/).filter(Boolean);
-  const all = asks ? commands() : offer.tabs();
+  const all = asks ? commands() : offer.tabs(beside).choices;
   return { asks, choices: all.filter((choice) => words.every((word) => `${choice.title} ${choice.meta ?? ""}`.toLowerCase().includes(word))) };
 }
 
@@ -69,7 +77,7 @@ function draw() {
     }),
   );
   $("commands-note").hidden = choices.length > 0;
-  $("commands-note").textContent = asks ? "No command fits." : "No open tab fits. Type > for commands.";
+  $("commands-note").textContent = asks ? "No command fits." : `No open tab${$("commands-input").value ? " fits" : ""}. Type > for commands.`;
   $("commands-list").querySelector(".on")?.scrollIntoView({ block: "nearest" });
 }
 
@@ -82,12 +90,15 @@ function take(choice: Choice) {
   choice.run();
 }
 
-/** Opens the center on the commands, or on the open tabs. */
-export function openCommands(commands: boolean) {
+/** Opens the center on the commands, or on the open tabs of the board in the middle or the one beside it. */
+export function openCommands(on: "commands" | "middle" | "beside") {
   if ($("commands").hidden) before = document.activeElement as HTMLElement | null;
   $("commands").hidden = false;
-  $("commands-input").value = commands ? ">" : "";
-  chosen = commands ? 0 : Math.max(0, offer.tabs().findIndex((tab) => !tab.front));
+  beside = on === "beside";
+  const { of, choices } = offer.tabs(beside);
+  $("commands-input").value = on === "commands" ? ">" : "";
+  $("commands-input").placeholder = `Go to an open ${of}, or type > for commands`;
+  chosen = on === "commands" ? 0 : Math.max(0, choices.findIndex((tab) => !tab.front));
   draw();
   $("commands-input").focus();
 }

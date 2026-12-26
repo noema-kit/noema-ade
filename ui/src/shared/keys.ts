@@ -49,7 +49,9 @@ export const ACTIONS: Action[] = [
   { id: "new_routine", label: "New routine", group: "Sessions", key: "alt+mod+KeyN" },
   { id: "needs_you", label: "Next session that needs you", group: "Sessions", key: "alt+mod+KeyA" },
   { id: "face", label: "Chat or terminal", group: "Sessions", key: "shift+mod+KeyJ" },
+  // A tab of the board in the middle, the sessions or a folder's files, and with ⌥, as ⌥⌘B shows it, of the board beside.
   { id: "go_to_tab", label: "Go to a tab", group: "Tabs", key: "mod+KeyP" },
+  { id: "go_to_beside", label: "Go to a tab beside", group: "Tabs", key: "alt+mod+KeyP" },
   { id: "close_pane", label: "Close tab", group: "Tabs", key: "mod+KeyW" },
   { id: "reopen_pane", label: "Reopen closed tab", group: "Tabs", key: "shift+mod+KeyT" },
   // Their names in the store are older than tabs.
