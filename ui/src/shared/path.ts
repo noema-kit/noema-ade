@@ -15,17 +15,18 @@ export const shortPath = (path: string) => path.replace(/^\/Users\/[^/]+/, "~");
 export function score(name: string, query: string) {
   const lower = name.toLowerCase();
   const base = lower.lastIndexOf("/") + 1;
-  let at = 0;
-  let total = 0;
-  let last = -2;
-  for (const letter of query) {
-    const found = lower.indexOf(letter, at);
-    if (found < 0) return -1;
-    total += (found === last + 1 ? 3 : 1) + (found >= base ? 2 : 0);
-    last = found;
-    at = found + 1;
-  }
-  return total - name.length / 100;
+  const from = (at: number) => {
+    let [total, last] = [0, -2];
+    for (const letter of query) {
+      const found = lower.indexOf(letter, at);
+      if (found < 0) return -1;
+      total += (found === last + 1 ? 3 : 1) + (found >= base ? 2 : 0);
+      [last, at] = [found, found + 1];
+    }
+    return total - name.length / 100;
+  };
+  // A folder that begins as the query does would take those letters from the file's own name, so the name is tried by itself too.
+  return Math.max(from(base), from(0));
 }
 
 /** `%XX` in a link turned back into what it stands for, or the text as written when it is not such. */
