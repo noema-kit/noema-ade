@@ -97,6 +97,7 @@ export interface TermPane extends Pane {
   asked?: boolean; // Whether a process was asked for it.
   runs?: "terminal" | "chat"; // Which of the session's two programs its process is: the agent's own interface, or the agent as a chat.
   starting?: Promise<boolean>; // Its chat's agent on its way to running, so two things typed start one.
+  closed?: Promise<unknown>; // The process it last ended, once the core has closed it.
   faces?: HTMLElement; // The switch between its chat and its terminal, for a session that reads as a chat.
   chat?: Chat; // Its session as a chat, once that was asked for.
   reads?: boolean; // Whether the chat shows in place of the terminal.

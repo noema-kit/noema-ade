@@ -163,8 +163,7 @@ function handOn(pane: TermPane) {
  * it, and leaves the tab. An agent at work is left to it: false then.
  */
 async function release(pane: TermPane) {
-  const id = pane.id;
-  if (id === null) return true;
+  if (pane.id === null) return true;
   if (atWork(pane)) return false;
   // A shell that runs the session stays, beneath the chat.
   if (pane.shell && pane.runs === "terminal") {
@@ -174,9 +173,8 @@ async function release(pane: TermPane) {
     tick();
     return true;
   }
-  letGo(pane);
   pane.term.reset();
-  await paneCall("close", { pane: id }).catch(() => {});
+  await end(pane);
   rememberSoon();
   tick();
   return true;
@@ -187,11 +185,21 @@ async function release(pane: TermPane) {
  * for again; a Codex whose thread the Codex app held starts afresh.
  */
 async function retry(pane: TermPane) {
-  const { id, keeper } = pane;
-  if (id === null) return converse(pane, keeper);
-  letGo(pane);
-  await paneCall("close", { pane: id }).catch(() => {});
+  if (pane.id === null) return converse(pane, pane.keeper);
+  await end(pane);
   return converse(pane);
+}
+
+/**
+ * Ends the process a tab runs, and forgets it. The core forgets a new session
+ * with its process, so what starts one there next waits to learn whether the
+ * session is still listed until the process is closed.
+ */
+function end(pane: TermPane) {
+  // The chat may start its agent as the tab lets go, so the close is known by then.
+  pane.closed = paneCall("close", { pane: pane.id }).catch(() => {});
+  letGo(pane);
+  return pane.closed;
 }
 
 /** Forgets the process a tab ran, with what its chat's agent `said` of it. What followed its output sees that the process is no longer the pane's. */
@@ -293,10 +301,8 @@ export async function listen(pane: TermPane) {
 async function say(pane: TermPane, text: string, pictures: Picture[]) {
   // An Antigravity that could not load its models may have lost its tools too, so a new one starts.
   if (pane.modelless && pane.id !== null) {
-    const id = pane.id;
     pane.modelless = false;
-    letGo(pane);
-    await paneCall("close", { pane: id }).catch(() => {});
+    await end(pane);
   }
   if (!(await converse(pane))) return pane.chat?.set({ live: false, held: pane.runs === "terminal", said: "The agent did not start." });
   pane.status.take("state=working");
@@ -351,6 +357,7 @@ async function restoreFiles(pane: TermPane, row: string) {
 async function askListed(pane: TermPane) {
   if (pane.asked) return null;
   pane.asked = true;
+  await pane.closed;
   if (pane.begun) await run("snapshot");
   pane.asked = false;
   return sessionByKey(pane.key);

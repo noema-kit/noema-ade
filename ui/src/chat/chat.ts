@@ -1912,6 +1912,8 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       // and gives back what waited for it. The record then tells it all, with
       // what the agent only said while it ran: what a command printed.
       const ended = live && !now.live;
+      // The session's terminal let it go, as for Continue here: the chat's agent may start.
+      const freed = held && !now.live && !now.held;
       // An agent whose record ADE cannot read tells it all again as it starts.
       if (!live && now.live && lent.record === "none") forget();
       if (!now.live) {
@@ -1932,6 +1934,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       }
       draw();
       drawFoot();
+      if (freed && lent.wakes()) wakeInSight();
     },
     draft: () => composer.text(),
     drop: (paths) => void (held || composer.drop(paths)),
