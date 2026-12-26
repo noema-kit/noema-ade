@@ -2581,8 +2581,17 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   }],
   ["a chat's composer finishes a command and a file's name, sends a picture, holds what is typed while the agent works, names what the agent runs with, and keeps a draft", async () => {
+    // What the agent last started with shows at once. It is read as the chat comes, as the agent that starts then tells of itself in parts.
+    const opened = () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])");
+    let first: string | undefined;
+    const watch = new MutationObserver(() => {
+      const chat = opened();
+      if (chat) first ??= runsWith(chat);
+    });
+    watch.observe($("shell"), { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
     one('[aria-label="Read as a chat"]', leaf("Alpha")).click();
-    const chat = await until("the chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
+    const chat = await until("the chat", opened);
+    watch.disconnect();
     await until("the record's turn", () => chat.querySelector(".turn"));
     const pane = newest();
     const box = one("textarea", chat) as HTMLTextAreaElement;
@@ -2596,8 +2605,8 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     const offers = () => all(".offers:not([hidden]) .offer .name", chat).map((name) => name.textContent).join();
     const queued = () => all(".queued .text", chat).map((row) => row.textContent).join();
 
-    // What the agent last started with shows at once, and it starts as the chat shows.
-    expect(runsWith(chat) === "Sonnet 5.5,Medium,Ask before edits", `the chat showed "${runsWith(chat)}" before its agent ran`);
+    // The agent starts as the chat showed.
+    expect(first === "Sonnet 5.5,Medium,Ask before edits", `the chat showed "${first}" before its agent ran`);
     await until("the agent", () => pane.runs === "chat" && pane.id !== null);
     await until("what it runs with", () => runsWith(chat) === "Sonnet 5.5,Medium,Ask before edits");
     // The Enter that picks an input method's candidate only puts it in the box:
