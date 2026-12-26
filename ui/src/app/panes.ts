@@ -44,9 +44,10 @@ let serials = 0; // Each pane's own number, which names it in the layout.
  * Brings a pane to the front. A new one becomes a tab of the active pane's
  * group, or goes where `spot` says: "row" or "column" beside or below that
  * group, or `{ how, before, target, at }`, which also moves a pane that
- * already has a place.
+ * already has a place. One closed since it was asked for stays closed.
  */
 export function showPane(pane: Pane, spot: Spot = "tab") {
+  if (!panes.includes(pane)) return;
   // One in the background takes a tab again, and stops with ADE as any other.
   if (pane.away) {
     pane.away = false;
