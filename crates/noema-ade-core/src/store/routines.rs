@@ -38,9 +38,19 @@ impl Store {
 
     /// Keeps `routine`, as a new one when its ID is 0, and answers with its
     /// ID. Its schedule counts from `now`, so a change runs no missed time.
+    /// Given another domain, its session moves there from the one it had.
     pub fn save_routine(&self, routine: Routine, now: i64) -> Result<i64> {
         let routine = routine.checked()?;
         self.require(routine.domain)?;
+        if routine.id != 0 {
+            let had = self.routine(routine.id)?.domain;
+            if had != routine.domain
+                && let Some(session) = self.routine_session(routine.id)?
+                && self.unassign(had, &session).is_ok()
+            {
+                self.assign(routine.domain, &session)?;
+            }
+        }
         let Routine { id, name, agent, acp, domain, folder, prompt, schedule, paused } = routine;
         let values = (name, agent.name(), acp, domain, folder, prompt, schedule, paused, now, id);
         if id == 0 {
@@ -160,6 +170,30 @@ impl Store {
             runs.push(run(row)?);
         }
         Ok(runs)
+    }
+
+    /// The session `routine`'s latest run went on in, which the next one continues.
+    pub fn routine_session(&self, routine: i64) -> Result<Option<SessionKey>> {
+        let found: Option<(String, String)> = self
+            .connection
+            .query_row(
+                "SELECT agent, session FROM run WHERE routine = ?1 AND agent IS NOT NULL
+                     AND session IS NOT NULL ORDER BY due DESC LIMIT 1",
+                [routine],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        found.map(|(agent, id)| Ok(SessionKey { agent: agent.parse()?, id })).transpose()
+    }
+
+    /// Whether a run of the routine `id` was asked for and has not started.
+    pub fn routine_asked(&self, id: i64) -> Result<bool> {
+        let asked = self.connection.query_row(
+            "SELECT asked IS NOT NULL FROM routine WHERE id = ?1",
+            [id],
+            |row| row.get(0),
+        );
+        Ok(asked.optional()?.unwrap_or(false))
     }
 
     /// The runs whose agents may still run, at work or waiting, each with
@@ -307,12 +341,38 @@ mod tests {
         assert_eq!(store.going_runs()?.len(), 1);
         store.update_run(&run)?;
         assert_eq!(store.runs(id, 10)?, vec![run]);
+        // The next run goes on in it, and one skipped meanwhile changes nothing.
+        let mut skipped = Run::starting(180, 180);
+        skipped.end(Outcome::Skipped, None, 180);
+        store.add_run(id, &skipped)?;
+        let thread = SessionKey { agent: Agent::Codex, id: "thread".into() };
+        assert_eq!(store.routine_session(id)?, Some(thread));
         assert!(store.going_runs()?.is_empty());
         assert_eq!(store.routine_going(id)?, Some(false));
         assert_eq!(store.routine_going(id + 1)?, None);
         // Its session is known as the routine's, by the ID the agent chose.
         let thread = SessionKey { agent: Agent::Codex, id: "thread".into() };
         assert_eq!(store.routine_sessions()?, HashMap::from([(thread, "Journal".to_owned())]));
+        Ok(())
+    }
+
+    #[test]
+    fn a_routine_given_another_domain_takes_its_session_along() -> Result<()> {
+        let mut store = Store::in_memory()?;
+        let routine = journal(&mut store)?;
+        let other = store.add_domain("Agent", None, None)?;
+        let id = store.save_routine(routine.clone(), 100)?;
+        let session = SessionKey { agent: Agent::Claude, id: "a".into() };
+        let mut run = Run::starting(150, 150);
+        run.session = Some(session.clone());
+        store.add_run(id, &run)?;
+        store.assign(routine.domain, &session)?;
+        store.save_routine(Routine { id, domain: other, ..routine.clone() }, 200)?;
+        assert_eq!(store.assignments()?, vec![(other, session.clone())]);
+        // One the person moved elsewhere stays there.
+        store.unassign(other, &session)?;
+        store.save_routine(Routine { id, ..routine }, 300)?;
+        assert!(store.assignments()?.is_empty());
         Ok(())
     }
 

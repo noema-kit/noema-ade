@@ -113,7 +113,7 @@ pub enum Command {
     /// Edit and inspect domains.
     #[command(subcommand)]
     Domain(DomainCommand),
-    /// Give an agent a prompt on a schedule: each run is a new session.
+    /// Give an agent a prompt on a schedule, each time in the same session.
     #[command(subcommand)]
     Routine(RoutineCommand),
     /// Serve the interface to a browser on this machine.

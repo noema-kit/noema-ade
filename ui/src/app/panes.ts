@@ -13,7 +13,7 @@ import type { Agent, Direction, DomainId, Session, SessionKey } from "../shared/
 import { sideFollow, sideForget, sideMove } from "../side/side";
 import { KNOWN, Status } from "../terminal/status";
 import { carriable } from "./carry";
-import { listen, showChat } from "./chats";
+import { converse, listen, showChat } from "./chats";
 import { asDrawn, dressOf, foreign, restyle, toneOf } from "./dress";
 import { findBar, openFind } from "./find";
 import { agentMark, AGENTS, icon } from "./icons";
@@ -66,6 +66,12 @@ export function showPane(pane: Pane, spot: Spot = "tab") {
 /** A new pane for a session, on its host if it has one. */
 export const paneFor = (session: Session) => addPane(session.title, session.folder, keyOf(session), undefined, session.host);
 
+/** The routine's run that goes on in `session` with an agent of its own, in no tab. */
+const runIn = (session: Session) =>
+  state.snapshot.routines
+    .flatMap((routine) => routine.runs ?? [])
+    .find((run) => run.keeper && run.session && keyOf(run.session) === keyOf(session) && ["running", "asks"].includes(run.outcome));
+
 /**
  * Opens a session in a tab, or brings its tab forward. To `read`, or where
  * sessions open so, it shows as a chat, and a session not yet open then runs
@@ -74,6 +80,15 @@ export const paneFor = (session: Session) => addPane(session.title, session.fold
 export async function openSession(session: Session, spot: Spot = "tab", read?: boolean) {
   const open = panes.find((pane) => pane.key === keyOf(session)) as TermPane | undefined;
   const pane = open ?? paneFor(session);
+  // A routine's run at work in it, or waiting, is taken from its keeper, so the tab answers it.
+  const keeper = open ? undefined : runIn(session)?.keeper;
+  if (keeper) {
+    pane.body.hidden = true;
+    showPane(pane, spot);
+    const taken = converse(pane, keeper);
+    await showChat(pane, true);
+    return taken;
+  }
   // A tab already open keeps its face, unless its chat was asked for.
   const reads = read ?? (!open && chatFirst(session.agent, session.host));
   // A terminal that opens behind its chat stays out of sight, so it takes no place on the graphics card.

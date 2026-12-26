@@ -92,7 +92,7 @@ pub struct SessionView {
     pub acp: Option<String>,
     /// The domains this session belongs to directly.
     pub domains: Vec<DomainId>,
-    /// The routine whose run started it, by name, if one did.
+    /// The routine that runs in it, by name, if one does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub routine: Option<String>,
 }

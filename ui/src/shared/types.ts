@@ -38,7 +38,7 @@ export interface Session extends SessionKey {
   /** The agent named in Settings that runs it, for one that speaks ACP. */
   acp?: string;
   domains: DomainId[];
-  /** The routine whose run started it, by name, if one did. */
+  /** The routine whose runs go on in it, by name, if one's do. */
   routine?: string;
 }
 

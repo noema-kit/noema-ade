@@ -1,7 +1,8 @@
-//! Routines: prompts ADE gives an agent on a schedule. Each run is a new
-//! session of the routine's agent, started as a chat in the routine's domain,
-//! which ADE follows until its turn ends. The session stays with its agent,
-//! as any other does; ADE keeps the routine and the outcome of each run.
+//! Routines: prompts ADE gives an agent on a schedule. A routine has one
+//! session of its agent, a chat in its domain, which the first run starts and
+//! each later run goes on in, and ADE follows each run until its turn ends.
+//! The session stays with its agent, as any other does; ADE keeps the routine
+//! and the outcome of each run.
 //!
 //! The schedule is read in `schedule`, and the runs are started by
 //! [`Ade`](crate::Ade) while it runs.
@@ -36,7 +37,7 @@ pub struct Routine {
     /// For an agent named in Settings, its name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acp: Option<String>,
-    /// Where each run's session is assigned.
+    /// Where its session is assigned.
     pub domain: DomainId,
     pub folder: String,
     pub prompt: String,

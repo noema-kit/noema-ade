@@ -144,6 +144,13 @@ while IFS= read -r told; do
         mkdir -p "$CLAUDE_CONFIG_DIR/projects/host"
         cat "$(dirname "$0")/claude-record.jsonl" >> "$CLAUDE_CONFIG_DIR/projects/host/$session.jsonl"
     fi
+    # A routine's session is listed from its first prompt, as Claude Code lists any.
+    case "$PWD:$session" in
+        */routine:?*)
+            stored="$CLAUDE_CONFIG_DIR/projects/fixture/$session.jsonl"
+            [ -e "$stored" ] || printf '{"type":"ai-title","aiTitle":"Journal","cwd":"%s"}\n' "$PWD" > "$stored"
+            ;;
+    esac
     exec 3<<EOF
 $(sed -e "s/\"msg_01/\"msg_${turns}1/g" -e "s/toolu_01/toolu_${turns}1/g" -e "s/\"uuid\":\"/&${turns}/g" \
     -e "s/\"model\":\"claude-sonnet-5-5\"/\"model\":\"$model\"/g" -e "s/\"permissionMode\":\"default\"/\"permissionMode\":\"$mode\"/" "$kept")

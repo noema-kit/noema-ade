@@ -3228,7 +3228,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the agent gone", () => !all("#agents-table li").length);
     $("close-settings").click();
   }],
-  ["a routine made in its sheet runs now as a chat in its domain, waits for the person, and its run opens in a tab where it waits", async () => {
+  ["a routine made in its sheet runs now as a chat in its domain, waits for the person in a tab, and goes on in the same session at each run", async () => {
     const before = panes.length;
     await clickDomain("Memory");
     $("add-routine").click();
@@ -3289,7 +3289,76 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("its question", () => asked(chat)?.textContent!.startsWith("Which word should I add to notes.txt?"));
     const pane = newest();
     expect(pane.key === `${ran.session!.agent}/${ran.session!.id}` && pane.runs === "chat", "the tab did not run the run's session");
+
+    // Answered there, the run is done, though its tab stays open.
+    const finish = async (chat: HTMLElement) => {
+      await until("the question", () => asked(chat)?.textContent!.startsWith("Which word should I add to notes.txt?"));
+      answer(chat, "alpha");
+      await until("the request", () => asked(chat)?.textContent!.startsWith("Allow Edit · notes.txt?"));
+      answer(chat, "Allow");
+      await until("the run done", async () => (await last())?.outcome === "done");
+    };
+    await finish(chat);
+
+    // Run again, the routine goes on in the session, in the tab that has it open.
+    const members = count("Memory");
+    const again = async (what: string) => {
+      const { id: was, due } = (await last())!;
+      // A run is known by the second it was asked for in, and the stand-in ends one within it.
+      await until("the next second", () => Date.now() >= (due + 1) * 1000);
+      one('[aria-label="Run now"]', row("routine-list", "Journal")!).click();
+      const run = await until(what, async () => {
+        const run = (await last())!;
+        return run.id !== was && run.outcome === "asks" ? run : undefined;
+      }, 20000).catch(async (error) => {
+        throw new Error(`${error.message}: the last run is ${JSON.stringify(await last())}, after ${was}; ${toast()}`);
+      });
+      expect(run.session?.id === ran.session!.id && count("Memory") === members, `${what} went to ${JSON.stringify(run)}, not on in ${ran.session!.id}`);
+      return run;
+    };
+    const joined = await again("a run in the open tab");
+    expect(!joined.keeper && panes.length === before + 1, "the run in the open tab started an agent of its own");
+    await finish(chat);
     one(".close", pane.tab).click();
+    await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+
+    // With no tab it wakes the same session, which stays one row in its domain.
+    const woken = await again("a run with no tab");
+    expect(woken.keeper && panes.length === before, "the run with no tab was given one");
+    unfoldTree();
+// Memory stands in the tree once under each domain that holds it.
+    const [marked, stands] = [all(".leaf .scheduled", $("tree")).length, all(".node.domain .title", $("tree")).filter((title) => title.textContent === "Memory").length];
+    expect(marked === stands && state.snapshot.sessions.filter((session) => session.routine === "Journal").length === 1, `the routine's session stands in ${marked} rows, and Memory in ${stands}`);
+    window.dispatchEvent(new Event("focus"));
+    await until("the woken run's mark", () => row("routine-list", "Journal")?.querySelector(".dot.blocked"));
+    row("routine-list", "Journal")!.click();
+    (await until("the woken run in the sheet", () => document.querySelector<HTMLElement>("#routine-runs .run.asks"))).click();
+    await finish(await until("its chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])")));
+    one(".close", newest().tab).click();
+    await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+
+    // While a terminal has the session, a run waits and says so, and starts once that closes.
+    const { id: done } = (await last())!;
+    await sleep(1100);
+    leaf("Journal").click();
+    await until("the session in a terminal", () => panes.length === before + 1 && newest().id != null && newest().runs === "terminal");
+    const play = () => one('[aria-label="Run now"]', row("routine-list", "Journal")!).click();
+    play();
+    await until("why the run waits", () => toast().includes("open in a terminal"));
+    expect((await last())!.id === done, "a run started beside the terminal");
+    one(".close", newest().tab).click();
+    await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+    play();
+    await until("the run that waited", async () => {
+      const run = (await last())!;
+      return run.id !== done && run.outcome === "asks" && run.session?.id === ran.session!.id;
+    }, 20000);
+    // Its agent waits there now, so a click on its row opens it as a chat with that agent.
+    window.dispatchEvent(new Event("focus"));
+    await until("the run's mark once more", () => row("routine-list", "Journal")?.querySelector(".dot.blocked"));
+    leaf("Journal").click();
+    await finish(await until("its chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])")));
+    one(".close", newest().tab).click();
     await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
 
     // Deleted from its menu, it goes, and its session stays.

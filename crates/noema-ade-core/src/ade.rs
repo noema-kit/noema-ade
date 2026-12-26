@@ -15,6 +15,7 @@ use std::{
 use anyhow::{Context, Result, bail, ensure};
 use parking_lot::Mutex;
 
+use self::routines::Joined;
 use crate::{
     agent::{self, Agent, Homes, claude},
     chat,
@@ -55,6 +56,12 @@ pub struct Ade {
     /// The program each chat on this machine runs its agent as, which is let
     /// go at rest once a newer build of that program is installed.
     programs: Mutex<HashMap<PaneId, String>>,
+    /// The session each open pane runs, as a chat or in its terminal.
+    running: Mutex<HashMap<PaneId, SessionKey>>,
+    /// The routine runs that go on in a chat a tab holds, by its pane.
+    joined: Mutex<HashMap<PaneId, Joined>>,
+    /// The runs a tab is taking over from what followed them here.
+    taken: Mutex<HashSet<i64>>,
     /// This ADE, for the threads that run routines.
     me: Weak<Ade>,
     /// The routine runs this ADE follows.
@@ -91,6 +98,9 @@ impl Ade {
             written: Mutex::default(),
             chats: Mutex::default(),
             programs: Mutex::default(),
+            running: Mutex::default(),
+            joined: Mutex::default(),
+            taken: Mutex::default(),
             me: me.clone(),
             following: Mutex::default(),
             looking: Mutex::default(),
@@ -108,15 +118,22 @@ impl Ade {
         Ok(ade)
     }
 
-    /// Answers a request about the map. A routine asked to run starts at once.
+    /// Answers a request about the map. A routine asked to run starts at
+    /// once, or says what it waits for.
     pub fn map(&self, request: map::Request) -> Result<Snapshot> {
-        let run = matches!(request, map::Request::RunRoutine { .. });
+        let asked = match request {
+            map::Request::RunRoutine { routine } => Some(routine),
+            _ => None,
+        };
         let snapshot = self.map.lock().handle(request)?;
-        if !run {
-            return Ok(snapshot);
-        }
+        let Some(routine) = asked else { return Ok(snapshot) };
         self.run_due()?;
-        self.map.lock().snapshot()
+        let map = self.map.lock();
+        ensure!(
+            !map.store().routine_asked(routine)?,
+            "Its session is open in a terminal. It runs once that closes."
+        );
+        map.snapshot()
     }
 
     /// Takes the calls other programs make, as `noema-ade` commands typed in
@@ -358,7 +375,9 @@ impl Ade {
     fn close(&self, pane: PaneId) -> Result<()> {
         self.chats.lock().remove(&pane);
         self.programs.lock().remove(&pane);
+        self.running.lock().remove(&pane);
         self.panes.close(pane);
+        self.part(pane)?;
         self.map.lock().settle(pane)?;
         if let Some(session) = self.kept.lock().remove(&pane) {
             self.follow_title(session);
@@ -421,6 +440,10 @@ impl Ade {
             return Ok(());
         }
         if found == Found::Not {
+            ensure!(
+                self.run_in(&session)?.is_none(),
+                "Its routine is at work in it. Open it as a chat."
+            );
             let (launch, host) = {
                 let map = self.map.lock();
                 let session = map.session(&session).context("That session is no longer listed")?;
@@ -438,8 +461,11 @@ impl Ade {
                 self.panes.open(&launch, login_environment(), rows, cols, Kind::Agent)?,
             );
         }
-        if let (true, Some(pane)) = (on_host, reply.pane) {
-            self.kept.lock().insert(pane, session);
+        if let Some(pane) = reply.pane {
+            self.running.lock().insert(pane, session.clone());
+            if on_host {
+                self.kept.lock().insert(pane, session);
+            }
         }
         Ok(())
     }
@@ -528,7 +554,8 @@ impl Ade {
     /// Runs a session's agent as a chat, with no terminal, or finds the keeper
     /// that still runs it so. What a found one kept is told as events. A
     /// keeper that has gone ran an agent with nothing left to do, and nothing
-    /// is started in its place: a chat's agent starts when it is wanted.
+    /// is started in its place: a chat's agent starts when it is wanted. One
+    /// a routine's run has at work is taken over from the run.
     fn converse(
         &self,
         session: &SessionKey,
@@ -555,6 +582,9 @@ impl Ade {
             }
         };
         let mut driver = session.agent.behaviour().driver(Some(&session.id), &launch.folder);
+        let run = self.run_in(session)?.filter(|run| keeper.is_none() || keeper == run.keeper);
+        let keeper = keeper.or_else(|| run.as_ref()?.keeper.clone());
+        let taking = run.map(|run| self.taking(&run));
         let kept = keeper.is_some();
         let found = self.found(keeper, size.0, size.1, reply)?;
         if found == Found::Here {
@@ -577,6 +607,10 @@ impl Ade {
             opened_in(reply, opened);
         }
         let pane = reply.pane.context("A chat opened with no pane")?;
+        self.running.lock().insert(pane, session.clone());
+        if found == Found::Here {
+            self.take_over(session, pane, taking, reply)?;
+        }
         if titled {
             self.kept.lock().insert(pane, session.clone());
         } else {
@@ -645,6 +679,7 @@ impl Ade {
             self.panes.close(pane);
         }
         recorded?;
+        self.running.lock().insert(pane, key.clone());
         opened_in(reply, (pane, keeper));
         reply.session = Some(key);
         Ok(())
@@ -664,6 +699,9 @@ impl Ade {
     fn read(&self, pane: PaneId, reply: &mut pane::Reply) -> Result<()> {
         let (data, exited) = self.panes.read(pane, READ_WAIT)?;
         reply.exited = Some(exited);
+        if exited {
+            self.running.lock().remove(&pane);
+        }
         let (events, back, started, titled) = {
             let mut chats = self.chats.lock();
             let Some(driver) = chats.get_mut(&pane) else {
@@ -676,7 +714,7 @@ impl Ade {
             (events, back, driver.started(), driver.titled())
         };
         // What the agent told is taken already, so it goes back whatever follows.
-        reply.events = Some(events);
+        reply.events = Some(self.overhear(pane, events, exited));
         // An agent that has just ended takes no answer.
         if !back.is_empty() && !exited {
             let _ = self.panes.write(pane, back.as_bytes());
@@ -691,8 +729,10 @@ impl Ade {
         // A new session is known by its ID from the moment its agent chose it, and its tab is told at once.
         if let Some(id) = started {
             reply.session = self.map.lock().identify(pane, &id)?;
-            if let (Some(key), Some(kept)) = (&reply.session, self.kept.lock().get_mut(&pane)) {
-                kept.clone_from(key);
+            for sessions in [&self.kept, &self.running] {
+                if let (Some(key), Some(known)) = (&reply.session, sessions.lock().get_mut(&pane)) {
+                    known.clone_from(key);
+                }
             }
         }
         // A session ADE keeps takes the title its agent gives it, unless that is empty.

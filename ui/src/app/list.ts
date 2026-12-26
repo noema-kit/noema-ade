@@ -48,12 +48,10 @@ function sessionNode(session: Listed, pane: Pane | undefined, depth: number, dom
   const title = el("span", { className: "title", textContent: session.title });
   const meta = el("span", { className: "meta" });
   const tools = el("span", { className: "tools" });
-  // Where a routine's earlier runs unfold.
-  const slot = domain == null ? null : el("span", { className: "mark" });
-  // A session a routine started is marked so, with the routine's name.
+  // A session a routine goes on in is marked so, with the routine's name.
   const routine = (session as Session).routine;
   const scheduled = routine ? el("span", { className: "scheduled", title: `Run by ${routine}` }, icon("clock")) : null;
-  const row = node("leaf", depth, slot, kind, title, scheduled, meta, tools);
+  const row = node("leaf", depth, kind, title, scheduled, meta, tools);
   // A row of the open list always has its pane, and a row of the tree a session its agent lists.
   const listed = session as Session;
   if (domain === undefined) tools.append(button("close", icon("close"), "Stop and close", () => stopPane(pane!)));
@@ -184,36 +182,10 @@ function domainRows(tree: ReturnType<typeof treeOf>, domain: Domain, depth: numb
   if (!open) return [row];
 
   const inner = kids.flatMap((child) => domainRows(tree, child, depth + 1, `${path}/${child.id}`));
-  // A routine's runs stand as one row, its latest, under which the earlier ones fold.
-  const runsOf = new Map<string, Session[]>();
-  const listed = own.filter((session) => {
-    const runs = session.routine ? runsOf.get(session.routine) : undefined;
-    if (runs) runs.push(session);
-    else if (session.routine) runsOf.set(session.routine, [session]);
-    return !runs;
-  });
-  const all = state.more.has(path) || listed.length <= SHOWN + 1;
-  const leaf = (session: Session, at: number, ...more: unknown[]) => sessionRow(session, panes.find((item) => item.key === keyOf(session)), at, domain.id, path, ...more);
-  const leaves = (all ? listed : listed.slice(0, SHOWN)).flatMap((session): Wanted[] => {
-    const earlier = (session.routine && runsOf.get(session.routine)?.slice(1)) || [];
-    if (!earlier.length) return [leaf(session, depth + 1)];
-    const key = `${path}/${session.routine}`;
-    const open = state.unfolded.has(key);
-    const [shows, make] = leaf(session, depth + 1, earlier.length, open);
-    const latest = () => {
-      const row = make();
-      row.classList.toggle("folded", !open);
-      row.setAttribute("aria-expanded", String(open));
-      const mark = row.querySelector<HTMLElement>(".mark")!;
-      mark.append(icon("fold"));
-      mark.title = `${earlier.length} earlier run${earlier.length === 1 ? "" : "s"}`;
-      mark.addEventListener("click", (event) => (event.stopPropagation(), unfold([key], !open)));
-      return row;
-    };
-    return [[shows, latest], ...(open ? earlier.map((run) => leaf(run, depth + 2)) : [])];
-  });
+  const all = state.more.has(path) || own.length <= SHOWN + 1;
+  const leaves = (all ? own : own.slice(0, SHOWN)).map((session) => sessionRow(session, panes.find((item) => item.key === keyOf(session)), depth + 1, domain.id, path));
   if (!all) {
-    const rest = listed.length - SHOWN;
+    const rest = own.length - SHOWN;
     leaves.push([
       JSON.stringify([path, "more", rest]),
       () => {

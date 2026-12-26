@@ -1,5 +1,5 @@
-// Routines: prompts ADE gives an agent on a schedule, each run a new session
-// in the routine's domain. The core runs them; the list's Scheduled part shows
+// Routines: prompts ADE gives an agent on a schedule, each run going on in the
+// routine's one session, in its domain. The core runs them; the list's Scheduled part shows
 // when each runs next and how its last run went, and a sheet makes or changes
 // one, runs it now and lists its runs.
 
@@ -7,13 +7,12 @@ import { $, button, el, fillRows, targetOf } from "../shared/dom";
 import { menu, menuItem, menuRule } from "../shared/menu";
 import { nameOf, parentOf } from "../shared/path";
 import type { FilesReply, Outcome, Routine, Run } from "../shared/types";
-import { converse, showChat } from "./chats";
 import { agentChoice, type Chosen, icon } from "./icons";
-import { openSession, paneFor, showPane } from "./panes";
+import { openSession } from "./panes";
 import { choose, send, tauri } from "./requests";
 import { run } from "./snapshot";
 import { offerFolders } from "./starter";
-import { choices, keyOf, panes, sessionByKey, state, type TermPane } from "./state";
+import { choices, keyOf, sessionByKey, state } from "./state";
 import { complain, toast } from "./toast";
 
 const POLL = 15000; // Milliseconds between looks at the routines, whose runs the core starts and ends.
@@ -244,22 +243,12 @@ function runRow(item: Run) {
   return row;
 }
 
-/**
- * Opens a run's session as a chat. One whose agent still runs is taken from
- * its keeper, so the tab answers it; one that ended is read.
- */
+/** Opens a run's session as a chat. */
 async function openRun(item: Run) {
   const session = sessionByKey(keyOf(item.session!));
   if (!session) return toast("Its session is not listed yet.");
   closeRoutine();
-  const open = panes.find((pane) => pane.key === keyOf(session));
-  if (open || !item.keeper || !["running", "asks"].includes(item.outcome)) return openSession(session, "tab", true);
-  const pane = paneFor(session) as TermPane;
-  pane.body.hidden = true;
-  showPane(pane);
-  const taken = converse(pane, item.keeper);
-  await showChat(pane, true);
-  await taken;
+  return openSession(session, "tab", true);
 }
 
 /** Fills the list's Scheduled part with the routines. */
@@ -277,7 +266,7 @@ function routineNode(routine: Routine) {
   const title = el("span", { className: "title", textContent: routine.name });
   const meta = el("span", { className: "meta", textContent: routine.paused ? "Paused" : routine.next ? when(routine.next) : "", title: routine.said ?? "" });
   const tools = el("span", { className: "tools" }, button("", icon("play"), "Run now", () => run("run_routine", { routine: routine.id })));
-  const row = el("li", { className: `node leaf routine${routine.paused ? " paused" : ""}`, tabIndex: 0 }, el("span", { className: "mark" }), kind, title, meta, tools);
+  const row = el("li", { className: `node leaf routine${routine.paused ? " paused" : ""}`, tabIndex: 0 }, kind, title, meta, tools);
   row.style.setProperty("--depth", "0");
   row.addEventListener("click", (event) => !targetOf(event).closest("button") && openRoutine(routine));
   row.addEventListener("keydown", (event) => event.target === row && event.key === "Enter" && openRoutine(routine));
