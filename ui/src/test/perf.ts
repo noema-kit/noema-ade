@@ -141,7 +141,7 @@ export async function run() {
   const toggle = () => document.querySelector<HTMLElement>(".side-toggle")!.click();
   const page = async () => {
     document.getElementById("side-add")!.click();
-    [...document.querySelectorAll<HTMLElement>(".side-menu .item")].find((item) => item.textContent === "Page")!.click();
+    [...document.querySelectorAll<HTMLElement>(".side-menu .item")].find((item) => item.querySelector(".label")?.textContent === "Browser")!.click();
     await until("the page's tab", () => panel.querySelector(".page-view:not([hidden])"));
   };
   toggle();
