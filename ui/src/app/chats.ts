@@ -280,10 +280,10 @@ export async function listen(pane: TermPane) {
   while (panes.includes(pane) && pane.id === id) {
     const reply = await paneCall("read", { pane: id }).catch(() => null);
     if (!reply || pane.id !== id) return;
-    // A new session goes by the ID its agent chose, from the moment it chose it.
+    // A new session goes by the ID its agent chose, from the moment it chose it. Its row in the lists follows, and then the tab kept for the next run.
     if (reply.session) {
       pane.key = keyOf(reply.session);
-      rememberSoon();
+      void run("snapshot").then(rememberSoon);
     }
     if (reply.events) hear(pane, reply.events);
     if (reply.exited) {
