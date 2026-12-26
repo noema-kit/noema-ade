@@ -4,8 +4,11 @@
 // time: the mark stands still, then jumps when something else is drawn. So
 // each endless animation is paused, and a frame loop sets where it stands,
 // which WebKit draws with the page, as WebKit bug 229403 suggests. The
-// keyframes stay in the style sheet. Animations that end on their own are
-// left to WebKit, and the loop stops while nothing endless runs.
+// keyframes stay in the style sheet, and change only how a mark is painted:
+// one that moved or turned its layer would have WebKit work out every layer
+// of the page again at each frame, for as long as a turn lasts. Animations
+// that end on their own are left to WebKit, and the loop stops while nothing
+// endless runs.
 
 /** When each endless animation started, in the document's time. */
 const began = new WeakMap<Animation, number>();

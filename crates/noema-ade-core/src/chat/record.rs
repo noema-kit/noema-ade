@@ -13,14 +13,18 @@ use anyhow::{Context, Result, bail};
 use super::{By, Event, Item, Picture, Point, Reply, Row, Source, decode::lines};
 use crate::agent::Agent;
 
-/// How far back a first reading looks for a turn's start, in bytes, and the
-/// furthest it looks when none is nearer.
+/// How far back a reading looks for a turn's start, in bytes: a first one
+/// little, so that a chat opens at once; one of the stretch before another
+/// more, so that a reader going up seldom waits; and the furthest either
+/// looks when no turn starts nearer.
+const FIRST: u64 = 1 << 17;
 const NEAR: u64 = 1 << 20;
 const FAR: u64 = 64 << 20;
 
 /// What one line of a record tells, where the line starts, and whether a turn starts with it.
 struct Line {
     at: u64,
+    end: u64,
     turn: bool,
     events: Vec<Event>,
 }
@@ -35,7 +39,7 @@ pub fn read(
 ) -> Result<Reply> {
     // A record Codex compressed has gone idle, and does not grow.
     if let Some(from) = from.filter(|_| compressed(&record.path)) {
-        return Ok(reply(Vec::new(), from, seen.max(from)));
+        return Ok(reply(Vec::new(), from, seen.max(from), 0));
     }
     read_in(agent, &mut Record::open(record)?, from, before, seen)
 }
@@ -50,8 +54,11 @@ pub trait Stretches {
 }
 
 /// Reads a stretch of `file`, `agent`'s record, as [`Request::Read`](super::Request::Read) asks. A
-/// first reading starts at a turn, so that what shows is whole, and looks
-/// further back for one only when none is near.
+/// first reading and one of the stretch before another start at a turn, so
+/// that what shows is whole, and look further back for one only when none is
+/// near. One that follows a turn reads it from its start, as what a line
+/// tells depends on those before it, and tells what the lines written since
+/// `seen` do.
 pub fn read_in(
     agent: Agent,
     file: &mut dyn Stretches,
@@ -61,12 +68,11 @@ pub fn read_in(
 ) -> Result<Reply> {
     let end = file.end();
     if let Some(from) = from.filter(|from| *from <= end) {
-        let grown = end > seen;
-        let lines = if grown { stretch(agent, file, from, end)? } else { Vec::new() };
-        return Ok(reply(lines, from, end));
+        let lines = if end > seen { stretch(agent, file, from, end)? } else { Vec::new() };
+        return Ok(reply(lines, from, end, seen));
     }
     let to = before.map_or(end, |before| before.min(end));
-    let mut span = NEAR;
+    let mut span = if before.is_some() { NEAR } else { FIRST };
     loop {
         let start = to.saturating_sub(span);
         let lines = stretch(agent, file, start, to)?;
@@ -76,18 +82,21 @@ pub fn read_in(
             _ if start == 0 => 0,
             Some(line) => line.at,
             None if span < FAR => {
-                span *= 4;
+                span = if span < NEAR { NEAR } else { span * 4 };
                 continue;
             }
             None => whole.clone().next().map_or(to, |line| line.at),
         };
-        return Ok(reply(lines.into_iter().filter(|line| line.at >= cut).collect(), cut, to));
+        return Ok(reply(lines.into_iter().filter(|line| line.at >= cut).collect(), cut, to, 0));
     }
 }
 
-fn reply(lines: Vec<Line>, from: u64, to: u64) -> Reply {
+/// What `lines` tell, of the record from `from` to `to`, but for the lines
+/// that ended by `seen`, which were told before.
+fn reply(lines: Vec<Line>, from: u64, to: u64, seen: u64) -> Reply {
     let turn = lines.iter().rev().find(|line| line.turn).map_or(from, |line| line.at);
-    let events = lines.into_iter().flat_map(|line| line.events).collect();
+    let events =
+        lines.into_iter().filter(|line| line.end > seen).flat_map(|line| line.events).collect();
     Reply { events, from, turn, to, picture: None }
 }
 
@@ -200,8 +209,9 @@ fn stretch(agent: Agent, file: &mut dyn Stretches, from: u64, to: u64) -> Result
                 Event::Item(Item { row: Row::Said { by: By::You, .. }, within: None, .. })
             )
         });
-        lines.push(Line { at, turn, events });
-        at += line.len() as u64;
+        let end = at + line.len() as u64;
+        lines.push(Line { at, end, turn, events });
+        at = end;
     }
     Ok(lines)
 }
@@ -251,26 +261,45 @@ mod tests {
         let first = read(Agent::Claude, &record.as_path().into(), None, Some(before.from), 0)?;
         assert_eq!((said_in(&first), first.from), (vec!["Ask 1", "Answer 1"], 0));
 
-        // Nothing is read again until the record grows, and then its last turn is told whole.
+        // Nothing is read again until the record grows, and then only what
+        // was written since is told.
         let same = read(Agent::Claude, &record.as_path().into(), Some(last.turn), None, last.to)?;
         assert_eq!((same.events.len(), same.from, same.to), (0, last.turn, last.to));
         let mut grown = std::fs::OpenOptions::new().append(true).open(&record)?;
-        std::io::Write::write_all(&mut grown, (agent(4) + "\n" + &you(5) + "\n").as_bytes())?;
+        let mut write = |text: &str| std::io::Write::write_all(&mut grown, text.as_bytes());
+        write(&(agent(4) + "\n" + &you(5) + "\n"))?;
         let more = read(Agent::Claude, &record.as_path().into(), Some(last.turn), None, last.to)?;
-        assert_eq!(said_in(&more), ["Ask 3", "Answer 3", "Answer 4", "Ask 5"]);
+        assert_eq!(said_in(&more), ["Answer 4", "Ask 5"]);
         assert!(more.turn > last.turn && more.to > last.to);
+        // A line the agent has not finished writing is told once it has.
+        let answer = agent(5) + "\n";
+        write(&answer[..30])?;
+        let half = read(Agent::Claude, &record.as_path().into(), Some(more.turn), None, more.to)?;
+        assert_eq!((said_in(&half).len(), half.to), (0, more.to + 30));
+        write(&answer[30..])?;
+        let whole = read(Agent::Claude, &record.as_path().into(), Some(half.turn), None, half.to)?;
+        assert_eq!(said_in(&whole), ["Answer 5"]);
         // A record shorter than where it was followed from is read from its end again.
         std::fs::write(&record, you(6) + "\n")?;
         assert_eq!(
             said_in(&read(
                 Agent::Claude,
                 &record.as_path().into(),
-                Some(more.turn),
+                Some(whole.turn),
                 None,
-                more.to
+                whole.to
             )?),
             ["Ask 6"]
         );
+
+        // A first reading looks back less than one of the stretch before it does.
+        let other = format!(r#"{{"type":"attachment","pad":"{}"}}"#, "x".repeat(100 << 10));
+        let turns: Vec<String> = (1..=3).flat_map(|n| [you(n), agent(n), other.clone()]).collect();
+        std::fs::write(&record, turns.join("\n") + "\n")?;
+        let last = read(Agent::Claude, &record.as_path().into(), None, None, 0)?;
+        assert_eq!(said_in(&last), ["Ask 3", "Answer 3"]);
+        let before = read(Agent::Claude, &record.as_path().into(), None, Some(last.from), 0)?;
+        assert_eq!(said_in(&before), ["Ask 1", "Answer 1", "Ask 2", "Answer 2"]);
         Ok(())
     }
 

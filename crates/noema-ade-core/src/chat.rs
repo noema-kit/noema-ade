@@ -47,8 +47,9 @@ use crate::{agent::Launch, model::SessionKey};
 #[serde(tag = "command", content = "args", rename_all = "snake_case")]
 pub enum Request {
     /// What a session's record tells. With neither bound, its last turns;
-    /// with `before`, the turns that end there; with `from`, everything from
-    /// there on, or nothing while the record is no longer than `seen`.
+    /// with `before`, the turns that end there; with `from`, where a turn
+    /// starts, what the lines written since `seen` tell, or nothing while
+    /// the record is no longer than that.
     Read {
         session: SessionKey,
         #[serde(default)]

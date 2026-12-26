@@ -269,35 +269,25 @@ fn read(store: Option<&Path>, session: &str, turns: usize) -> Result<Value> {
     let listed = snapshot.sessions.iter().find(|session| session.key == key);
     let (records, _) = map.records(&key)?;
     let record = records.first().context("That session keeps no record ADE can read")?;
-    let reply = chat::read(key.agent, &record.as_path().into(), None, None, 0)?;
-    // A row told again replaces what was told before, and text added to it follows it.
-    let mut said: Vec<(String, By, String)> = Vec::new();
-    for event in reply.events {
-        match event {
-            Event::Item(item) => {
-                let Row::Said { by, text, .. } = item.row else { continue };
-                if item.within.is_some() {
-                    continue;
-                }
-                match said.iter_mut().find(|(id, ..)| *id == item.id) {
-                    Some(row) => (row.1, row.2) = (by, text),
-                    None => said.push((item.id, by, text)),
-                }
-            }
-            Event::More { id, text } => {
-                if let Some(row) = said.iter_mut().find(|(at, ..)| *at == id) {
-                    row.2.push_str(&text);
-                }
-            }
-            _ => {}
+    let record = record.as_path().into();
+    let mut reply = chat::read(key.agent, &record, None, None, 0)?;
+    let mut events = std::mem::take(&mut reply.events);
+    // A reading starts near the record's end, so the stretches before it are
+    // read until the turns asked for are there.
+    let (said, starts) = loop {
+        let said = said_in(&events);
+        let starts: Vec<_> = said
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, by, _))| *by == By::You)
+            .map(|(at, _)| at)
+            .collect();
+        if starts.len() >= turns.max(1) || reply.from == 0 {
+            break (said, starts);
         }
-    }
-    let starts: Vec<_> = said
-        .iter()
-        .enumerate()
-        .filter(|(_, (_, by, _))| *by == By::You)
-        .map(|(at, _)| at)
-        .collect();
+        reply = chat::read(key.agent, &record, None, Some(reply.from), 0)?;
+        events.splice(0..0, std::mem::take(&mut reply.events));
+    };
     let from = starts.len().checked_sub(turns.max(1)).map_or(0, |at| starts[at]);
     let name = key.agent.to_string();
     let lines: Vec<_> = said[from..]
@@ -315,6 +305,33 @@ fn read(store: Option<&Path>, session: &str, turns: usize) -> Result<Value> {
     let title = listed.map_or("", |session| session.title.as_str());
     let text = format!("{} {} · {title}\n\n{}", key.agent, key.id, lines.join("\n\n"));
     Ok(json!({ "text": text, "session": key }))
+}
+
+/// What was said in `events`, in order, by whom, under each row's ID: a row
+/// told again replaces what was told before, and text added to it follows it.
+fn said_in(events: &[Event]) -> Vec<(String, By, String)> {
+    let mut said: Vec<(String, By, String)> = Vec::new();
+    for event in events {
+        match event {
+            Event::Item(item) => {
+                let Row::Said { by, text, .. } = &item.row else { continue };
+                if item.within.is_some() {
+                    continue;
+                }
+                match said.iter_mut().find(|(id, ..)| *id == item.id) {
+                    Some(row) => (row.1, row.2) = (*by, text.clone()),
+                    None => said.push((item.id.clone(), *by, text.clone())),
+                }
+            }
+            Event::More { id, text } => {
+                if let Some(row) = said.iter_mut().find(|(at, ..)| at == id) {
+                    row.2.push_str(text);
+                }
+            }
+            _ => {}
+        }
+    }
+    said
 }
 
 /// What a tool's answer reads as: its `text`, else the whole answer.

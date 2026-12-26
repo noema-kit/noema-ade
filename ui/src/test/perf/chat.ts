@@ -1,17 +1,36 @@
-// A chat of 400 turns: reading up through it, scrolling it a screen at a time, and typing in it.
+// A chat of 400 turns: reading up through it, scrolling it a screen at a time, typing in it, and a turn's mark turning.
 
-import { before, expect, measure, note, sleep, steady, test } from "../harness";
-import { crowd, one, openChat, titled } from "../page";
+import { before, expect, measure, note, painted, sleep, steady, test } from "../harness";
+import { all, crowd, one, openChat, titled } from "../page";
 
 let chat: HTMLElement;
 let scroll: HTMLElement;
 let column: HTMLElement;
+const FRAMES = 300; // How many frames a measure of each one's cost goes through.
 
 before(async () => {
   await crowd();
   chat = (await openChat(titled("Session 0:"))).chat!.node;
   [scroll, column] = [one(".scroll", chat), one(".column", chat)];
   await steady("the chat's rows", () => column.childElementCount);
+});
+
+// A turn lasts minutes, and the page moves its marks at every frame of them: the stirring mark, what the agent does
+// beside it, and the ring of the task in hand. One that moved a layer would have WebKit work out the page's every layer.
+test("a frame of a turn's marks costs the page little", async () => {
+  const marks = '<div class="activity"><span class="stir"><i></i><i></i><i></i></span><span class="doing">Working</span></div><div class="todo"><div class="task running"><span class="mark"></span></div></div>';
+  column.lastElementChild!.insertAdjacentHTML("beforeend", marks);
+  await painted();
+  const moving = document.getAnimations().filter((animation) => animation.effect?.getTiming().iterations === Infinity);
+  expect(moving.length >= 5, `only ${moving.length} of the marks' animations ran`);
+  const began = performance.now();
+  for (let frame = 0; frame < FRAMES; frame++) {
+    for (const animation of moving) animation.currentTime = Number(animation.currentTime) + 16;
+    // The page's own frame asks for the animations too, which has the style resolved.
+    document.getAnimations();
+  }
+  note("µs a frame", ((performance.now() - began) / FRAMES) * 1000, 200);
+  for (const mark of all(".activity, .todo", column).slice(-2)) mark.remove();
 });
 
 /**

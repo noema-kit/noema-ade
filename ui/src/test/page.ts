@@ -358,7 +358,7 @@ export async function crowd() {
 /** The session of the large world whose title starts with `start`, as `Session 0:`. */
 export const titled = (start: string) => state.snapshot.sessions.find((session) => session.title.startsWith(start))!;
 
-/** Opens `session` as a chat, and answers its pane once its last turns show. */
+/** Opens `session` as a chat, and answers its pane once its last turns show. The stretch before them comes a moment later. */
 export async function openChat(session: Session) {
   await openSession(session, "tab", true);
   const pane = panes.find((open) => open.key === keyOf(session)) as TermPane;

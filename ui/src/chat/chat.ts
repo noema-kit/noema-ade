@@ -1360,7 +1360,11 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       }
       // An agent whose record ADE cannot read tells every row itself.
       if (lent.record === "none") return draw();
-      if (before) return take(await lent.read({ before: place!.from }), true);
+      if (before) {
+        const reply = await lent.read({ before: place!.from });
+        // A chat that let go of its rows meanwhile reads its end again, and not this stretch.
+        return place ? take(reply, true) : undefined;
+      }
       const reply = await lent.read(place ? { from: place.turn, seen: place.to } : {});
       // A record that is no longer what was followed starts over.
       if (place && reply.from !== place.turn) forget();
@@ -1371,13 +1375,17 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     } finally {
       busy = false;
     }
-    // Each stretch read that comes nearer the start brings the one before while the view is not yet full.
-    if (place !== null && (was === undefined || place.from < was)) fillUp();
+    // What was read starts elsewhere now: at the record's end, or a stretch nearer its start.
+    if (place && place.from !== was) fillUp(!before);
   }
 
-  /** Turns that do not fill the view bring the ones before, as no scroll could. */
-  function fillUp() {
-    if (!busy && place && place.from > 0 && inSight() && scroll.scrollHeight - scroll.clientHeight < EDGE) look(true);
+  /**
+   * Brings the turns before those read: after a reading of the record's
+   * `end`, which is short so that a chat opens at once, and while the turns
+   * do not fill the view, as no scroll could bring them then.
+   */
+  function fillUp(end = false) {
+    if (!busy && place && place.from > 0 && (end || (inSight() && scroll.scrollHeight - scroll.clientHeight < EDGE))) look(true);
   }
 
   /** Lets go of every row, to read the record from its end again. */

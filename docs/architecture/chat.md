@@ -62,9 +62,9 @@ A row only counts the pictures that came with what was said, as one may be megab
 
 A record is read a stretch at a time, here or [on a host](#on-a-host).
 
-A first reading starts at the first turn that begins within a megabyte of the record's end, and looks further back, up to 64 MB, only when none does. `before` reads the stretch that ends at a place an earlier answer gave, and `from` everything since one, or nothing while the record is no longer than it was. The core keeps nothing between readings: a follow reads its turn again from the turn's start, and its rows keep their IDs.
+A first reading starts at the first turn that begins within 128 kB of the record's end, so that a chat opens at once, and looks further back, a megabyte and then up to 64 MB, only when none does. `before` reads the stretch that ends at a place an earlier answer gave, from the first turn that begins within a megabyte of it; the page asks for that stretch as soon as the first shows. `from` follows a turn from its start, and tells what the lines written since `seen` tell, or nothing while the record is no longer than it was. The core keeps nothing between readings: what a line tells depends on those before it in its turn, so a follow reads the turn again from its start, and the rows it tells keep their IDs.
 
-On a 110 MB record a first reading took 6 ms and an unchanged follow 1 ms. A rollout Codex compressed is read whole, about 140 ms in the page for one of 76 MB, and not followed, as Codex compresses only one gone idle.
+On a 110 MB record a first reading, then of a megabyte, took 6 ms and an unchanged follow 1 ms. In the measures' world the last megabyte of a chat of 400 turns took 46 ms to read and 71 ms to show, and its last 128 kB take 8 ms and 20 ms. A turn of two thousand steps, 6 MB, takes about 180 ms to read whole when its chat opens, most of it in sending its rows and reading them in the page, and 18 ms to follow as it grows, where telling the whole turn again took 160 ms. A rollout Codex compressed is read whole, about 140 ms in the page for one of 76 MB, and not followed, as Codex compresses only one gone idle.
 
 ## The page
 
