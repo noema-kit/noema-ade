@@ -36,6 +36,9 @@ const lists: Record<Kind, ListName> = { sessions: known(kept("list-sessions"), "
 /** Shows the map, or goes back from it to the sessions. */
 export const toggleMap = () => show(state.view === "map" ? "shell" : "map", false);
 
+/** Shows the monitor, or goes back from it to the panes or the folder. */
+export const toggleMonitor = () => show(state.view === "monitor" ? "shell" : "monitor");
+
 /**
  * Shows a view. The terminal's is drawn two ways, which the switch names:
  * Sessions, the panes with the active one's panel beside them, and

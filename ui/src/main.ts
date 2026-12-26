@@ -22,7 +22,7 @@ import { openStarter } from "./app/starter";
 import { choices, type ListName, map, type Opening, panes, sessionByKey, state, type TermPane } from "./app/state";
 import { arrange, toggleDock } from "./app/tiling";
 import { toast } from "./app/toast";
-import { fit, pickList, setWidth, show, showList, toggleMap, ZOOMS, zoomTo } from "./app/views";
+import { fit, pickList, setWidth, show, showList, toggleMap, toggleMonitor, ZOOMS, zoomTo } from "./app/views";
 import { restyleMonitor, setupMonitor, watchHost } from "./monitor/monitor";
 import { setupAgents } from "./settings/agents";
 import { listedHosts, setupHosts } from "./settings/hosts";
@@ -52,7 +52,7 @@ export { screenText } from "./app/terminal";
 export { dropFiles } from "./app/links";
 
 // The monitor, and the sessions' map, which its button also leaves, for the panes.
-$("show-monitor").addEventListener("click", () => show(state.view === "monitor" ? "shell" : "monitor"));
+$("show-monitor").addEventListener("click", toggleMonitor);
 $("show-map").addEventListener("click", toggleMap);
 // The switch: the panes with the active one's panel, or a folder's files with the panes beside, which takes the folder the active pane works in.
 $("show-list").addEventListener("click", () => showList(!state.listed));

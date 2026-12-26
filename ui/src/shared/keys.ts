@@ -17,31 +17,41 @@ export interface Action {
   inPane?: boolean;
 }
 
-/** Every shortcut, in the order Settings lists them, with its own key. */
+/**
+ * Every shortcut, in the order Settings lists them, with its own key. They
+ * stand as the window is laid out: what fills it, the lists on the rail, then
+ * the sessions, tabs and panes in the middle and the panel beside them.
+ */
 export const ACTIONS: Action[] = [
-  { id: "map", label: "Map", group: "Window", key: "ctrl+mod+Digit1" },
-  { id: "shell", label: "Sessions", group: "Window", key: "ctrl+mod+Digit2" },
-  { id: "folders", label: "Folders", group: "Window", key: "ctrl+mod+Digit3" },
+  // ⌃⌘ and a number choose what fills the window: the switch's two views in its order, then the map and the monitor.
+  { id: "shell", label: "Sessions", group: "Window", key: "ctrl+mod+Digit1" },
+  { id: "folders", label: "Folders", group: "Window", key: "ctrl+mod+Digit2" },
+  { id: "map", label: "Map", group: "Window", key: "ctrl+mod+Digit3" },
   { id: "monitor", label: "Monitor", group: "Window", key: "ctrl+mod+Digit4" },
+  { id: "fit", label: "Show every domain", group: "Window", key: "shift+mod+Digit0" },
   { id: "list", label: "Sidebar", group: "Window", key: "mod+KeyH" },
-  // The Search list, which finds sessions or the folder's files.
-  { id: "search", label: "Search", group: "Window", key: "mod+KeyF" },
-  { id: "settings", label: "Settings", group: "Window", key: "mod+Comma" },
-  { id: "shortcuts", label: "Keyboard shortcuts", group: "Window", key: "mod+Slash" },
+  { id: "side", label: "Side panel", group: "Window", key: "alt+mod+KeyB" },
   // As in VS Code.
   { id: "commands", label: "Command center", group: "Window", key: "shift+mod+KeyP" },
-  { id: "go_to_tab", label: "Go to a tab", group: "Tabs", key: "mod+KeyP" },
+  { id: "settings", label: "Settings", group: "Window", key: "mod+Comma" },
+  { id: "shortcuts", label: "Keyboard shortcuts", group: "Window", key: "mod+Slash" },
   { id: "zoom_in", label: "Zoom in", group: "Window", key: "mod+Equal" },
   { id: "zoom_out", label: "Zoom out", group: "Window", key: "mod+Minus" },
   { id: "zoom_reset", label: "Actual size", group: "Window", key: "mod+Digit0" },
+  // The lists, in the rail's order: ⇧⌘ and a letter, Files' as in VS Code, and ⌘F for Search.
+  { id: "sessions_list", label: "Sessions list", group: "Lists", key: "shift+mod+KeyS" },
+  { id: "files", label: "Files", group: "Lists", key: "shift+mod+KeyE" },
+  { id: "changes_list", label: "Source Control", group: "Lists", key: "shift+mod+KeyG" },
+  { id: "links", label: "Links", group: "Lists", key: "shift+mod+KeyL" },
+  { id: "search", label: "Search", group: "Lists", key: "mod+KeyF" },
+  { id: "hosts_list", label: "Hosts", group: "Lists", key: "shift+mod+KeyR" },
   { id: "new_session", label: "New session", group: "Sessions", key: "mod+KeyN" },
   { id: "new_routine", label: "New routine", group: "Sessions", key: "alt+mod+KeyN" },
   { id: "needs_you", label: "Next session that needs you", group: "Sessions", key: "alt+mod+KeyA" },
   { id: "face", label: "Chat or terminal", group: "Sessions", key: "shift+mod+KeyJ" },
-  { id: "new_shell", label: "New shell", group: "Terminal", key: "mod+KeyT" },
-  { id: "connect", label: "Connect to a host", group: "Terminal", key: "shift+mod+KeyK" },
-  { id: "close_pane", label: "Close tab", group: "Terminal", key: "mod+KeyW" },
-  { id: "background", label: "Run in background", group: "Terminal", key: "alt+mod+KeyW" },
+  { id: "go_to_tab", label: "Go to a tab", group: "Tabs", key: "mod+KeyP" },
+  { id: "close_pane", label: "Close tab", group: "Tabs", key: "mod+KeyW" },
+  { id: "reopen_pane", label: "Reopen closed tab", group: "Tabs", key: "shift+mod+KeyT" },
   // Their names in the store are older than tabs.
   { id: "next_open", label: "Next tab", group: "Tabs", key: "shift+mod+BracketRight" },
   { id: "previous_open", label: "Previous tab", group: "Tabs", key: "shift+mod+BracketLeft" },
@@ -51,33 +61,27 @@ export const ACTIONS: Action[] = [
   // ⌘1 to ⌘8 bring that tab of the group in front, and ⌘9 its last.
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: `tab_${n}`, label: `Tab ${n}`, group: "Tabs", key: `mod+Digit${n}` })),
   { id: "tab_last", label: "Last tab", group: "Tabs", key: "mod+Digit9" },
+  { id: "new_shell", label: "New shell", group: "Panes", key: "mod+KeyT" },
+  { id: "connect", label: "Connect to a host", group: "Panes", key: "shift+mod+KeyK" },
+  { id: "background", label: "Run in background", group: "Panes", key: "alt+mod+KeyW" },
   // As in Terminal and iTerm2.
-  { id: "clear", label: "Clear the pane", group: "Terminal", key: "mod+KeyK", inPane: true },
-  { id: "find", label: "Find in the pane", group: "Terminal", key: "shift+mod+KeyF" },
-  { id: "reopen_pane", label: "Reopen closed tab", group: "Terminal", key: "shift+mod+KeyT" },
+  { id: "clear", label: "Clear the pane", group: "Panes", key: "mod+KeyK", inPane: true },
+  { id: "find", label: "Find in the pane", group: "Panes", key: "shift+mod+KeyF" },
   // As in Vim: a vertical split puts the panes side by side.
-  { id: "split_right", label: "Split the pane right", group: "Terminal", key: mac ? "ctrl+mod+KeyV" : "mod+KeyD" },
-  { id: "split_down", label: "Split the pane down", group: "Terminal", key: mac ? "ctrl+mod+KeyH" : "shift+mod+KeyD" },
-  { id: "next_pane", label: "Next pane", group: "Terminal", key: "mod+BracketRight" },
-  { id: "previous_pane", label: "Previous pane", group: "Terminal", key: "mod+BracketLeft" },
-  { id: "pane_left", label: "Pane on the left", group: "Terminal", key: "alt+mod+ArrowLeft" },
-  { id: "pane_right", label: "Pane on the right", group: "Terminal", key: "alt+mod+ArrowRight" },
-  { id: "pane_up", label: "Pane above", group: "Terminal", key: "alt+mod+ArrowUp" },
-  { id: "pane_down", label: "Pane below", group: "Terminal", key: "alt+mod+ArrowDown" },
-  // The lists the rail offers. Files' and Source Control's keys as in VS Code.
-  { id: "sessions_list", label: "Sessions list", group: "Window", key: "shift+mod+KeyS" },
-  { id: "files", label: "Files", group: "Files", key: "shift+mod+KeyE" },
-  { id: "changes_list", label: "Source Control", group: "Files", key: "ctrl+mod+KeyG" },
-  { id: "links", label: "Links", group: "Files", key: "shift+mod+KeyL" },
-  { id: "hosts_list", label: "Hosts", group: "Window", key: "shift+mod+KeyR" },
-  { id: "changes", label: "Review changes", group: "Files", key: "shift+mod+KeyG" },
-  // As in Claude's desktop app.
-  { id: "browser", label: "Browser", group: "Files", key: "shift+mod+KeyB" },
-  { id: "side", label: "Side panel", group: "Files", key: "alt+mod+KeyB" },
-  { id: "save", label: "Save the file", group: "Files", key: "mod+KeyS" },
+  { id: "split_right", label: "Split the pane right", group: "Panes", key: mac ? "ctrl+mod+KeyV" : "mod+KeyD" },
+  { id: "split_down", label: "Split the pane down", group: "Panes", key: mac ? "ctrl+mod+KeyH" : "shift+mod+KeyD" },
+  { id: "next_pane", label: "Next pane", group: "Panes", key: "mod+BracketRight" },
+  { id: "previous_pane", label: "Previous pane", group: "Panes", key: "mod+BracketLeft" },
+  { id: "pane_left", label: "Pane on the left", group: "Panes", key: "alt+mod+ArrowLeft" },
+  { id: "pane_right", label: "Pane on the right", group: "Panes", key: "alt+mod+ArrowRight" },
+  { id: "pane_up", label: "Pane above", group: "Panes", key: "alt+mod+ArrowUp" },
+  { id: "pane_down", label: "Pane below", group: "Panes", key: "alt+mod+ArrowDown" },
+  // The changes and the browser as in Claude's desktop app.
+  { id: "changes", label: "Review changes", group: "Side panel", key: mac ? "shift+mod+KeyD" : "alt+mod+KeyD" },
+  { id: "browser", label: "Browser", group: "Side panel", key: "shift+mod+KeyB" },
+  { id: "save", label: "Save the file", group: "Side panel", key: "mod+KeyS" },
   // As in Obsidian.
-  { id: "reading", label: "Read or edit Markdown", group: "Files", key: "mod+KeyE" },
-  { id: "fit", label: "Show every domain", group: "Map", key: "shift+mod+Digit0" },
+  { id: "reading", label: "Read or edit Markdown", group: "Side panel", key: "mod+KeyE" },
 ];
 
 let moved: Shortcuts = {}; // The keys the person chose, by action.

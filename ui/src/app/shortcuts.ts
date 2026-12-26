@@ -17,7 +17,7 @@ import { closeRoutine, openRoutine } from "./routines";
 import { closeStarter, openStarter } from "./starter";
 import { paned, state, type TermPane } from "./state";
 import { groups } from "./tiling";
-import { fit, focus, pickList, show, showList, toggleMap, ZOOMS, zoomTo } from "./views";
+import { fit, focus, pickList, show, showList, toggleMap, toggleMonitor, ZOOMS, zoomTo } from "./views";
 
 /**
  * Whether the keys act on the folder shown: in the Folders view, unless a
@@ -30,11 +30,11 @@ const toTabAt = (at: number) => (onFolder() ? sideTabAt(at) : tabAt(at));
 
 /** What each shortcut does. `shared/keys.ts` says which key each is on. */
 const SHORTCUTS: Record<string, () => unknown> = {
-  // The map is the sessions' own: its key shows it, and from it goes back to their panes.
-  map: toggleMap,
   shell: () => show("shell", false),
   folders: () => (show("shell", true), sideCarry()),
-  monitor: () => show("monitor"),
+  // The map's and the monitor's keys do what their buttons do: show it, and from it go back.
+  map: toggleMap,
+  monitor: toggleMonitor,
   fit: () => fit(),
   list: () => showList(!state.listed),
   new_session: () => openStarter($("new-session"), undefined, folderShown() ? { folder: folderShown()! } : undefined),
@@ -90,10 +90,12 @@ const SHORTCUTS: Record<string, () => unknown> = {
 
 /**
  * What a key press asks of ADE, if anything. A terminal lets these keys
- * through, and the side panel takes ⌘F and ⌘W for itself.
+ * through, the side panel takes ⌘F and ⌘W for itself, and the bar that finds
+ * in a pane ⇧⌘G, its match before.
  */
 export function shortcut(event: KeyboardEvent) {
   const target = targetOf(event);
+  if (event.code === "KeyG" && target?.closest?.(".pane .find")) return null;
   const action = actionFor(event, Boolean(target?.closest?.(".pane")));
   const side = sideKey(target, action);
   return side === undefined ? (SHORTCUTS[action ?? ""] ?? null) : side;

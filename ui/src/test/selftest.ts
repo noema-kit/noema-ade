@@ -483,10 +483,22 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     if (hold) await sleep(15000);
   }],
   ["keys switch between the map and the terminal, and hide the list", async () => {
-    key("1", { ctrlKey: true, metaKey: true });
-    expect($("shell").hidden, "the terminal stayed up");
-    key("2", { ctrlKey: true, metaKey: true });
-    expect(!$("shell").hidden, "the terminal did not come back");
+    const press = (name: string) => key(name, { ctrlKey: true, metaKey: true });
+    press("3");
+    expect($("shell").hidden && state.view === "map", "⌃⌘3 did not show the map");
+    press("1");
+    expect(!$("shell").hidden, "⌃⌘1 did not bring the panes back");
+    // The map's and the monitor's keys go back as well, as their buttons do.
+    for (const [name, view] of [["3", "map"], ["4", "monitor"]]) {
+      press(name);
+      expect($("shell").hidden && state.view === view, `⌃⌘${name} did not show the ${view}`);
+      press(name);
+      expect(!$("shell").hidden, `⌃⌘${name} again did not go back from the ${view}`);
+    }
+    // The keys follow the layout: the switch's two views are the first numbers, and the rail's lists take ⇧⌘ and a letter, but for Search.
+    const keysOf = (part: string) => all("button", $(part)).map((node) => /\((.*)\)$/.exec(node.title || node.dataset.tip || "")?.[1]).join(" ");
+    expect(keysOf("views") === "⌃⌘1 ⌃⌘2", `the switch's keys were ${keysOf("views")}`);
+    expect(keysOf("rail-lists") === "⇧⌘S ⇧⌘E ⇧⌘G ⇧⌘L ⌘F ⇧⌘R", `the lists' keys were ${keysOf("rail-lists")}`);
     key("h", { metaKey: true });
     expect($("shell").getBoundingClientRect().left === 44, "the list stayed");
     key("h", { metaKey: true });
@@ -621,7 +633,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     const lately = all(".choice", $("commands-list")).slice(0, 3);
     expect(lately.map((row) => one(".title", row).textContent).join() === "Monitor,Sessions," + one(".title", lately[2]).textContent && lately[0].querySelector(".lately") && lately[2].classList.contains("parted"), `⇧⌘P began with ${choices()}`);
     key("Escape");
-    key("2", { ctrlKey: true, metaKey: true });
+    key("1", { ctrlKey: true, metaKey: true });
     key("p", { metaKey: true });
     key("Escape");
     expect($("commands").hidden, "Escape left the command center open");
@@ -994,7 +1006,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     // With no tab open, the panel says what to do next. The tree is the Files list's, which the rail shows in the sessions' view too.
     await until("the panel blank", () => !$("side").hidden && $("side").classList.contains("blank") && $("blank-search").offsetParent !== null && $("blank-choose").offsetParent === null);
     const offered = all(".folder-blank button span").filter((row) => row.offsetParent).map((row) => `${row.textContent} ${row.nextElementSibling!.textContent}`).join();
-    expect(offered === "Changes ⇧⌘G,Browser ⇧⌘B,Search ⌘F" && all(".folder-blank button > svg").filter((sign) => sign.parentElement!.offsetParent).length === 3, `the blank panel offered ${offered}`);
+    expect(offered === "Changes ⇧⌘D,Browser ⇧⌘B,Search ⌘F" && all(".folder-blank button > svg").filter((sign) => sign.parentElement!.offsetParent).length === 3, `the blank panel offered ${offered}`);
     expect(listed("sessions") && $("folder-bar").offsetParent === null, "the sessions' view did not start on their list");
     sign("files").click();
     await until("the Files list", () => listed("files") && $("files-tree").offsetParent !== null && $("list-body").offsetParent === null && $("files-pick").title.endsWith("/repo"));
@@ -1308,7 +1320,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     expect(getComputedStyle($("board-edge")).display === "none", "the edge stayed with nothing beside the panes");
 
     // The folder keeps its tabs for the next time, and for the next run where the page can keep anything.
-    key("3", { ctrlKey: true, metaKey: true });
+    key("2", { ctrlKey: true, metaKey: true });
     await until("the folder's tabs again", () => foldered() && sideNames() === "README.md,notes.md,new.md");
 
     // The middle's + starts a shell in the folder shown, and a right click in the tree one where the file lies; each joins the panes at the right.
@@ -1496,6 +1508,12 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the next match", () => count.textContent === "2/3");
     press({ key: "Enter", shiftKey: true });
     await until("the match before", () => count.textContent === "1/3");
+    // The bar keeps ⌘G and ⇧⌘G for itself, though ⇧⌘G lists the changes elsewhere.
+    press({ key: "g", code: "KeyG", metaKey: true });
+    await until("⌘G's match", () => count.textContent === "2/3");
+    press({ key: "g", code: "KeyG", metaKey: true, shiftKey: true });
+    await until("⇧⌘G's match", () => count.textContent === "1/3");
+    expect($("list").dataset.list === "sessions", `⇧⌘G in the find bar also showed the ${$("list").dataset.list} list`);
     look("Needle");
     await until("no match for a capital", () => count.textContent === "No results");
     press({ key: "Escape" });
@@ -2158,7 +2176,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     $("monitor-where").value = "";
     $("monitor-where").dispatchEvent(new Event("change"));
     await until("this machine's reading", () => !$("monitor-body").classList.contains("waiting"), 20000);
-    key("1", { ctrlKey: true, metaKey: true });
+    key("3", { ctrlKey: true, metaKey: true });
   }],
   ["a session started on a host joins its domain, and opens there again", async () => {
     await clickDomain("Memory");
@@ -3158,12 +3176,12 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     // Asked while the person is on the map, it opens in the pane's panel all the same, marked until they look; a page opened so of a server stopped since is dropped.
     const flat = () => said().replaceAll("\n", "");
     typeIn(term.textarea!, "sleep 1; noema-ade show notes.md && noema-ade preview start docs && noema-ade preview stop docs\r");
-    key("1", { ctrlKey: true, metaKey: true });
+    key("3", { ctrlKey: true, metaKey: true });
     await until("the map", () => state.view === "map");
     await until("its answers", () => flat().includes("Opened in this pane's side panel, marked for when the person comes to this pane.") && said().includes("Stopped docs."), 30000);
     expect(flat().includes(`docs serves http://localhost:${site}/, opened in this pane's side panel for when the person comes to it.`), `the page opened out of sight was told as:\n${said()}`);
     expect($("side").hidden, "the panel opened while the person was on the map");
-    key("2", { ctrlKey: true, metaKey: true });
+    key("1", { ctrlKey: true, metaKey: true });
     // The hidden panel's toggle says something waits there, and looking at it takes the mark away.
     await until("the toggle's mark", () => one(".side-toggle").classList.contains("unseen"));
     side();
