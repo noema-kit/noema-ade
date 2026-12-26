@@ -30,7 +30,8 @@ function hide() {
 
 /** Shows the card for `node`, under it, or above it where the window ends. */
 function show(node: HTMLElement) {
-  if (!node.isConnected) return hide();
+  // What an open menu covers says nothing over it.
+  if (!node.isConnected || (document.querySelector(".side-menu") && !node.closest(".side-menu"))) return hide();
   const [, label, key] = KEYED.exec(node.dataset.tip!) ?? ["", node.dataset.tip!];
   card.replaceChildren(label, ...(key ? [Object.assign(document.createElement("kbd"), { textContent: key })] : []));
   card.hidden = false;
@@ -58,7 +59,8 @@ document.addEventListener("pointerover", (event) => {
 // and so does scrolling what holds the control, but not a terminal printing
 // elsewhere, which scrolls all the time.
 function dismiss() {
-  spent = over;
+  // A second press finds the card put away already, and its control still under the pointer.
+  spent = over ?? spent;
   hide();
 }
 for (const type of ["pointerdown", "keydown", "wheel"]) addEventListener(type, dismiss, { capture: true, passive: true });
