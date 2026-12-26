@@ -812,6 +812,9 @@ body:not(.listed) #monitor > header { padding-left: calc(var(--chrome-left) + va
 .group { position: relative; }
 .group > .pane { position: absolute; top: var(--top); bottom: 0; left: 0; width: 100%; }
 .group > .pane.kept[hidden] { left: -300vw; display: flex !important; }
+/* A new pane stands in the shell until the groups are drawn again, and takes no room from them meanwhile: a chat that
+   keeps its place through the change is measured as it showed, not half as wide. */
+#shell > .pane { position: absolute; inset: 0; }
 .group, .pane {
   display: flex;
   flex: 1 1 0;
