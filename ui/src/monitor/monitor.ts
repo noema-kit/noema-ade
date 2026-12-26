@@ -484,7 +484,12 @@ function drawProcesses() {
 
   const listed = rows.slice(0, ROWS[Number(chosen.more)]);
   // The pane a process was started in follows its name, on the rows that have one.
-  const make = () => figuresRow(el("span", { className: "named" }, el("span"), el("span", { className: "chip plain", hidden: true })), 4);
+  const make = () => {
+    const row = figuresRow(el("span", { className: "named" }, el("span"), el("span", { className: "chip plain", hidden: true })), 4);
+    // A user is a name, not a figure, and stands under its heading.
+    row.cells[1].className = "";
+    return row;
+  };
   sized($("monitor-processes").tBodies[0], listed.length, make).forEach((row, at) => {
     const process = listed[at];
     const [first, user, pid, cpu, held] = row.cells;

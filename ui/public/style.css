@@ -282,7 +282,8 @@ body:not(.listed) #list { width: 0; border: 0; }
 body:not(.listed) #list > :not(#list-edge) { display: none; }
 #panel { right: 0; z-index: 5; width: var(--panel); border-left: 1px solid var(--line); }
 
-#panel header { display: flex; align-items: center; gap: 6px; padding: 4px 8px 0 6px; }
+/* As high as the row at the window's top, whose line its name and button stand on. */
+#panel header { display: flex; flex: none; align-items: center; gap: 6px; height: var(--top); padding: 0 8px 0 6px; }
 
 h2 { flex: 1; margin: 0; font: 500 calc(19px * var(--display-size))/1.1 var(--font-display); }
 h3 { margin: 12px 14px 4px; color: var(--muted); font: 500 12px/1 var(--font-ui); }
@@ -479,11 +480,11 @@ input.rename { height: 24px; padding: 0 6px; font: inherit; }
 #domain-name {
   flex: 1;
   min-width: 0;
-  height: 36px;
+  height: 26px;
   padding: 0 8px;
   border-color: transparent;
   background: none;
-  font: 500 calc(24px * var(--display-size))/1 var(--font-display);
+  font: 500 calc(17px * var(--display-size))/1 var(--font-display);
 }
 
 #domain-name:hover, #domain-name:focus-visible { border-color: var(--line); background: var(--field); }
@@ -715,7 +716,7 @@ footer.actions { margin: 0; padding: 10px 16px; border-top: 1px solid var(--line
 :root { --series-in: var(--agent-codex); --series-out: var(--agent-claude); }
 
 #monitor { left: var(--left); right: 0; z-index: 5; container-type: inline-size; }
-#monitor > header { display: flex; flex: none; align-items: baseline; gap: 10px; height: var(--top); padding: 9px 18px 0; white-space: nowrap; }
+#monitor > header { display: flex; flex: none; align-items: center; gap: 10px; height: var(--top); padding: 0 18px; white-space: nowrap; }
 body:not(.listed) #monitor > header { padding-left: calc(var(--chrome-left) + var(--chrome) + 14px - var(--rail)); }
 #monitor > header .title { font: 500 calc(14px * var(--display-size)) var(--font-display); pointer-events: none; }
 /* Which machine is read: this one, or a host. */
@@ -736,7 +737,7 @@ body:not(.listed) #monitor > header { padding-left: calc(var(--chrome-left) + va
   #gauges .gauge { grid-column: span 6; }
 }
 .gauge header { display: flex; align-items: baseline; gap: 10px; }
-.gauge h3 { flex: none; margin: 0; letter-spacing: 0.02em; }
+.gauge h3 { flex: none; margin: 0; line-height: inherit; letter-spacing: 0.02em; }
 .gauge header .sub { margin-left: auto; }
 .figures { display: flex; align-items: baseline; gap: 12px; height: 46px; margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .figures b { font-size: 26px; font-weight: 500; line-height: 46px; }
