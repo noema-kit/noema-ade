@@ -415,7 +415,8 @@ export function addPane(name: string, folder: string | null | undefined, key: st
       pane.term.dispose();
     },
   };
-  pane.node.addEventListener("focusin", () => state.active !== pane && activate(pane));
+  // The pane that takes the keys is the active one, but for a tab behind the one in front, which gives them back.
+  pane.node.addEventListener("focusin", () => state.active !== pane && !pane.node.hidden && activate(pane));
   panes.push(pane);
   labelKeys();
   return pane;
