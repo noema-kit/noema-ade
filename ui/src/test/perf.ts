@@ -162,12 +162,62 @@ export async function run() {
 
   // A turn's stirring mark, moved by the page's frames, costs a frame nothing.
   const column = long.chat!.node.querySelector<HTMLElement>(".column")!;
-  const mark = column.appendChild(Object.assign(document.createElement("div"), { className: "activity", innerHTML: '<span class="stir"><i></i><i></i><i></i></span><span class="doing">Working</span>' }));
+  const mark = column.lastElementChild!.appendChild(Object.assign(document.createElement("div"), { className: "activity", innerHTML: '<span class="stir"><i></i><i></i><i></i></span><span class="doing">Working</span>' }));
   await time("a second with a mark turning", () => sleep(1000), 3);
   mark.remove();
 
-  // Reading back through the long chat, a screen at a time, and down again.
+  // Reading back through the long chat, what is read stays still over the
+  // frames after, as rows above take their height and the turns before come;
+  // then a screen at a time, timed, and down again.
   const scroll = long.chat!.node.querySelector<HTMLElement>(".scroll")!;
+  // Each flick glides up three screens, 100 px a frame as a trackpad's glide goes, then rests. A row in view
+  // moves each frame by as much as the view scrolled and no more; a view the chat moves while it glides is
+  // one WebKit stops gliding, so those frames are counted.
+  let moved = 0; // How far what was read moved by itself, in pixels.
+  let moves = 0; // The frames the chat moved the view while it glided.
+  let glided = 0; // The frames it glided.
+  // What a frame paints is read once its layout and the chat's own scroll anchor have run: in a size watcher
+  // made after the chat's, which runs after it, on a mark that changes size at every frame.
+  const tick = document.body.appendChild(Object.assign(document.createElement("div"), { style: "position: fixed; left: -10px; width: 1px; height: 1px" }));
+  let painting: (() => void) | null = null;
+  const ticker = new ResizeObserver(() => painting?.());
+  ticker.observe(tick);
+  const atPaint = () => new Promise<void>((done) => {
+    const late = setTimeout(() => ((painting = null), done()), 200);
+    painting = () => ((painting = null), clearTimeout(late), done());
+    requestAnimationFrame(() => (tick.style.width = tick.style.width === "1px" ? "2px" : "1px"));
+  });
+  const inView = () => {
+    const top = scroll.getBoundingClientRect().top;
+    return [...column.querySelectorAll(":scope > .rows:not(.far) > *")].find((child) => child.getBoundingClientRect().top >= top);
+  };
+  /** Scrolls up by `by`, or rests with 0, and sees what the frame painted. */
+  const step = async (by: number) => {
+    const row = inView();
+    const at = row?.getBoundingClientRect().top ?? 0;
+    const from = scroll.scrollTop;
+    const went = Math.min(by, from);
+    if (went) scroll.scrollTop = from - went;
+    await atPaint();
+    if (!row?.isConnected) return;
+    moved = Math.max(moved, Math.abs(row.getBoundingClientRect().top - (at + went)));
+    if (!by) return;
+    glided++;
+    if (Math.abs(scroll.scrollTop - (from - went)) > 0.5) moves++;
+  };
+  scroll.dispatchEvent(new WheelEvent("wheel", { deltaY: -1 }));
+  // The way up starts twelve screens from the top of what was first read, as the scroll bar goes there: rows
+  // there were never drawn, the turns before come soon, and the whole way would take a minute more.
+  scroll.scrollTop = 12 * scroll.clientHeight;
+  await sleep(300);
+  for (let flick = 0; flick < 40 && scroll.scrollTop > 0; flick++) {
+    for (let frame = 0; frame < 30 && scroll.scrollTop > 0; frame++) await step(100);
+    for (let frame = 0; frame < 25; frame++) await step(0);
+  }
+  ticker.disconnect();
+  tick.remove();
+  scroll.scrollTop = scroll.scrollHeight;
+  await sleep(300);
   await time("scroll a long chat a screen", (round) => {
     scroll.scrollTop += (round < 30 ? -1 : 1) * scroll.clientHeight;
   }, 60);
@@ -197,9 +247,10 @@ export async function run() {
   for (const [name, { times, worst }] of results) lines.push(`${name.padEnd(42)}${ms(median(times))} ms${ms(worst)} ms${String(times.length).padStart(7)}`);
   lines.push("", "page                                   elements  script heap");
   for (const [when, { elements, heap }] of sizes) lines.push(`${when.padEnd(38)}${String(elements).padStart(9)}  ${heap === null ? "-" : `${heap} MB`}`);
+  lines.push("", `reading up a long chat moved what was read ${Math.round(moved)} px at worst, and the view itself in ${moves} of ${glided} gliding frames`);
   lines.push("", `${state.snapshot.sessions.length} sessions, run took ${Math.round((performance.now() - started) / 1000)} s`);
   const summary = Object.fromEntries([...results].map(([name, { times, worst }]) => [name, { median: Math.round(median(times)), worst: Math.round(worst) }]));
-  const outcome = { report: `${lines.join("\n")}\nJSON ${JSON.stringify({ operations: summary, sizes: Object.fromEntries(sizes) })}`, failed: false };
+  const outcome = { report: `${lines.join("\n")}\nJSON ${JSON.stringify({ operations: summary, sizes: Object.fromEntries(sizes), moved: Math.round(moved), moves, glided })}`, failed: false };
   if (tauri) await tauri.core.invoke("selftest_done", outcome);
   else await fetch("/selftest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(outcome) });
 }

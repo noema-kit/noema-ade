@@ -2246,7 +2246,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
   ["a session reads as a chat from its record and starts its agent with no terminal, its work unfolds to a step's own, and its terminal starts it", async () => {
     one('[aria-label="Read as a chat"]', leaf("Alpha")).click();
     const chat = await until("the chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden]) .column"));
-    const rows = () => [...chat.children].map((row) => row.className.split(" ")[0]).join();
+    const rows = () => [...chat.querySelectorAll(":scope > * > *")].map((row) => row.className.split(" ")[0]).join();
     await until("the turn", () => rows() === "you,work,reply,changed,turn");
     const pane = newest();
     await until("its agent, started as the chat showed", () => pane.runs === "chat" && pane.id !== null && pane.body.hidden);
@@ -2302,7 +2302,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     const [agent, id] = pane.key!.split("/");
     const { events } = await send<ChatReply>("chat", { command: "read", args: { session: { agent, id } } });
     pane.chat!.tell([{ event: "item", id: "earlier", row: "said", by: "agent", text: "Said before" }, ...events, { event: "turn", failed: false }]);
-    await until("the earlier turn above the last", () => chat.firstElementChild?.textContent === "Said before" && rows() === "reply,you,work,reply,changed,turn");
+    await until("the earlier turn above the last", () => chat.querySelector(":scope > * > *")?.textContent === "Said before" && rows() === "reply,you,work,reply,changed,turn");
     // A reply's diagram stays drawn while the agent takes the next turn, or works on after it.
     pane.chat!.tell([{ event: "item", id: "drawn", row: "said", by: "agent", text: "```mermaid\nflowchart LR\n  A --> B\n```" }, { event: "turn", failed: false }]);
     const diagram = await until("the reply's diagram", () => chat.querySelector(".diagram svg"), 15000);
@@ -2502,6 +2502,9 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
       if (!found) scroll.scrollTop = Math.max(0, scroll.scrollTop - 600);
       return found;
     }, 15000);
+    // Rows far from the view are out of the page's layout, as the diagram's may be by now: the view goes to their group first.
+    svg.closest(".rows")!.scrollIntoView({ block: "center" });
+    await until("the diagram laid out", () => svg.getBoundingClientRect().width > 0);
     svg.scrollIntoView({ block: "center" });
     await sleep(300);
     const [top, wide] = [scroll.scrollTop, svg.getBoundingClientRect().width];

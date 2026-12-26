@@ -60,6 +60,7 @@ By default the local server gives the page to a headless Chrome, so no window op
 
 - **Cold commands:** how long `sessions`, `search` and `usage` take and the most memory each holds.
 - **Operations:** the core's answers as the page asks for them, then opening chats and shells, switching tabs and views, hiding the list, scrolling a long chat, typing and closing panes. Each is timed from inside the page to the frame painted after it (`ui/src/test/perf.ts`), with its median and the longest gap between frames while it ran.
+- **Reading back:** how far what is read moved by itself while the long chat is read up from far back, a flick at a time, and in how many gliding frames the chat wrote the view's scroll, which ends a glide in WebKit.
 - **The page:** how many elements it holds and its script heap, as it starts, with seven panes open, once they are closed, and after a long chat has opened and closed three times.
 - **Memory and storage:** the most the core and the page hold, sampled twice a second, and the store's size.
 

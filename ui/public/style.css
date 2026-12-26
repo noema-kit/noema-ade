@@ -924,25 +924,29 @@ body:not(.listed) .group.corner .strip { padding-left: calc(var(--chrome-left) +
   --lift-edge: color-mix(in srgb, var(--ink) 14%, transparent);
   --lift-shade: inset 0 1px 0 color-mix(in srgb, var(--ink) 6%, transparent), 0 18px 44px -20px rgb(0 0 0 / 0.7);
 }
-.chat .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline: none; scrollbar-gutter: stable; }
+/* The chat keeps the reader's place itself; an engine's own scroll anchor would move the view a second time. */
+.chat .scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; outline: none; scrollbar-gutter: stable; }
 /* The transcript fades under the composer: a gradient over its foot, which costs nothing as it scrolls, where a mask would be painted again at each change. */
 .chat .foot::before { position: absolute; right: 0; bottom: 100%; left: 0; height: 28px; background: linear-gradient(transparent, var(--chat-ground, var(--surface))); content: ""; pointer-events: none; }
 /* Rows are placed from the column's top, which is the top of what scrolls. */
 .chat .column { position: relative; display: flex; flex-direction: column; gap: 12px; max-width: var(--measure); margin: 0 auto; padding: 24px var(--gutter) 28px; color: var(--ink); font-size: var(--chat-size, 14px); line-height: 1.5; }
 /* Chinese and Latin set together: the system's CJK faces after the interface's, a space's room between the scripts where the engine gives it, and strict breaking. */
 .chat .column, .chat .composer textarea { font-family: var(--font-ui), "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif; text-autospace: normal; line-break: strict; }
-.chat .column > * { content-visibility: auto; contain-intrinsic-size: auto 48px; }
-/* A reply being written is always laid out, and its blocks, each drawn once it has ended, stand as one reply's. What moves,
-   the turn's mark and work still running, is always drawn too: WebKit may skip a row whose content is `auto`, and its animation
-   then stands still until something else draws the chat. */
-.chat .column > .reply.writing, .chat .column > .activity, .chat .column > .work.running { content-visibility: visible; }
+/* Rows stand in groups, set as the column is. A group far from the view stands at the height it had with its rows out of the
+   page's layout: WebKit pays for every row it holds, drawn or skipped (`content-visibility`), whenever one row changes. */
+.chat .rows { display: flex; flex-direction: column; gap: 12px; }
+.chat .rows.far > * { display: none; }
+/* A reply not yet filled in stands at about a reply's height. */
+.chat .rows > .reply:empty { min-height: 180px; }
+/* The top that a lifted column makes is no end of the chat: nothing stretches there, so a glide goes on once the view has taken the lift. */
+.chat .scroll.lifted { overscroll-behavior: none; }
 .chat .reply.writing > .part + .part { margin-top: 0.6em; }
 .chat .reply.writing > .part + .part > .markdown > h1:first-child, .chat .reply.writing > .part + .part > .markdown > h2:first-child, .chat .reply.writing > .part + .part > .markdown > h3:first-child, .chat .reply.writing > .part + .part > .markdown > h4:first-child { margin-top: 0.5em; }
 
 /* What you said: on a plate on its own side, with Copy, Fork and Put back
    under it while the pointer rests on it. */
 .chat .you { display: flex; flex-direction: column; align-items: flex-end; align-self: flex-end; gap: 2px; max-width: min(80%, 640px); margin-top: 10px; }
-.chat .column > .you:first-child { margin-top: 0; }
+.chat .rows:first-child > .you:first-child { margin-top: 0; }
 .chat .you .bubble { max-width: 100%; padding: 8px 14px; border-radius: 14px 14px 4px 14px; background: var(--plate); box-shadow: inset 0 0 0 1px var(--edge); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
 .chat .you.sent .bubble { opacity: 0.55; }
 .chat .you .command { color: var(--accent); font: 500 0.9em var(--font-mono); }

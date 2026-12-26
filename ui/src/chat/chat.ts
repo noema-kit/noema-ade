@@ -108,6 +108,15 @@ type Kind = ChatStep["does"] | "thought";
 
 const EVERY = 1500; // Milliseconds between looks at a record that may have grown.
 const EDGE = 240; // How near an end of the transcript counts as at it, in pixels.
+const AHEAD = 2; // How many screens from the top the turns before are read, so they come before the reader does.
+const NEAR = 1.5; // How many screens around the view rows are filled in, so they take their height before they show.
+const MOST = 8; // How many more rows are filled in around the view in one frame.
+const GROUP = 16; // How many rows a group holds: what is drawn or let go at once.
+const DRAWN = 2; // How many screens around the view have their groups drawn.
+/** About how much of the column a row never drawn takes with the gap after it, by its kind, in pixels. */
+const GUESSED: Record<string, number> = { turn: 36, work: 40, you: 94, reply: 192 };
+const KEPT = 3; // How many rows the reader's place is noted by, as a draw may take one away.
+const REST = 150; // How long after the last scroll the view counts as at rest, in milliseconds.
 const PINNED = 16; // How far below the top of the view what was sent stands, in pixels.
 const FILLED = 12; // How many rows at the end are filled in at once, more than a screen holds.
 const NOTES = { compacted: "Earlier turns were summarised", stopped: "Stopped", failed: "The agent could not go on", elsewhere: "Open in another app", restored: "Files put back" };
@@ -332,23 +341,211 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
   // holds tens of thousands of elements otherwise, which WebKit styles again
   // whenever its pane shows; until then a row stands at its guessed height.
   const unfilled = new WeakMap<Element, () => void>();
-  const nearing = new IntersectionObserver(
-    (entries) => {
-      for (const { target, isIntersecting } of entries) {
-        if (!isIntersecting) continue;
-        nearing.unobserve(target);
-        unfilled.get(target)?.();
-        unfilled.delete(target);
-      }
-    },
-    { root: scroll, rootMargin: "100% 0px" },
-  );
   /** Fills `node` in now, or as the reader nears it when it is `far` from the end. */
-  const whenNear = (node: HTMLElement, fillIn: () => void, far: boolean) => {
-    if (!far) return fillIn();
-    unfilled.set(node, fillIn);
-    nearing.observe(node);
-  };
+  const whenNear = (node: HTMLElement, fillIn: () => void, far: boolean) => (far ? void unfilled.set(node, fillIn) : fillIn());
+
+  // What is read stays where it is while rows above it change height: one
+  // takes its real height, a reply is filled in, the turns before are put
+  // above. No engine's own scroll anchor serves: a view set by `scrollTop`
+  // while a trackpad glides goes to where the page last knew it, behind the
+  // glide, which WebKit then lets go of. So the chat keeps the place itself
+  // (`overflow-anchor: none`), and moves no view that is moving:
+  // - Groups within DRAWN screens of the view are drawn and rows within NEAR
+  //   are filled in, so a row changes height out of sight.
+  // - The rows the view starts at are noted, with where each stands in the
+  //   column. Once one has moved, the column is lifted by as much, which
+  //   leaves what shows and the view's scroll as they were.
+  // - The view takes the lift once it rests, or at the top, where the lift
+  //   would end the way up.
+  let noted: { rows: [row: Element, at: number][]; width: number } | null = null;
+  let rows: HTMLElement[] = []; // The rows drawn, in their order.
+  const extent = new WeakMap<Element, number>(); // How much of its group each row took when last drawn, in pixels.
+  let lifted = 0; // How far the column stands above its place, which the view has yet to take, in pixels.
+  let resting = 0; // The timer that ends once the view has rested.
+  let reaching = 0; // The frame in which more rows around the view are filled in.
+  /** Where `row` stands in the column, whatever the view's scroll. */
+  const standing = (row: Element) => row.getBoundingClientRect().top - column.getBoundingClientRect().top;
+  /** Whether the group of `row` is let go, as that of no row is. */
+  const letGo = (row: HTMLElement | undefined) => !row || row.parentElement!.classList.contains("far");
+  /** Whether `row` is in the page's layout: it shows something, in a group that is drawn. */
+  const inPage = (row: HTMLElement) => !row.hidden && !letGo(row);
+  /** The last of `nodes` that starts at or above `top`, or else the first: one that shows nothing stands nowhere, and the next that shows answers for it. */
+  function startOf(nodes: HTMLCollection, top: number) {
+    let [low, high, start] = [0, nodes.length, -1];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      let at = middle;
+      while (at < high && (nodes[at] as HTMLElement).hidden) at++;
+      if (at < high && nodes[at].getBoundingClientRect().top <= top) [start, low] = [at, at + 1];
+      else high = middle;
+    }
+    return (nodes[start] ?? [...nodes].find((node) => !(node as HTMLElement).hidden)) as HTMLElement | undefined;
+  }
+  /** The row the view starts in, by its index, or -1 while its group is not drawn. */
+  function startRow() {
+    const top = scroll.getBoundingClientRect().top;
+    const held = startOf(column.children, top);
+    const row = held && !held.classList.contains("far") ? startOf(held.children, top) : undefined;
+    return row ? rows.indexOf(row) : -1;
+  }
+  /** Notes the rows the view starts at, unless it follows the end. A view that starts in a group not drawn notes the group: its rows come to stand under its top. */
+  function note() {
+    noted = null;
+    if (atEnd) return;
+    const first: [Element, number][] = [];
+    const start = startRow();
+    for (let at = start; at >= 0 && !letGo(rows[at]) && first.length < KEPT; at++) if (!rows[at].hidden) first.push([rows[at], standing(rows[at])]);
+    const held = start < 0 && startOf(column.children, scroll.getBoundingClientRect().top);
+    if (held) first.push([held, standing(held)]);
+    if (first.length) noted = { rows: first, width: column.clientWidth };
+  }
+  /** Stands the column `by` pixels above its place: what shows moves, and the view's scroll stays. */
+  function raise(by: number) {
+    lifted = by;
+    column.style.marginTop = by ? `${-by}px` : "";
+    scroll.classList.toggle("lifted", by >= 1);
+  }
+  /**
+   * Has the view take the lift: it scrolls by as much, and the part of a pixel
+   * it cannot scroll by stays lifted. A view at either end cannot take the
+   * rest, which is let go of, so nothing of the chat stays out of reach.
+   */
+  function settle() {
+    clearTimeout(resting);
+    resting = 0;
+    if (Math.abs(lifted) < 1 || !scroll.clientHeight) return;
+    const before = column.getBoundingClientRect().top;
+    const by = lifted;
+    raise(0);
+    scroll.scrollTo({ top: scroll.scrollTop + by });
+    const left = column.getBoundingClientRect().top - before;
+    const ended = scroll.scrollTop <= 0 || scroll.scrollTop >= scroll.scrollHeight - scroll.clientHeight - 1;
+    raise(ended && Math.abs(left) >= 1 ? 0 : left);
+  }
+  /**
+   * Has the view take the lift once it has been still for REST, counted again
+   * when it has just `moved`; or at once at a top: the view's own, where a
+   * column lifted would end the way up, or the column's, above which one
+   * lowered would show nothing.
+   */
+  function settleSoon(moved = false) {
+    if (Math.min(scroll.scrollTop, scroll.scrollTop + lifted) <= 0) return settle();
+    if (moved) {
+      clearTimeout(resting);
+      resting = 0;
+    }
+    if (Math.abs(lifted) >= 1) resting ||= window.setTimeout(settle, REST);
+  }
+  /**
+   * Lifts the column by as much as the rows noted have moved in it, which
+   * keeps them where they show. A row taken away leaves the next to keep the
+   * place, and a chat made narrower or wider wraps again, which `hold` keeps
+   * the place through.
+   */
+  function stay() {
+    const kept = noted?.width === column.clientWidth ? noted.rows.filter(([row]) => row.isConnected && inPage(row as HTMLElement)) : [];
+    if (!kept.length) return void (noted = null);
+    const now = kept.map(([row]) => standing(row));
+    const by = now[0] - kept[0][1];
+    noted!.rows = kept.map(([row], at) => [row, now[at]]);
+    if (Math.abs(by) < 0.01) return;
+    raise(lifted + by);
+    settleSoon();
+  }
+  /**
+   * Draws the groups within DRAWN screens of the view and lets go of those a
+   * screen further: one let go stands at the height it had, its rows out of
+   * the page's layout, which WebKit else pays for at every row of a long
+   * chat whenever one changes. Tells how many it drew.
+   */
+  function spread(view: DOMRect) {
+    const [top, bottom] = [view.top - DRAWN * view.height, view.bottom + DRAWN * view.height];
+    // Every group is measured before one changes: a group drawn moves those after it.
+    const near: HTMLElement[] = [];
+    const far: [held: HTMLElement, height: number][] = [];
+    for (const held of column.children as HTMLCollectionOf<HTMLElement>) {
+      if (held.hidden) continue;
+      const at = held.getBoundingClientRect();
+      if (held.classList.contains("far")) {
+        if (at.bottom > top && at.top < bottom) near.push(held);
+      } else if (at.bottom < top - view.height || at.top > bottom + view.height) {
+        // Each row's share of the height is kept, for a group whose rows change while it is let go.
+        const its = [...held.children].filter((row) => !(row as HTMLElement).hidden);
+        let from = at.top;
+        its.forEach((row, nth) => {
+          const to = its[nth + 1]?.getBoundingClientRect().top ?? at.bottom;
+          extent.set(row, to - from);
+          from = to;
+        });
+        far.push([held, at.height]);
+      }
+    }
+    for (const [held, height] of far) {
+      held.style.height = `${height}px`;
+      held.classList.add("far");
+    }
+    near.forEach(bring);
+    return near.length;
+  }
+  /** Brings the rows of the group `held` into the page's layout. */
+  function bring(held: HTMLElement) {
+    held.classList.remove("far");
+    held.style.height = "";
+  }
+  /**
+   * Fills in the rows within NEAR screens of `view`: those in it, then the
+   * nearest above and below, MOST at a time, the rest in the frames after.
+   * Tells how many it filled in.
+   */
+  function reach(view: DOMRect) {
+    const [from, to] = [view.top - NEAR * view.height, view.bottom + NEAR * view.height];
+    const start = startRow();
+    if (start < 0) return 0;
+    const more: (() => void)[] = [];
+    let left = false; // Whether rows near the view wait for the next frame.
+    const lay = (row: Element, must = false) => {
+      const fillIn = unfilled.get(row);
+      if (!fillIn) return;
+      if (!must && more.length >= MOST) return void (left = true);
+      unfilled.delete(row);
+      more.push(fillIn);
+    };
+    // A row that shows nothing stands nowhere, and is passed over.
+    const top = (at: number) => (rows[at].hidden ? -Infinity : rows[at].getBoundingClientRect().top);
+    const bottom = (at: number) => (rows[at].hidden ? Infinity : rows[at].getBoundingClientRect().bottom);
+    let below = start;
+    for (; !letGo(rows[below]) && top(below) < view.bottom; below++) lay(rows[below], true);
+    for (let at = start - 1; !letGo(rows[at]) && bottom(at) > from; at--) lay(rows[at]);
+    for (let at = below; !letGo(rows[at]) && top(at) < to; at++) lay(rows[at]);
+    for (const fillIn of more) fillIn();
+    if (left) keepSoon();
+    return more.length;
+  }
+  /**
+   * Keeps what is read where it is, after anything that may have moved rows
+   * or once the view has `moved`: lifts the column by as much as the rows
+   * noted moved, draws the groups and fills in the rows around the view, and
+   * notes the rows the view now starts at. Rows that come into view from
+   * above grow against those noted before, already read, so they grow upward.
+   */
+  function keep(moved = false) {
+    if (!inSight() || !scroll.clientHeight) return;
+    stay();
+    const view = scroll.getBoundingClientRect();
+    // What was read may have left the view, by a key or the scroll bar: then what the view starts at stays.
+    const first = noted?.rows[0][0].getBoundingClientRect();
+    if (!first || first.bottom <= view.top || first.top >= view.bottom) note();
+    let more = spread(view);
+    stay();
+    more += reach(view);
+    stay();
+    note();
+    // A chat at its end stays there as the rows above it take their height.
+    if (atEnd && more) scroll.scrollTop = scroll.scrollHeight;
+    settleSoon(moved);
+  }
+  /** Keeps it at the next frame: a size watcher may change no row's size itself. */
+  const keepSoon = () => (reaching ||= requestAnimationFrame(() => ((reaching = 0), keep())));
   let place: { from: number; turn: number; to: number } | null = null; // Where what was read lies in the record.
   let busy = false;
   let timer = 0;
@@ -422,13 +619,49 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     }, drawn + rest - performance.now());
   }
 
+  /**
+   * Puts `nodes` in the column as its rows, GROUP to a group. A group is
+   * what is drawn near the view or let go far from it (`spread`); a new one
+   * waits at a guessed height until it is drawn. A row stays in its group, so
+   * a draw moves few: one new goes into the group of the row before it while
+   * that has room, and else into a group of its own.
+   */
+  function group(nodes: HTMLElement[]) {
+    const groups = new Map<HTMLElement, HTMLElement[]>();
+    let last: HTMLElement | null = null;
+    for (const node of nodes) {
+      const own = node.parentElement?.parentElement === column ? node.parentElement : null;
+      // A group left behind takes no more rows: its rows after one put between them go on with that one.
+      if (own && own !== last && !groups.has(own)) last = own;
+      else if (!last || (own !== last && groups.get(last)!.length >= GROUP)) sized.observe((last = el("div", { className: "rows far" })));
+      if (!groups.has(last!)) groups.set(last!, []);
+      groups.get(last!)!.push(node);
+    }
+    for (const [held, its] of groups) {
+      // A group whose rows are as they were is left alone: each draw passes every group of a long chat.
+      if (its.length === held.childElementCount && its.every((row, nth) => held.children[nth] === row)) continue;
+      fill(held, its);
+      // One whose rows show nothing takes no room between the groups.
+      held.hidden = its.every((row) => row.hidden);
+      // One let go, or not yet drawn, stands as high as its rows did or may.
+      if (held.classList.contains("far")) held.style.height = `${its.reduce((sum, row) => sum + (row.hidden ? 0 : (extent.get(row) ?? GUESSED[row.classList[0]] ?? 60)), 0)}px`;
+    }
+    for (const held of column.children) if (!groups.has(held as HTMLElement)) sized.unobserve(held);
+    fill(column, [...groups.keys()]);
+    rows = nodes;
+  }
+
   /** The node drawn under `key` from `shows`, made again only when that has changed. */
   function piece(key: string, shows: string, make: () => HTMLElement) {
     const kept = made.get(key);
     if (kept?.shows === shows) return kept.node;
     const fresh = make();
-    // A row made again stands at its old height until it is drawn, so a view on it never jumps while a row in sight waits to be laid out.
-    if (kept?.node.isConnected) fresh.style.containIntrinsicSize = `auto ${kept.node.offsetHeight}px`;
+    if (kept) {
+      // A row made again in a group let go takes as much of it as its old one did.
+      if (extent.has(kept.node)) extent.set(fresh, extent.get(kept.node)!);
+      // It keeps the reader's place where its old one did.
+      for (const row of noted?.rows ?? []) if (row[0] === kept.node) row[0] = fresh;
+    }
     made.set(key, { shows, node: fresh });
     return fresh;
   }
@@ -1082,12 +1315,11 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     if (!nodes.length && (place || live)) {
       put("empty", "", () => el("div", { className: "empty" }, lent.mark(), el("p", { className: "who", textContent: lent.agent }), folder ? el("p", { className: "where", textContent: shown(folder) }) : null, el("p", { className: "hint", textContent: "Type / for a command, or @ for a file" })));
     }
-    for (const [key, kept] of made) {
-      if (used.has(key)) continue;
-      nearing.unobserve(kept.node);
-      made.delete(key);
-    }
-    fill(column, nodes);
+    for (const key of made.keys()) if (!used.has(key)) made.delete(key);
+    group(nodes);
+    // The end is followed before its groups are drawn, so no frame shows it without them.
+    if (atEnd && inSight()) scroll.scrollTop = scroll.scrollHeight;
+    keep();
     drawn = performance.now();
     rest = Math.min(600, Math.max(50, (drawn - start) * 4));
   }
@@ -1111,11 +1343,8 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     place = earlier ? { ...place!, from: reply.from } : { from: first ? reply.from : place!.from, turn: reply.turn, to: reply.to };
     // A follow that found nothing new has nothing to draw.
     if (!told && !first && !earlier) return;
-    // What came before is put above the reader, who stays on what they were reading.
-    const fromEnd = scroll.scrollHeight - scroll.scrollTop;
     draw();
     drawList();
-    if (earlier) scroll.scrollTop = scroll.scrollHeight - fromEnd;
   }
 
   /** Reads the record's end, then what comes since; `before` reads the stretch that ends where what is shown starts. */
@@ -1127,7 +1356,6 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       // What was drawn before Markdown could be is drawn again.
       if (!render) {
         render = (await import("../markdown/markdown")).render;
-        nearing.disconnect();
         made.clear();
       }
       // An agent whose record ADE cannot read tells every row itself.
@@ -1139,7 +1367,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       take(reply, false);
     } catch (error) {
       // What already shows stays; an empty chat says what went wrong.
-      if (!column.childElementCount) fill(column, [el("div", { className: "notice failed" }, el("span", { textContent: (error as Error).message }))]);
+      if (!rows.length) group([el("div", { className: "notice failed" }, el("span", { textContent: (error as Error).message }))]);
     } finally {
       busy = false;
     }
@@ -1305,12 +1533,16 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     if (!row?.isConnected) return;
     atEnd = false;
     pinned = row;
+    bring(row.parentElement!);
     room();
+    settle();
     scroll.scrollTo({ top: pinned.offsetTop - PINNED, behavior: "smooth" });
   }
 
   /** Keeps room beneath what was pinned for the view to hold it at its top, as the view changes size. */
   function room() {
+    // What was pinned stands nowhere while its group is let go: the room stays as it was.
+    if (pinned?.isConnected && !inPage(pinned)) return;
     const height = pinned?.isConnected ? `${pinned.offsetTop - PINNED + scroll.clientHeight}px` : "";
     if (column.style.minHeight !== height) column.style.minHeight = height;
   }
@@ -1590,9 +1822,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
   // A chat opens at its end, and stays there as its rows first take their
   // room, or once the reader asks for the end. Only the reader leaves it, by
   // the wheel, a key, the scroll bar or sending, and nothing the agent writes
-  // moves the view again: rows take their real height as they come into
-  // sight, which moves the view by itself. Scrolling to the top brings the
-  // turns before.
+  // moves what is read. Scrolling towards the top brings the turns before.
   scroll.addEventListener("wheel", (event) => event.deltaY < 0 && (atEnd = false), { passive: true });
   scroll.addEventListener("keydown", (event) => ["ArrowUp", "PageUp", "Home"].includes(event.key) && (atEnd = false));
   scroll.addEventListener("pointerdown", (event) => event.offsetX > scroll.clientWidth && (atEnd = false));
@@ -1605,21 +1835,26 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
   scroll.addEventListener("scroll", () => {
     // WebKit scrolls a view to its top as its pane hides, and back as it shows: no reader asked for the turns before.
     if (!scroll.clientHeight) return;
+    keep(true);
     marks();
-    if (place && place.from > 0 && scroll.scrollTop < EDGE) look(true);
+    // A reader on the way up is read ahead of, so the turns before come before the top does.
+    if (place && place.from > 0 && scroll.scrollTop + lifted < (atEnd ? EDGE : Math.max(EDGE, AHEAD * scroll.clientHeight))) look(true);
   });
   // A view with nothing to scroll fires no scroll, so turning the wheel up at the top asks for the turns before too.
-  scroll.addEventListener("wheel", (event) => event.deltaY < 0 && place && place.from > 0 && scroll.scrollTop < EDGE && look(true), { passive: true });
+  scroll.addEventListener("wheel", (event) => event.deltaY < 0 && place && place.from > 0 && scroll.scrollTop + lifted < EDGE && look(true), { passive: true });
   // At the end, it stays there as the transcript grows or the foot takes more
-  // room; otherwise only the room beneath what was sent changes.
-  const ends = new ResizeObserver(() => {
+  // room; otherwise what is read stays where it is as a row changes size, and
+  // the room beneath what was sent changes.
+  const sized = new ResizeObserver(() => {
     // The room changes the column's own size, so it waits for the frame after. A chat read in a tab out of sight
     // is first laid out here, as its tab comes forward, and may then be too short to scroll.
     requestAnimationFrame(() => (room(), fillUp()));
     if (atEnd) scroll.scrollTop = scroll.scrollHeight;
+    stay();
+    keepSoon();
     marks();
   });
-  for (const watched of [column, scroll]) ends.observe(watched);
+  for (const watched of [column, scroll]) sized.observe(watched);
 
   return {
     node,
@@ -1658,6 +1893,8 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       // anyway, as it tells the session itself.
       if (lent.wakes() || renewing || lent.record === "none") wakeInSight();
       look();
+      // The groups around the view are drawn before it shows, wherever the view was left.
+      keepSoon();
       // Out of sight it reads nothing, and catches up when it shows again. An
       // agent the chat runs tells its rows itself, once the record it writes
       // is there: a new session's or a fork's comes a moment after it starts.
