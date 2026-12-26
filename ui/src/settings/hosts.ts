@@ -56,6 +56,7 @@ const fits = (host: Host, query: string) => `${host.name}\n${host.detail}`.toLow
 /** Draws the Hosts list: each host, and under it what is open there. */
 export function drawHosts(now: Host[]) {
   const changed = now !== hosts;
+  const listed = new Set(listedHosts().map((host) => host.name));
   hosts = now;
   const row = (host: Host) => {
     const title = el("span", { className: "title", textContent: host.name });
@@ -85,6 +86,8 @@ export function drawHosts(now: Host[]) {
   document.querySelector('#rail-lists [data-list="hosts"]')?.classList.toggle("live", connected.size > 0);
   if (changed) drawPage();
   if (changed && !$("connect").hidden) drawPalette();
+  // A host that joins the lists was not among those last asked.
+  if (listedHosts().some((host) => !listed.has(host.name))) checkHosts();
 }
 
 /** Everything a host can be asked for, as a menu under `anchor` or at a point. */

@@ -2095,6 +2095,8 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the host deleted", () => state.snapshot.hosts?.length === 1 && toast() === "Deleted Bench");
     one("button", $("toast")).click();
     await until("the host back", () => state.snapshot.hosts?.some((host) => host.name === "Bench" && host.folder === "~/work"));
+    // A look at the connections while it was deleted left it out, so it is asked again as it comes back.
+    await until("its connection marked again", () => document.querySelector('#hosts-table [data-host="Bench"] .dot.active'), 20000);
     // Its menu holds the rest, among it a copy to change.
     tool("Bench", "More").click();
     expect(offered() === "New shell,New session,Monitor,Test,Edit,Duplicate,Copy ssh command,Disconnect,Delete", `the menu offered ${offered()}`);
