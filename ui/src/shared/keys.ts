@@ -71,6 +71,8 @@ export const ACTIONS: Action[] = [
   { id: "links", label: "Links", group: "Files", key: "shift+mod+KeyL" },
   { id: "hosts_list", label: "Hosts", group: "Window", key: "shift+mod+KeyR" },
   { id: "changes", label: "Review changes", group: "Files", key: "shift+mod+KeyG" },
+  // As in Claude's desktop app.
+  { id: "browser", label: "Browser", group: "Files", key: "shift+mod+KeyB" },
   { id: "side", label: "Side panel", group: "Files", key: "alt+mod+KeyB" },
   { id: "save", label: "Save the file", group: "Files", key: "mod+KeyS" },
   // As in Obsidian.

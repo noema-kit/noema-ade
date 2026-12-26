@@ -265,10 +265,12 @@ export function openPage(address: string, where: Where = {}) {
   present(view, where);
 }
 
-/** A tab for a page yet to choose, which lists the servers to run. */
-function newPage() {
-  front(makePage(shared.panel));
-  shared.panel.front!.face.focus();
+/** Brings the browser forward, a new tab when `fresh` or the panel has none, as Claude's desktop app does, and gives it the keys. */
+export function openBrowser(fresh = false) {
+  const view = (!fresh && shared.panel.tabs.find((tab) => tab.kind === "page")) || makePage(shared.panel);
+  front(view);
+  present(view, {});
+  view.face.focus();
 }
 
 /** Opens a shell in the folder shown, in the panes docked beside its files. */
@@ -705,7 +707,9 @@ export function setupSide(given: SideLent) {
   $("files-pick").addEventListener("click", () => folderMenu($("files-pick")));
   $("blank-search").addEventListener("click", focusFilter);
   $("blank-changes").addEventListener("click", () => openChanges());
+  $("blank-browser").addEventListener("click", () => openBrowser());
   $("blank-terminal").addEventListener("click", openTerminal);
+  for (const row of document.querySelectorAll<HTMLElement>(".folder-blank [data-sign]")) row.prepend(shared.lent.icon(row.dataset.sign!));
   $("blank-choose").addEventListener("click", () => folderMenu($("blank-choose")));
 
   // The board beside the middle drags wider from its left edge. That moves only the layout; the choice is kept on letting go.
@@ -717,11 +721,11 @@ export function setupSide(given: SideLent) {
   $("board-edge").addEventListener("dblclick", () => keepBeside(besideAt().sizes[1]));
   $("side-scope").addEventListener("click", () => scopeTo(!state.folder));
   $("side-add").addEventListener("click", () => {
-    const offer = (label: string, sign: string, action: string | null, act: () => unknown) => menuItem(label, act, { mark: shared.lent.icon(sign), hint: action ? display(keyOf(action)) : undefined });
+    const offer = (label: string, sign: string, action: string, act: () => unknown) => menuItem(label, act, { mark: shared.lent.icon(sign), hint: display(keyOf(action)) });
     menu($("side-add"), [
       offer("Changes", "changes", "changes", () => openChanges()),
       offer("File…", "file", "search", focusFilter),
-      offer("Page", "web", null, newPage),
+      offer("Browser", "web", "browser", () => openBrowser(true)),
       // Beside the panes, their own + starts one.
       foldered() ? offer("Terminal", "shell", "new_shell", openTerminal) : null,
     ]);

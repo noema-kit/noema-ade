@@ -118,7 +118,7 @@ body.on-shell #map { visibility: hidden; }
   position: fixed;
   top: 0;
   left: var(--chrome-left);
-  z-index: 9;
+  z-index: 7; /* Over the list, and under the sheets, which dim it with the rest. */
   display: flex;
   align-items: center;
   width: var(--chrome);
@@ -1333,10 +1333,13 @@ body.foldered #side-wide, body.foldered #side-scope { display: none; }
 .folder-blank button { display: flex; gap: 28px; align-items: center; justify-content: space-between; width: 216px; height: 32px; padding: 0 8px 0 12px; border: 0; border-radius: 7px; background: none; color: var(--muted); font-size: 13px; }
 .folder-blank button:hover { background: var(--field); color: var(--ink); }
 .folder-blank kbd { color: var(--muted); font-size: 12px; }
+.folder-blank button > svg { flex: none; width: 16px; height: 16px; margin-right: -18px; }
+.folder-blank button span { flex: 1; text-align: left; }
 .folder-blank .primary { display: none; justify-content: center; width: auto; padding: 0 14px; border: 1px solid var(--primary-line); background: var(--primary-fill); color: var(--primary-ink); font-weight: 600; }
 .folder-blank .primary:hover { background: var(--primary-fill); color: var(--primary-ink); filter: brightness(1.08); }
-#side.unrooted .folder-blank button:not(#blank-terminal), body:not(.foldered) #blank-terminal { display: none; }
-#side.unrooted .folder-blank .primary { display: flex; }
+/* The browser needs no folder. */
+#side.unrooted .folder-blank [data-sign]:not([data-sign="web"], [data-sign="shell"]), body:not(.foldered) #blank-terminal { display: none; }
+#side.unrooted .folder-blank .primary { display: flex; margin-top: 10px; }
 /* Each list shows alone, filling what is left of the column. */
 #folder-bar .folder-tab { display: none; flex: 1 1 0; flex-direction: column; min-width: 0; min-height: 0; }
 #list[data-list="files"] #files-tree-column, #list[data-list="changes"] #folder-changes, #list[data-list="links"] #folder-links, #list[data-list="search"] #folder-search { display: flex; }
@@ -1438,7 +1441,10 @@ body.foldered #side-wide, body.foldered #side-scope { display: none; }
 /* The servers the launch file names, as Claude's desktop app lists them: a card of rows, each run by its button. */
 .presets { width: min(400px, 100%); margin: 16px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; list-style: none; text-align: left; }
 .presets[hidden] { display: none; }
-.web-empty { justify-content: stretch; }
+/* It stands from the top and scrolls, so a long list stays under the address bar. */
+.side-empty.web-empty { flex: 1; align-content: start; justify-content: stretch; height: auto; min-height: 0; padding-top: 40px; overflow-y: auto; }
+/* The start page's headings, over each card. */
+.web-empty h3 { width: min(400px, 100%); margin: 18px 0 -10px; color: var(--muted); font-size: 12px; font-weight: 500; text-align: left; }
 .preset { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px 0 14px; color: var(--ink); cursor: pointer; }
 .preset + .preset { border-top: 1px solid var(--line); }
 .preset:hover { background: var(--field); }

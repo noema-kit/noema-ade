@@ -1,14 +1,15 @@
-// A page as a tab of a panel: one its pane serves, as the browser pane of
-// Claude's desktop app has them. The core finds the ports that the pane's
-// process, and what it started, listen on; a page on this Mac shows in a
-// frame, and any other address opens in the browser. Its bar goes back and
-// forward through the pages shown in the tab, reloads, and takes an address;
+// The browser as a tab of a panel, as Claude's desktop app has it. The core
+// finds the ports that the pane's process, and what it started, listen on; a
+// page on this Mac shows in a frame, and any other address opens in the
+// system's browser. With no page shown it shows its start page: the pages
+// shown lately and the servers to run. Its bar goes back and forward through
+// the pages shown in the tab, reloads, goes to the start page, and takes an address;
 // its Servers menu runs and stops the servers the folder's
 // `.claude/launch.json` names, each in a shell in the background, and its
 // other menu copies the address, opens it outside, sizes the page as a phone
 // or a tablet would, and shows a server's output.
 
-import { button, el } from "../shared/dom";
+import { button, el, keep, kept } from "../shared/dom";
 import { closeMenu, menu, menuHeading, menuItem } from "../shared/menu";
 import { makeView, type Panel, type View } from "./panel";
 
@@ -138,6 +139,20 @@ export function isLocal(address: string) {
   return Boolean(url && /^https?:$/.test(url.protocol) && ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"].includes(url.hostname));
 }
 
+/** The pages shown lately, newest first, which the start page lists. */
+const RECENT_MOST = 8;
+let recent: string[] = (() => {
+  try {
+    return JSON.parse(kept("browser-recent") ?? "[]");
+  } catch {
+    return [];
+  }
+})();
+function remember(href: string) {
+  recent = [href, ...recent.filter((one) => one !== href)].slice(0, RECENT_MOST);
+  keep("browser-recent", JSON.stringify(recent));
+}
+
 /** An address as the bar shows it: without `http://` and a lone `/`. */
 const bare = (address: string) => address.replace(/^http:\/\//, "").replace(/\/$/, "");
 
@@ -149,7 +164,7 @@ const tool = (sign: string, label: string) => button("tool", lent.icon(sign), la
 
 /** A tab of `home` for a page: the one at `address`, loaded when first looked at, if one is given. */
 export function makePage(home: Panel, address?: string | null): PageView {
-  const view = makeView(home, "page", "Page") as PageView;
+  const view = makeView(home, "page", "Browser") as PageView;
   let ports: number[] = [];
   let presets: Preset[] = [];
   let root: string | null = null;
@@ -160,18 +175,21 @@ export function makePage(home: Panel, address?: string | null): PageView {
   let waiting = address && isLocal(address) ? address : null; // The page to show once the tab is looked at.
   if (waiting) view.title.textContent = whole(waiting)!.host;
 
-  const [back, forward, again, servers, more] = [tool("back", "Back"), tool("next", "Forward"), tool("again", "Reload"), tool("servers", "Servers"), tool("more", "More")];
+  const [back, forward, again, start, servers, more] = [tool("back", "Back"), tool("next", "Forward"), tool("again", "Reload"), tool("home", "Start page"), tool("servers", "Servers"), tool("more", "More")];
   const input = el("input", { placeholder: "Address", autocomplete: "off", spellcheck: false });
   input.setAttribute("aria-label", "Address");
   const form = el("form", { className: "web-form" }, input);
   const loading = el("div", { className: "web-loading", hidden: true });
-  const frame = el("iframe", { title: "Page" });
+  const frame = el("iframe", { title: "Browser" });
   frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads");
   const stage = el("div", { className: "web-stage", hidden: true }, frame);
-  const listed = el("ul", { className: "presets", hidden: true });
-  listed.setAttribute("aria-label", "Servers to run");
-  const none = el("div", { className: "side-empty web-empty" }, lent.icon("web"), el("p", { className: "lead", textContent: "No page open" }), el("p", { textContent: "Run a server, or type an address." }), listed);
-  view.node.append(el("header", { className: "section-head" }, back, forward, again, form, servers, more), loading, stage, none);
+  const lately = el("ul", { className: "presets" });
+  const listed = el("ul", { className: "presets" });
+  const [latelyHead, listedHead] = [el("h3", { textContent: "Recent" }), el("h3", { textContent: "Servers" })];
+  const hint = el("p");
+  // The start page, as a new tab of a browser.
+  const none = el("div", { className: "side-empty web-empty" }, lent.icon("web"), el("p", { className: "lead", textContent: "Browser" }), hint, latelyHead, lately, listedHead, listed);
+  view.node.append(el("header", { className: "section-head" }, back, forward, again, start, form, servers, more), loading, stage, none);
   const shown = () => frame.getAttribute("src");
 
   /** Shows a server's page, starting it first unless it runs. */
@@ -193,13 +211,34 @@ export function makePage(home: Panel, address?: string | null): PageView {
     const url = whole(address);
     if (!url) return;
     if (!isLocal(url.href)) return void lent.outside(url.href);
-    if (trail[at] !== url.href) trail = [...trail.slice(0, at + 1), url.href];
-    at = trail.length - 1;
-    load(url.href);
+    remember(url.href);
+    walk(url.href);
   }
 
-  /** Draws the page at `href`, a bar running under the address until it has come. */
+  /** Shows the start page, after the page shown. */
+  function goStart() {
+    waiting = null;
+    if (shown()) walk("");
+  }
+
+  /** Shows `href`, the start page where it is empty, after the page shown in the trail. */
+  function walk(href: string) {
+    if (trail[at] !== href) trail = [...trail.slice(0, at + 1), href];
+    at = trail.length - 1;
+    load(href);
+  }
+
+  /** Draws the page at `href`, a bar running under the address until it has come, or the start page where it is empty. */
   function load(href: string) {
+    if (!href) {
+      frame.src = "about:blank";
+      frame.removeAttribute("src");
+      loading.hidden = true;
+      input.value = "";
+      view.title.textContent = "Browser";
+      view.tab.title = "Browser";
+      return paint();
+    }
     frame.classList.remove("loaded");
     loading.hidden = false;
     frame.src = href;
@@ -209,12 +248,12 @@ export function makePage(home: Panel, address?: string | null): PageView {
     paint();
   }
 
-  /** Asks which ports the pane serves, and shows the first while no page shows. */
+  /** Asks which ports the pane serves, and shows the first in a tab that has shown nothing yet. */
   async function refresh() {
     if (waiting) go(waiting);
     [ports, root] = await Promise.all([lent.served(home.owner).catch(() => []), lent.root(home).catch(() => null)]);
     presets = await presetsIn(root);
-    if (!shown() && ports.length) return go(String(ports[0]));
+    if (at < 0 && ports.length) return go(String(ports[0]));
     paint();
   }
 
@@ -283,7 +322,15 @@ export function makePage(home: Panel, address?: string | null): PageView {
   }
 
   function paint() {
-    // With no page shown, the servers to run, as Claude's desktop app lists them.
+    // With no page shown, the pages shown lately and the servers to run, as Claude's desktop app lists them.
+    const pages = recent.filter(isLocal).map((href) => {
+      const row = el("li", { className: "preset" }, el("span", { className: "name", textContent: bare(href) }));
+      row.title = href;
+      row.addEventListener("click", () => go(href));
+      return row;
+    });
+    lately.replaceChildren(...pages);
+    lately.hidden = latelyHead.hidden = !pages.length;
     const rows = presets.map((preset) => {
       const start = button("tool", lent.icon("play"), `Run ${preset.name}`, () => run(preset));
       const row = el("li", { className: `preset${starting.has(preset.name) ? " starting" : ""}` }, el("span", { className: "name", textContent: preset.name }), el("span", { className: "port", textContent: `:${preset.port}` }), start);
@@ -291,9 +338,11 @@ export function makePage(home: Panel, address?: string | null): PageView {
       return row;
     });
     listed.replaceChildren(...rows);
-    listed.hidden = !rows.length;
+    listed.hidden = listedHead.hidden = !rows.length;
+    hint.textContent = pages.length || rows.length ? "Type an address, or open a page below." : "Type an address.";
     stage.hidden = !shown();
     none.hidden = Boolean(shown());
+    start.disabled = !shown();
     back.disabled = at <= 0;
     forward.disabled = at >= trail.length - 1;
     servers.classList.toggle("starting", starting.size > 0);
@@ -313,6 +362,7 @@ export function makePage(home: Panel, address?: string | null): PageView {
   back.addEventListener("click", () => at > 0 && load(trail[--at]));
   forward.addEventListener("click", () => at < trail.length - 1 && load(trail[++at]));
   again.addEventListener("click", () => shown() && load(shown()!));
+  start.addEventListener("click", goStart);
   servers.addEventListener("click", serversMenu);
   more.addEventListener("click", moreMenu);
   const watch = new ResizeObserver(fit);

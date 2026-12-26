@@ -598,6 +598,8 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     const enter = () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     const choices = () => all(".choice .title", $("commands-list")).map((node) => node.textContent).join();
     expect(!key("p", { metaKey: true }) && !$("commands").hidden && document.activeElement === input, "⌘P opened nothing");
+    const { left, top, width, height } = $("views").getBoundingClientRect();
+    expect(document.elementFromPoint(left + width / 4, top + height / 2) === $("commands"), "the view switch stood over the dimmed window");
     expect(choices() === "Alpha,Beta" && one(".choice.on .title", $("commands-list")).textContent === "Beta", `⌘P offered ${choices()}, Beta not first`);
     type("bet");
     expect(choices() === "Beta", `for "bet", ⌘P offered ${choices()}`);
@@ -991,6 +993,8 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     const level = (what: string, node: Element) => expect(Math.abs(middle(node) - middle($("side-scope"))) <= 1, `${what} sits ${Math.round(middle(node) - middle($("side-scope")))} px off the buttons' middle (the strip is ${$("side-strip").clientWidth} px wide, and it shows as ${getComputedStyle(node).display})`);
     // With no tab open, the panel says what to do next. The tree is the Files list's, which the rail shows in the sessions' view too.
     await until("the panel blank", () => !$("side").hidden && $("side").classList.contains("blank") && $("blank-search").offsetParent !== null && $("blank-choose").offsetParent === null);
+    const offered = all(".folder-blank button span").filter((row) => row.offsetParent).map((row) => `${row.textContent} ${row.nextElementSibling!.textContent}`).join();
+    expect(offered === "Changes ⇧⌘G,Browser ⇧⌘B,Search ⌘F" && all(".folder-blank button > svg").filter((sign) => sign.parentElement!.offsetParent).length === 3, `the blank panel offered ${offered}`);
     expect(listed("sessions") && $("folder-bar").offsetParent === null, "the sessions' view did not start on their list");
     sign("files").click();
     await until("the Files list", () => listed("files") && $("files-tree").offsetParent !== null && $("list-body").offsetParent === null && $("files-pick").title.endsWith("/repo"));
@@ -3063,7 +3067,7 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     typeIn(pane.term.textarea!, `mkdir -p .claude && printf '%s' '${launch}' > .claude/launch.json\r`);
     typeIn(pane.term.textarea!, `python3 -c 'import http.server as h, socketserver as s; d=s.TCPServer(("127.0.0.1", 0), h.SimpleHTTPRequestHandler); print("serving", d.server_address[1], flush=True); d.serve_forever()'\r`);
     const port = (await until("the server's port", () => /serving (\d+)/.exec(screenText(0))))[1];
-    sideAdd("Page");
+    sideAdd("Browser");
     const frame = inView<HTMLIFrameElement>("iframe");
     await until("its page", () => frame.src === `http://localhost:${port}/`);
     expect(!inView(".web-stage").hidden && inView<HTMLInputElement>(".web-form input").value === `localhost:${port}`, `Web showed ${inView<HTMLInputElement>(".web-form input").value}`);
@@ -3085,6 +3089,20 @@ const steps: [name: string, step: (hold: boolean) => Promise<void>][] = [
     await until("the page before", () => frame.src === `http://localhost:${port}/` && !inView<HTMLButtonElement>("[aria-label=Forward]").disabled);
     inView<HTMLButtonElement>("[aria-label=Forward]").click();
     await until("the page after", () => frame.src === `http://127.0.0.1:${port}/README` && inView<HTMLButtonElement>("[aria-label=Forward]").disabled);
+    // The start page lists the pages shown lately, newest first, and one opens at a click.
+    inView<HTMLButtonElement>("[aria-label='Start page']").click();
+    await until("the start page", () => !frame.hasAttribute("src") && !inView(".web-empty").hidden && inView(".web-stage").hidden);
+    // A list longer than the panel scrolls under the address bar, not up behind it.
+    const start = inView(".web-empty");
+    const filler = document.createElement("div");
+    filler.style.height = "3000px";
+    start.append(filler);
+    expect(one("svg", start).getBoundingClientRect().top >= inView(".section-head").getBoundingClientRect().bottom && start.scrollHeight > start.clientHeight, "a long start page ran up behind the address bar");
+    filler.remove();
+    const lately = all(".presets:first-of-type .name", inView(".web-empty")).map((name) => name.textContent);
+    expect(lately[0] === `127.0.0.1:${port}/README` && lately[1] === `localhost:${port}`, `Recent read ${lately.join()}`);
+    one(".preset", inView(".web-empty")).click();
+    await until("the page again", () => frame.src === `http://127.0.0.1:${port}/README`);
     // A viewport draws the page at a phone's size, scaled to the panel.
     inView("[aria-label=More]").click();
     all(".side-menu .item").find((item) => item.textContent?.includes("Phone"))!.click();
