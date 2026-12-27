@@ -40,7 +40,7 @@ export function small(work) {
   mkdirSync(repo);
   git("init", "-q", "-b", "main");
   write("repo/notes.md", "One\nTwo\nThree\n");
-  write("repo/README.md", `${readFileSync(join(here, "markdown.md"), "utf8")}\nAs Antigravity links a file, [by its URL](file://${repo}/new.md).\n`);
+  write("repo/README.md", `${readFileSync(join(here, "preview-sample.md"), "utf8")}\nAs Antigravity links a file, [by its URL](file://${repo}/new.md).\n`);
   git("add", "notes.md", "README.md");
   git("commit", "-q", "-m", "First");
   writeFileSync(join(repo, "notes.md"), "One\nTwo, changed\nThree\n");
