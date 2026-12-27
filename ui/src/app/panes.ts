@@ -426,22 +426,46 @@ export function addPane(name: string, folder: string | null | undefined, key: st
 export const facesFor = (pane: TermPane) =>
   el("span", { className: "faces", hidden: pane.agent === "acp" }, button("", icon("chat"), "Chat", () => showChat(pane, true)), button("on", icon("shell"), "Terminal", () => showChat(pane, false)));
 
-const closed: Pick<Pane, "key" | "shell" | "folder" | "name" | "host">[] = []; // What the panes closed by hand ran, the last closed last, so they can open again.
+type Closed = Pick<Pane, "key" | "shell" | "folder" | "name" | "host">;
+const closed: Closed[] = []; // What the panes closed by hand ran, the last closed last, so they can open again.
 
 /** Stops and closes `pane` at the person's word, and remembers what it ran. */
-export function stopPane(pane: Pane) {
-  if (sessionByKey(pane.key) || pane.shell) closed.push({ key: pane.key, shell: pane.shell, folder: pane.folder, name: pane.name, host: pane.host });
-  if (closed.length > 20) closed.shift();
-  closePane(pane);
+export const stopPane = (pane: Pane) => void stopPanes([pane]);
+
+/**
+ * Stops and closes `stopping`, tabs of one group in their order, and answers
+ * how to open again what they ran. The one in front goes last, so none
+ * between comes forward, and `stays` comes forward in its place.
+ */
+export function stopPanes(stopping: Pane[], stays?: Pane) {
+  const ran: Closed[] = stopping.filter((pane) => sessionByKey(pane.key) || pane.shell).map(({ key, shell, folder, name, host }) => ({ key, shell, folder, name, host }));
+  // The first closed last, so they open again in their order.
+  closed.push(...ran.toReversed());
+  closed.splice(0, closed.length - 20);
+  const front = stopping.find((pane) => leafOf(pane)?.leaf.front === pane);
+  if (front && stays) showPane(stays);
+  for (const pane of stopping) if (pane !== front) closePane(pane);
+  if (front) closePane(front);
+  return async () => {
+    for (const one of ran) {
+      const at = closed.indexOf(one);
+      // One opened again since is open.
+      if (at >= 0) await openAgain(...(closed.splice(at, 1) as [Closed]));
+    }
+  };
 }
 
-/** Opens the pane closed last again: its session, or a shell in its folder under its name. */
-export function reopenClosed(): unknown {
-  const last = closed.pop();
-  if (!last) return;
-  if (last.shell) return openShell(last.folder, "tab", last.name, last.host);
-  const session = sessionByKey(last.key);
-  return session ? openSession(session) : reopenClosed();
+/** Opens what a closed pane ran: its session, or a shell in its folder under its name. False when the session is gone. */
+async function openAgain({ key, shell, folder, name, host }: Closed) {
+  const session = sessionByKey(key);
+  if (shell) await openShell(folder, "tab", name, host);
+  else if (session) await openSession(session);
+  return Boolean(shell || session);
+}
+
+/** Opens the pane closed last again. */
+export async function reopenClosed() {
+  for (let last = closed.pop(); last; last = closed.pop()) if (await openAgain(last)) return;
 }
 
 /** Brings forward the tab `by` places after the one in front of the active group, round its ends. */

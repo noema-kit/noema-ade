@@ -4,7 +4,7 @@ import { panes, screenText, send, setWidth, showList, state, type TermPane, timi
 import { $ } from "../../shared/dom";
 import { closeMenu } from "../../shared/menu";
 import { before, expect, sleep, test, until } from "../harness";
-import { all, carryTo, centre, choose, domain, key, leaf, newest, offered, one, onScreen, onTop, paneTitled, pointer, row, SCROLL_BAR, seed, snapshot, terminal, titles } from "../page";
+import { all, carryTo, centre, choose, domain, key, leaf, newest, newShell, offered, one, onScreen, onTop, paneTitled, pointer, rightClick, row, SCROLL_BAR, seed, snapshot, terminal, titles, toast } from "../page";
 
 before(seed);
 
@@ -285,7 +285,7 @@ test("a tab comes forward at a press, moves along its strip when carried, and sa
   // No card hangs on a tab; its right click opens a menu of what it does, its words in line with its rules.
   expect(!beta.tab.title, `Beta's tab had a card: ${JSON.stringify(beta.tab.title)}`);
   beta.tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
-  expect(!document.querySelector(".side-menu .heading") && offered().startsWith("Show,") && offered().includes("Fork,Rename…") && offered().includes("Copy resume command") && offered().endsWith("Stop and close"), `Beta's menu offered ${offered()}`);
+  expect(!document.querySelector(".side-menu .heading") && offered().startsWith("Show,") && offered().includes("Fork,Rename…") && offered().includes("Copy resume command") && offered().includes("Move to the side,Move below,Fork") && offered().endsWith("Stop and close,Close others,Close all"), `Beta's menu offered ${offered()}`);
   const [word, rule] = [one(".side-menu .label").getBoundingClientRect().left, one(".side-menu hr").getBoundingClientRect().left];
   expect(Math.abs(word - rule) <= 6, `the menu's words started ${Math.round(word - rule)} px from its rules`);
   closeMenu();
@@ -329,4 +329,45 @@ test("closing the last session returns to the map, also when a click on its row 
   expect(!$("panel").hidden, "the domain panel did not come back");
   await sleep(timing.click + 100);
   expect($("shell").hidden && !document.querySelector(".pane"), "the click on its row brought a closed tab back");
+});
+
+test("a right click on a tab moves it to a group of its own, and closes the others, those after it or all, which can open again", async () => {
+  const order = () => all(".strip .tab .title").map((node) => node.textContent).join();
+  const heading = () => document.querySelector(".side-menu .heading")?.textContent;
+  for (const title of ["Alpha", "Beta"]) {
+    leaf(title).click();
+    await until(`${title} open`, () => paneTitled(title)?.id != null);
+  }
+  newShell();
+  await until("a shell", () => newest().shell && newest().id != null);
+  expect(order() === "Alpha,Beta,Shell", `the tabs were ${order()}`);
+
+  // A shell's program would not come back, so closing it with others asks first.
+  rightClick(paneTitled("Alpha").tab);
+  choose("Close to the right");
+  await until("the question", () => heading()?.startsWith("Stop and close 2 tabs?"));
+  choose("Cancel");
+  expect(order() === "Alpha,Beta,Shell", `after Cancel the tabs were ${order()}`);
+  rightClick(paneTitled("Alpha").tab);
+  choose("Close to the right");
+  await until("the question again", heading);
+  choose("Stop and close");
+  expect(order() === "Alpha" && toast() === "Closed 2 tabs", `the tabs were ${order()}, and the message ${toast()}`);
+  all("button", $("toast"))[0].click();
+  await until("both open again, in their order", () => order() === "Alpha,Beta,Shell" && newest().id != null);
+
+  rightClick(paneTitled("Shell").tab);
+  choose("Move to the side");
+  await until("two groups", () => all(".group").length === 2 && onScreen() === 2);
+  rightClick(paneTitled("Shell").tab);
+  expect(!offered().includes("Move") && !offered().includes("Close others"), `alone in its group the shell offered ${offered()}`);
+  choose("Stop and close");
+  await until("one group", () => order() === "Alpha,Beta");
+
+  // Agents that rest close at once, as their sessions open again whole.
+  await until("both at rest", () => ["Alpha", "Beta"].every((title) => !paneTitled(title).tab.querySelector(".dot.active, .dot.blocked")), timing.quiet + 5000);
+  rightClick(paneTitled("Beta").tab);
+  choose("Close all");
+  await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+  expect(!heading(), `closing agents at rest asked ${heading()}`);
 });

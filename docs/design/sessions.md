@@ -14,7 +14,7 @@ A session is the agent's own; ADE starts, finds, names and follows it. [Architec
 
 ## Finding and naming
 
-- **Session menu.** Right-click a session, in the list, a domain's panel or on its tab: open it as a chat or a terminal, beside or below; fork it (Claude Code and Codex); rename it; copy its ID or resume command; show its folder in Finder; remove it from the domain, or stop and close it.
+- **Session menu.** Right-click a session, in the list, a domain's panel or on its tab: open it as a chat or a terminal, beside or below; fork it (Claude Code and Codex); rename it; copy its ID or resume command; show its folder in Finder; remove it from the domain, or stop and close it. On its tab the menu also moves it to a group of its own, to the side or below, and closes the group's other tabs, those to its right, or all.
 - **Search.** The list's search and the picker's find a session by its title, folder or agent as you type, and a moment later by what was said in it: what you typed and what the agent answered, in any letters' case. Such a session shows the first place the phrase was said beneath its title. What tools printed is not searched. [Architecture › Search](../architecture/search.md) says how.
 - **Titles.** The agent's own title or name, else the first prompt, else, for Claude Code, the first command, such as `/login`.
 - **Renaming.** A double click on a row or a pane's title. ADE writes the name where the agent keeps it, as its own renaming does, so both agree.
