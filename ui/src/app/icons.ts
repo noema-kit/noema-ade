@@ -25,11 +25,7 @@ export const ICONS = {
   shell: "M4 3h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 6.5L6.8 8 5 9.5M8.5 10H11",
   foldAll: "M5 3l3 3 3-3M5 13l3-3 3 3",
   file: "M4.5 2.5h4.6l2.9 2.9v8.1h-7.5zM9 2.5v3h3",
-  // A file by what it holds: words, code, settings and tables, a picture.
   fileText: "M4.5 2.5h4.6l2.9 2.9v8.1h-7.5zM9 2.5v3h3M6.6 8.6h2.8M6.6 10.9h2.8",
-  fileCode: "M4.5 2.5h4.6l2.9 2.9v8.1h-7.5zM9 2.5v3h3M7.3 8.3L6 9.7l1.3 1.4M9.2 8.3l1.3 1.4-1.3 1.4",
-  fileData: "M4.5 2.5h4.6l2.9 2.9v8.1h-7.5zM9 2.5v3h3M6.4 8.6h.01M8.2 8.6h1.6M6.4 10.9h.01M8.2 10.9h1.6",
-  fileImage: "M3.5 3h9c.6 0 1 .4 1 1v8c0 .6-.4 1-1 1h-9c-.6 0-1-.4-1-1V4c0-.6.4-1 1-1zM2.6 10.9l3-2.9 2.4 2.3 1.6-1.5 3.8 3.4M10.3 6.2h.01",
   outside: "M9.5 2.5h4v4M13.5 2.5L8 8M11.5 9.5v3c0 .6-.4 1-1 1h-7c-.6 0-1-.4-1-1v-7c0-.6.4-1 1-1h3",
   changes: "M3.5 2.5h9v11h-9zM8 5v4M6 7h4M6 11h4",
   home: "M2.5 7.5L8 3l5.5 4.5M4 6.5v7h3v-4h2v4h3v-7",

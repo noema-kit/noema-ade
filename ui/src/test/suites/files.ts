@@ -2,6 +2,7 @@
 
 import { panes, screenText, state } from "../../main";
 import { $ } from "../../shared/dom";
+import { fileKind } from "../../shared/file-icons";
 import { shared } from "../../side/panel";
 import { before, expect, test, until } from "../harness";
 import { all, choose, clickLink, files, goTo, inView, key, linksOn, listed, newest, newShell, offeredTabs, onDisk, one, pointer, press, row, seed, side, sideAdd, sideClear, sideEditor, sideFront, sideFrontName, sideNames, sideTabs, sign, take, typeIn, VIEW } from "../page";
@@ -22,6 +23,7 @@ test("a pane's Changes button shows every change against its last commit, and on
   await until("the changes", () => heads().join() === "modified notes.md +1−1,untracked new.md +1").catch((error) => {
     throw new Error(`${error.message}: [${heads().join()}] picker ${inView(".picker").textContent}`);
   });
+  expect(all(".change-head svg.file-icon", inView(".changes-list")).length === 2, "a changed file has no sign");
   expect(inView(".picker").textContent!.includes("main→working tree"), `the picker says ${inView(".picker").textContent}`);
   await until("both comparisons", () => all(".change-editor", inView(".changes-list")).length === 2);
   expect(one(".cm-deletedChunk", inView(".changes-list")).textContent!.includes("Two"), "the removed line is not shown");
@@ -109,7 +111,7 @@ test("the Files list shows a tree beside the panes, its filter finds files and S
   await until("the linked note in a tab", () => sideNames() === "README.md,notes.md");
   // ⌥⌘P offers the panel's tabs, the one not in front chosen, and ⌘P the sessions, wherever the keys are. A hidden panel shows for a tab gone to.
   expect(goTo(true) === "README.md,notes.md > README.md", `⌥⌘P offered ${offeredTabs()}`);
-  expect($("commands-input").placeholder.includes("file") && one(".choice .kind svg", $("commands-list")).dataset.file === "text", "⌥⌘P did not offer files");
+  expect($("commands-input").placeholder.includes("file") && one(".choice .kind svg", $("commands-list")).dataset.file === "readme", "⌥⌘P did not offer files");
   take();
   await until("the other file", () => sideFrontName() === "README.md" && $("side").contains(document.activeElement));
   expect(goTo().split(" > ")[0] === panes.map((open) => open.title.textContent).join() && $("commands-input").placeholder.includes("session"), `⌘P offered ${offeredTabs()}`);
@@ -330,11 +332,14 @@ test("Folders shows the folder the active pane works in: its tree, changes, link
   sign("files").click();
   await until("the tree back", () => listed("files") && all(".side-row", $("files-tree")).some((row) => row.textContent?.includes("README.md")));
 
-  // A file of the tree opens in the middle, its sign told by what it holds.
+  // A file of the tree opens in the middle under the sign its name takes, drawn in one of the theme's tints, not the text's colour.
   const readme = all(".side-row", $("files-tree")).find((row) => row.textContent?.includes("README.md"))!;
-  expect(readme.querySelector("svg[data-file=text]"), "a Markdown file was not drawn as words");
+  const drawn = one<SVGElement>("svg.file-icon", readme);
+  const tint = getComputedStyle(drawn.firstElementChild!).stroke;
+  expect(drawn.dataset.file === "readme" && tint.includes("(") && tint !== getComputedStyle(drawn).color, `a README's sign was ${drawn.dataset.file}, drawn in ${tint}`);
   readme.click();
   await until("the file in the middle", () => sideFrontName() === "README.md" && document.querySelector(`${VIEW} .markdown`));
+  expect(one<SVGElement>(".kind svg", sideFront()!).dataset.file === "readme", "the file's tab does not carry its sign");
   all(".side-row", $("files-tree")).find((row) => row.textContent?.includes("notes.md"))!.click();
   await until("the note in the middle", () => sideFrontName() === "notes.md");
 
@@ -448,4 +453,9 @@ test("Folders shows the folder the active pane works in: its tree, changes, link
   await until("the Sessions view", () => !foldered());
   one(".close", pane.tab).click();
   await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+});
+
+test("a file's sign is told by its name: the whole name first, then its longest ending, whatever the case, and a plain file's otherwise", () => {
+  const told = ["Cargo.toml", "types.d.ts", "MAIN.RS", ".zshrc", "Makefile", "docs/notes.md", "no.such"].map(fileKind).join();
+  expect(told === "cargo,typescript-def,rust,bash,makefile,markdown,_file", `the signs were ${told}`);
 });

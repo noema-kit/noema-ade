@@ -8,12 +8,13 @@
 // the repository again after it.
 
 import { $, el, keep, kept } from "../shared/dom";
+import { fileIcon } from "../shared/file-icons";
 import { menu, menuField, menuHeading, menuItem, menuRule } from "../shared/menu";
 import { nameOf, parentOf, shortPath } from "../shared/path";
 import type { Branch, Change, Status } from "../shared/types";
 import { showFile } from "./file";
 import { historyRows } from "./history";
-import { empty, fileIcon, fileMenu, files, groupHead, icon, letter, type Panel, rootOf, rowTool, shared } from "./panel";
+import { empty, fileMenu, files, groupHead, icon, letter, type Panel, rootOf, rowTool, shared } from "./panel";
 
 /** A group of changes, and the actions on each of its files and on all of them. */
 interface Group {

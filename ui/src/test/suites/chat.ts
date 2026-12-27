@@ -27,7 +27,7 @@ test("a session reads as a chat from its record and starts its agent with no ter
   expect(one(".sum .counts", chat).textContent === "+1−1", `the work's lines were counted as ${one(".sum .counts", chat).textContent}`);
   // The files it changed are a card above the line that ends it, which tells how long it took.
   const card = one(".changed", chat);
-  expect(one(".name", card).textContent === "notes.md" && one(".counts", card).textContent === "+1−1", `the changed files read "${card.textContent}"`);
+  expect(one(".name", card).textContent === "notes.md" && one(".counts", card).textContent === "+1−1" && one<SVGElement>("svg", card).dataset.file === "markdown", `the changed files read "${card.textContent}"`);
   expect(one(".turn", chat).textContent === "10s", `the turn ended as "${one(".turn", chat).textContent}"`);
   // The last turn's files can be put back from the card, once the person says so there.
   await until("its Undo", () => card.isConnected && card.querySelector(".undo"));
@@ -220,6 +220,7 @@ test("a chat's composer finishes a command and a file's name, sends a picture, h
   // An `@` finds a file by its name, as Files does, and ⏎ finishes it without sending. Of the two that fit, the better fit comes first.
   type("See @readme.m");
   await until(() => `both files, the better fit first, not ${offers()}`, () => offers() === "README.md,read-me.md");
+  expect(one<SVGElement>(".offers .offer svg", chat).dataset.file === "readme", "a file offered has no sign");
   press("Enter");
   expect(typed() === "See @repo/README.md " && !offers() && pane.status.now?.state !== "working", `the file was mentioned as "${typed()}"`);
 

@@ -6,6 +6,7 @@
 
 import type { Sheet } from "../app/state";
 import { button, el } from "../shared/dom";
+import { fileIcon } from "../shared/file-icons";
 import { menu, menuItem } from "../shared/menu";
 import { nameOf, parentOf, relative } from "../shared/path";
 import type { Change, ChangeKind, Changes, Commit, FilesReply, Repo, SessionKey } from "../shared/types";
@@ -150,14 +151,15 @@ export function setChanges(panel: Panel, changes: Changes | null) {
 let serials = 0; // Each tab's own number, below zero, as the panes count up from one.
 
 /**
- * A tab for `home` and its empty body: a name and a button to close
- * it, as a pane's tab has. Its maker fills the body and gives the rest.
+ * A tab for `home` and its empty body: its sign, a name and a button to
+ * close it, as a pane's tab has. Its maker fills the body and gives the rest.
  */
 export function makeView(home: Panel, kind: View["kind"], name: string, tip = name) {
   const title = el("span", { className: "title", textContent: name });
   const tab = el("div", { className: "tab", title: tip }, title, el("i", { className: "unsaved-dot", hidden: true }));
   const view = { serial: --serials, kind, home, tab, title, node: el("div", { className: `view ${kind}-view` }), tools: el("span", { className: "tools" }) } as unknown as View;
   tab.setAttribute("role", "tab");
+  tab.prepend(el("span", { className: "kind" }, signOf(view)));
   tab.append(button("close", icon("close"), "Close", () => shared.close(view)));
   tab.addEventListener("pointerdown", (event) => event.button === 0 && !(event.target as Element).closest("button") && shared.front(view));
   tab.addEventListener("auxclick", (event) => event.button === 1 && shared.close(view));
@@ -184,22 +186,6 @@ export async function reposOf(context: Context | null): Promise<Repo[]> {
   return (await files("repos", { folder: context.root, session: context.session }).catch(() => null))?.repos ?? [];
 }
 
-// What a file holds, told by its name, which its sign draws and the theme tints.
-const HOLDS: [string, RegExp][] = [
-  ["Text", /\.(md|markdown|mdx|txt|rst|org|adoc|tex|pdf)$/i],
-  ["Code", /\.(rs|ts|tsx|js|jsx|mjs|cjs|py|go|c|h|cc|cpp|hpp|java|kt|swift|rb|sh|zsh|bash|fish|lua|zig|css|scss|html|vue|svelte|sql|s|asm)$/i],
-  ["Data", /\.(json|jsonl|ya?ml|toml|lock|csv|tsv|xml|ini|conf|cfg|env|plist)$/i],
-  ["Image", /\.(png|jpe?g|gif|webp|svg|ico|bmp|avif|heic)$/i],
-];
-
-/** A file's sign, by what its name says it holds. */
-export function fileIcon(path: string) {
-  const holds = HOLDS.find(([, names]) => names.test(path))?.[0];
-  const drawn = icon(holds ? `file${holds}` : "file");
-  if (holds) drawn.dataset.file = holds.toLowerCase();
-  return drawn;
-}
-
 /** A tab's sign: its file's, or its kind's. */
 export const signOf = (view: View) => (view.kind === "file" ? fileIcon(view.title.textContent ?? "") : icon(view.kind === "page" ? "web" : "changes"));
 
@@ -221,10 +207,10 @@ export function counts(added: number | null, removed: number | null) {
   return made;
 }
 
-/** A changed file's letter, name, folder and counts, as a row shows them. */
+/** A changed file's letter, sign, name, folder and counts, as a row shows them. */
 export function describe(change: Change) {
   const folder = change.path.includes("/") ? parentOf(change.path) : "";
-  return [letter(change.kind), el("span", { className: "name", textContent: nameOf(change.path) }), el("span", { className: "folder", textContent: folder }), counts(change.added, change.removed)];
+  return [letter(change.kind), fileIcon(change.path), el("span", { className: "name", textContent: nameOf(change.path) }), el("span", { className: "folder", textContent: folder }), counts(change.added, change.removed)];
 }
 
 // Rows and menus

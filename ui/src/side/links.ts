@@ -5,10 +5,11 @@
 // follows it, and the sessions from their agents' records.
 
 import { $, el, keep, kept } from "../shared/dom";
+import { fileIcon } from "../shared/file-icons";
 import { nameOf, parentOf } from "../shared/path";
 import type { Mention, NoteLinks, Outgoing, SessionKey } from "../shared/types";
 import { showFile } from "./file";
-import { empty, fileIcon, files, groupHead, icon, type Panel, rootOf, shared } from "./panel";
+import { empty, files, groupHead, icon, type Panel, rootOf, shared } from "./panel";
 
 type Writer = SessionKey & { title: string };
 

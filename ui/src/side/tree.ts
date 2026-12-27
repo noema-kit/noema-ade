@@ -3,10 +3,11 @@
 // opens becomes a tab of the panel.
 
 import { $, dragging, el, fillRows, hold, indent, keep, kept, type Row, type Wanted } from "../shared/dom";
+import { fileIcon } from "../shared/file-icons";
 import { inside, nameOf, parentOf, score, shortPath, slash } from "../shared/path";
 import type { ChangeKind, Listing } from "../shared/types";
 import { type FileView, showFile, unsaved } from "./file";
-import { fileIcon, fileMenu, files, groupHead, icon, letter, note, rowKeys, rowTool, same, shared, signOf } from "./panel";
+import { fileMenu, files, groupHead, icon, letter, note, rowKeys, rowTool, same, shared, signOf } from "./panel";
 
 /** A row a search found: a file's name and folder. */
 export function foundRow(name: string, className: string) {

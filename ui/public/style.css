@@ -20,6 +20,24 @@
 }
 :root[data-mode="dark"] { --tip: #3a3f48; --thumb: var(--raised); --code-tint: color-mix(in srgb, var(--ink) 9%, transparent); }
 
+/* The tints files' signs are drawn in: each the hue it is named for, as light as the theme's red and a little softer, so all follow its light and dark. A theme may set any itself. */
+:root {
+  --tint-red: oklch(from var(--danger) l calc(c * 0.8) 25);
+  --tint-maroon: oklch(from var(--danger) l calc(c * 0.8) 5);
+  --tint-flamingo: oklch(from var(--danger) calc(l * 1.1) calc(c * 0.8) 18);
+  --tint-rosewater: oklch(from var(--danger) calc(l * 1.14) calc(c * 0.55) 45);
+  --tint-peach: oklch(from var(--danger) l calc(c * 0.8) 55);
+  --tint-yellow: oklch(from var(--danger) l calc(c * 0.8) 85);
+  --tint-green: oklch(from var(--danger) l calc(c * 0.8) 145);
+  --tint-teal: oklch(from var(--danger) l calc(c * 0.8) 190);
+  --tint-sky: oklch(from var(--danger) calc(l * 1.08) calc(c * 0.8) 232);
+  --tint-sapphire: oklch(from var(--danger) l calc(c * 0.8) 215);
+  --tint-blue: oklch(from var(--danger) l calc(c * 0.8) 258);
+  --tint-lavender: oklch(from var(--danger) calc(l * 1.06) calc(c * 0.8) 285);
+  --tint-mauve: oklch(from var(--danger) l calc(c * 0.8) 310);
+  --tint-pink: oklch(from var(--danger) calc(l * 1.06) calc(c * 0.8) 345);
+}
+
 * { box-sizing: border-box; }
 
 /* Sizes keep to the scale of Claude's desktop app: text 14 px on 20 px lines,
@@ -307,6 +325,8 @@ h3 { margin: 12px 14px 4px; color: var(--muted); font: 500 12px/1 var(--font-ui)
 button svg, .row svg, .node svg, .kind svg, svg.agent { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 /* Three dots are points, not lines, so they are drawn heavier. */
 svg.dots { stroke-width: 2.2; }
+/* A file's sign, in lines as the rest: its drawing names the tints it takes, and is the text's colour elsewhere. */
+svg.file-icon { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
 
 /* Edges to drag: the session list's, the domain panel's, and those between panes. */
 #list-edge, #panel-edge, .divider { z-index: 1; flex: none; cursor: col-resize; touch-action: none; }
@@ -1226,6 +1246,8 @@ body:not(.listed) .group.corner .strip { padding-left: calc(var(--chrome-left) +
 .chat .offers { position: absolute; right: -1px; bottom: calc(100% + 8px); left: -1px; z-index: 3; max-height: 280px; padding: 5px; overflow-y: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
 .chat .offer { display: flex; align-items: baseline; gap: 10px; min-height: 32px; padding: 6px 10px; border-radius: 8px; font-size: 13px; cursor: pointer; }
 .chat .offer[aria-selected="true"], .chat .offer:hover { background: var(--field); }
+/* A file's sign stands close to its name, at the middle of its capitals. */
+.chat .offer svg.file-icon { align-self: center; margin-right: -3px; translate: 0 -2px; }
 .chat .offer .name { flex: none; color: var(--ink); font: 12.5px var(--font-mono); }
 .chat .offer .hint { flex: none; max-width: 40%; overflow: hidden; color: var(--quiet); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .chat .offer .detail { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
@@ -1585,13 +1607,9 @@ body.foldered #side-wide, body.foldered #side-scope { display: none; }
 .side-row:focus-visible, .change-head:focus-visible { outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
 .side-row svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
 .side-row .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* A folder as a domain of the session list is drawn, and a file's sign in the tint of what it holds: words, code, data, a picture. */
+/* A folder is drawn as a domain of the session list. */
 .side-row.dir .name { font-weight: 500; }
 #files-tree .side-row.dir > svg { fill: var(--accent-wash); color: var(--accent); }
-.side-row > svg[data-file="text"], .choice .kind svg[data-file="text"] { color: var(--away); }
-.side-row > svg[data-file="code"], .choice .kind svg[data-file="code"] { color: var(--live); }
-.side-row > svg[data-file="data"], .choice .kind svg[data-file="data"] { color: var(--ready); }
-.side-row > svg[data-file="image"], .choice .kind svg[data-file="image"] { color: var(--danger); }
 .side-row[data-kind] .name { color: var(--kind); }
 .side-row[data-kind="deleted"] .name { text-decoration: line-through; }
 .side-row .folder { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; }

@@ -5,6 +5,7 @@
 
 import { address, type Message, makeComposer } from "./compose";
 import { button, type Child, el } from "../shared/dom";
+import { fileIcon } from "../shared/file-icons";
 import { menu, menuItem } from "../shared/menu";
 import type { Links } from "../markdown/markdown";
 import { counts } from "../side/panel";
@@ -1075,7 +1076,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       const { added, removed } = changed(steps);
       const name = el(open ? "a" : "span", { className: "name", textContent: nameOf(path), title: path });
       if (open) name.addEventListener("click", () => open(path, null));
-      return el("div", { className: "file" }, lent.icon("file"), name, counts(added, removed));
+      return el("div", { className: "file" }, fileIcon(path), name, counts(added, removed));
     });
     if (rows.length === 1) {
       rows[0].append(undoing ?? "");

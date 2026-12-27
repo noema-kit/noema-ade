@@ -77,7 +77,7 @@ flowchart LR
 | `monitor/` | `monitor.ts` draws the Monitor view |
 | `settings/` | `settings.ts` and `theme.ts` put on and change the look, `usage.ts` draws the Usage and Profile pages, `profile.ts` keeps the name and picture, `agents.ts` names agents speaking ACP, and `hosts.ts` draws the hosts in the list, the palette that connects to one and their page |
 | `terminal/` | `status.ts` reads what the programs in panes say they are doing, `turn.ts` turns a program's colours over for the other mode and softens them to a theme's tone, and `xterm.ts` names the parts of xterm.js that it does not publish |
-| `shared/` | `types.ts` mirrors what the core answers, `dom.ts` finds the page's elements, makes new ones and fills a list while keeping the rows that show the same, `path.ts` reads and matches paths, `menu.ts` opens small menus, `keys.ts` holds the shortcuts and `tip.ts` shows tooltips |
+| `shared/` | `types.ts` mirrors what the core answers, `dom.ts` finds the page's elements, makes new ones and fills a list while keeping the rows that show the same, `path.ts` reads and matches paths, `file-icons.ts` draws a file's sign by its name, `menu.ts` opens small menus, `keys.ts` holds the shortcuts and `tip.ts` shows tooltips |
 | `test/` | What `scripts/test.mjs` runs inside the page: `harness.ts` runs a suite and reports each case, `page.ts` reads the page and acts on it as a person would, `suites/` holds the cases for each part of the window, and `perf/` the measures |
 
 `ui/public` holds what is served as written. Each theme is a folder in `ui/themes/`, as [Themes](../themes.md) tells.

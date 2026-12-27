@@ -37,6 +37,7 @@ Tokens on `:root`, per mode under `:root[data-mode="light"]` and `:root[data-mod
 | `--away` | A shell running in the background. |
 | `--line`, `--field`, `--scrim`, `--shadow` | Hairlines, inputs, the veil behind a sheet, and floating pieces' shadow. |
 | `--primary-fill`, `--primary-ink`, `--primary-line` | The main button. Optional: the accent by default. |
+| `--tint-red`, `--tint-blue` and the twelve others `style.css` lists | The tints files' signs are drawn in. Optional: by default each is the hue it names, as light as `--danger` and a little softer. |
 | `--font-ui`, `--font-mono` | The interface's and the terminals' typefaces. A person's own choice replaces them. Themes name installed typefaces only; ADE bundles none. |
 | `--font-display`, `--display-style`, `--display-size` | Names and headings: typeface, `normal` or `italic`, and a scale. |
 | `--map-canvas`, `--map-ink`, `--map-accent`, `--map-link`, `--map-node`, `--map-faded`, `--map-live` | The map's colours, as six-digit hex, so a painter can add an alpha. |

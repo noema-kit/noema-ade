@@ -6,7 +6,8 @@ import { defineConfig, type Plugin } from "vite";
  * `boot.js` name. The style sheets are xterm.js's, from its package, and each
  * theme's, with the pictures it draws on: the page links them in order, so
  * ADE's own sheet follows xterm.js's and a theme's follows both. The licences
- * are xterm.js's, whose notices the built script no longer carries.
+ * are xterm.js's, whose notices the built script no longer carries, and that
+ * of the files' signs.
  */
 function kept(): Plugin {
   return {
@@ -16,6 +17,7 @@ function kept(): Plugin {
         ["xterm.css", "node_modules/@xterm/xterm/css/xterm.css"],
         ...globSync("themes/*/*.{css,svg}").map((file) => [file, file]),
         ...globSync("node_modules/@xterm/*/LICENSE").map((file) => [`licenses/${file.split("/")[2].replace(/^addon/, "xterm-addon")}.txt`, file]),
+        ["licenses/catppuccin-icons.txt", "file-icons/LICENSE"],
       ];
       for (const [fileName, from] of files) this.emitFile({ type: "asset", fileName, source: readFileSync(from) });
     },

@@ -11,6 +11,7 @@
 // ⇧⇥ turns to the agent's next mode.
 
 import { button, el, keep, kept, targetOf } from "../shared/dom";
+import { fileIcon } from "../shared/file-icons";
 import { closeMenu, menu, menuItem, menuRule } from "../shared/menu";
 import { nameOf, parentOf, score } from "../shared/path";
 import type { ChatCommand, ChatFacts, ChatSetting, Limit, Picture, Plan } from "../shared/types";
@@ -310,7 +311,7 @@ export function makeComposer(lent: ComposerLent): Composer {
   async function offer() {
     const turn = ++listing;
     const now = typing();
-    let found: { name: string; hint: string; detail: string; text: string }[] = [];
+    let found: { name: string; hint: string; detail: string; text: string; sign?: SVGElement }[] = [];
     if (now?.kind === "command") {
       // Those the word starts first, in the agent's own order.
       // Until its own agent tells them, what an agent of its kind last told.
@@ -322,11 +323,11 @@ export function makeComposer(lent: ComposerLent): Composer {
       const all = await allNames();
       if (turn !== listing) return;
       const ranked = all.map((name) => [name, score(name, now.query)] as const).filter(([, points]) => points >= 0).sort((a, b) => b[1] - a[1]);
-      found = ranked.slice(0, LISTED).map(([name]) => ({ name: nameOf(name), hint: parentOf(`/${name}`).slice(1), detail: "", text: mention(name) }));
+      found = ranked.slice(0, LISTED).map(([name]) => ({ name: nameOf(name), hint: parentOf(`/${name}`).slice(1), detail: "", text: mention(name), sign: fileIcon(name) }));
     }
     if (!now || !found.length) return close();
     const rows = found.map((row, at) => {
-      const node = el("div", { className: "offer", title: row.detail }, el("span", { className: "name", textContent: row.name }), el("span", { className: "hint", textContent: row.hint }), el("span", { className: "detail", textContent: row.detail }));
+      const node = el("div", { className: "offer", title: row.detail }, row.sign, el("span", { className: "name", textContent: row.name }), el("span", { className: "hint", textContent: row.hint }), el("span", { className: "detail", textContent: row.detail }));
       node.setAttribute("role", "option");
       // The box keeps the keys while a row is clicked.
       node.addEventListener("pointerdown", (event) => event.preventDefault());

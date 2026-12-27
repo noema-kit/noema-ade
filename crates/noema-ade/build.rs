@@ -5,6 +5,7 @@ use std::{path::Path, process::Command};
 fn main() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     for source in [
+        "file-icons",
         "index.html",
         "package.json",
         "package-lock.json",
