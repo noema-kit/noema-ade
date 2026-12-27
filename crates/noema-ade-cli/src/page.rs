@@ -40,6 +40,10 @@ pub fn look(page: &Page) -> Result<Value> {
         &format!("--window-size={},{}", SIZE.0, SIZE.1),
         &format!("--virtual-time-budget={SETTLE}"),
     ]);
+    // A page that follows the system's colours is drawn as it shows there.
+    if page.dark {
+        command.arg("--force-dark-mode");
+    }
     if page.text {
         let html = run(command.args(["--dump-dom", &url]))?;
         let (text, cut) = text_of(&html);
@@ -51,7 +55,9 @@ pub fn look(page: &Page) -> Result<Value> {
     if !shot.exists() {
         bail!("Chrome drew no screenshot of {url}");
     }
-    let text = format!("A screenshot of {url}, {}×{}, saved at {}", SIZE.0, SIZE.1, shot.display());
+    let drawn = if page.dark { ", drawn dark" } else { "" };
+    let text =
+        format!("A screenshot of {url}, {}×{}{drawn}, saved at {}", SIZE.0, SIZE.1, shot.display());
     Ok(json!({ "text": text, "url": url, "picture": shot }))
 }
 

@@ -297,7 +297,7 @@ mod tests {
     fn every_tool_is_described_by_its_command() {
         assert_eq!(list().len(), TOOLS.len());
         // A chat runs each without asking, as one of ADE's own commands.
-        assert!(TOOLS.iter().all(|words| control::COMMANDS.contains(&words[0])));
+        assert!(TOOLS.iter().all(|words| control::COMMANDS.contains(&words.join(" ").as_str())));
         let show = tool("show");
         assert!(
             show["description"]
@@ -316,6 +316,11 @@ mod tests {
         assert_eq!(tool("recap")["inputSchema"]["properties"]["replies"]["type"], "array");
         assert_eq!(tool("pane_send")["annotations"]["readOnlyHint"], false);
         assert_eq!(tool("session_read")["annotations"]["readOnlyHint"], true);
+        // The guide's page is its to leave out.
+        let guide = tool("guide");
+        assert_eq!(guide["inputSchema"]["properties"]["page"]["type"], "string");
+        assert_eq!(guide["inputSchema"]["required"], json!([]));
+        assert_eq!(tool("session_wait")["inputSchema"]["required"], json!(["session"]));
     }
 
     #[test]
@@ -379,6 +384,15 @@ mod tests {
             initialize(Some(&store), &json!({ "protocolVersion": "1999-01-01" }))["protocolVersion"],
             VERSIONS[0]
         );
+        // The guide and each of its pages are a call away, for an agent that cannot read the file.
+        let page =
+            called(None, None, &json!({ "name": "guide", "arguments": { "page": "panes" } }));
+        assert_eq!(page["isError"], false);
+        assert!(
+            page["content"][0]["text"].as_str().is_some_and(|text| text.starts_with("# Panes"))
+        );
+        let whole = called(None, None, &json!({ "name": "guide" }));
+        assert!(whole["content"][0]["text"].as_str().is_some_and(|text| text.contains("## Pages")));
         let failed = called(None, None, &json!({ "name": "launch_rockets", "arguments": {} }));
         assert_eq!(failed["isError"], true);
         assert_eq!(failed["content"][0]["text"], "No tool `launch_rockets`");

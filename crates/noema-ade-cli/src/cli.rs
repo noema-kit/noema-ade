@@ -40,11 +40,16 @@ pub enum Command {
     /// List ADE's panes, read their terminals, type into a shell, and wait on one.
     #[command(subcommand)]
     Pane(PaneCommand),
-    /// List and read the sessions of Claude Code, Codex and Antigravity.
+    /// List, search, read and wait on the sessions of Claude Code, Codex and Antigravity.
     #[command(subcommand)]
     Session(SessionCommand),
-    /// How an agent uses these tools with the person: the guide to read first.
-    Guide,
+    /// How an agent uses these tools with the person: the guide to read
+    /// first, or the one of its pages a job needs, as the guide's table names
+    /// them.
+    Guide {
+        /// A page of the guide, as `preview`. Without one, the guide itself.
+        page: Option<String>,
+    },
     /// Serve ADE's tools to an agent over MCP, on standard input and output.
     Mcp {
         /// The pane the agent runs in, by its keeper's name. Defaults to `$NOEMA_ADE_PANE`.
@@ -61,7 +66,8 @@ pub enum Command {
         #[arg(long, value_name = "TEXT")]
         query: Option<String>,
     },
-    /// Find the sessions in which a phrase was said, by you or the agent.
+    /// Find the sessions in which a phrase was said. `session search` does as much.
+    #[command(hide = true)]
     Search {
         /// The phrase, in any case.
         text: String,

@@ -57,12 +57,43 @@ pub(crate) const PROGRAM: &str = "noema-ade";
 
 /// The name an agent knows ADE's tools by, as `mcp__ade__show`.
 pub const SERVER: &str = "ade";
-/// The commands of `noema-ade` that are ADE's tools, and its guide to them:
-/// the only ones a chat's agent runs without asking.
-pub const COMMANDS: [&str; 9] =
-    ["context", "show", "page", "visual", "recap", "preview", "pane", "session", "guide"];
-/// The skill that teaches an agent the tools, written beside the store.
+/// The commands of `noema-ade` a chat's agent runs without asking, each by
+/// its words: ADE's tools, and the commands that only read what ADE keeps.
+pub const COMMANDS: [&str; 23] = [
+    "context",
+    "show",
+    "page",
+    "visual",
+    "recap",
+    "guide",
+    "preview list",
+    "preview start",
+    "preview stop",
+    "preview logs",
+    "pane list",
+    "pane read",
+    "pane send",
+    "pane wait",
+    "session list",
+    "session read",
+    "session search",
+    "session wait",
+    "domain list",
+    "domain show",
+    "routine list",
+    "routine show",
+    "usage",
+];
+/// The skill that teaches an agent the tools, written beside the store: what
+/// every job needs, and a page for each job, read when the job comes.
 const SKILL: &str = include_str!("../../../skills/noema-ade/SKILL.md");
+const PAGES: [(&str, &str); 5] = [
+    ("preview", include_str!("../../../skills/noema-ade/references/preview.md")),
+    ("panes", include_str!("../../../skills/noema-ade/references/panes.md")),
+    ("sessions", include_str!("../../../skills/noema-ade/references/sessions.md")),
+    ("visual", include_str!("../../../skills/noema-ade/references/visual.md")),
+    ("organize", include_str!("../../../skills/noema-ade/references/organize.md")),
+];
 
 /// How long a call waits for a page to take it.
 const TAKEN: Duration = Duration::from_secs(5);
@@ -234,10 +265,16 @@ fn link_program(folder: &Path) -> Result<()> {
     symlink(&program, &link).with_context(|| format!("Link {}", link.display()))
 }
 
-/// The skill that teaches an agent the tools, as `noema-ade guide` prints it.
-#[must_use]
-pub fn guide() -> &'static str {
-    SKILL
+/// The skill that teaches an agent the tools, as `noema-ade guide` prints
+/// it, or the one of its pages named `page`.
+pub fn guide(page: Option<&str>) -> Result<&'static str> {
+    let Some(page) = page else { return Ok(SKILL) };
+    let named = page.trim_start_matches("references/").trim_end_matches(".md");
+    let found = PAGES.iter().find(|(name, _)| *name == named);
+    found.map(|(_, text)| *text).with_context(|| {
+        let pages: Vec<_> = PAGES.iter().map(|(name, _)| *name).collect();
+        format!("The guide has no page `{page}`; it has {}", pages.join(", "))
+    })
 }
 
 /// The skill beside the store at `store`, or the per-user one, and what it
@@ -262,16 +299,21 @@ fn described(skill: &str) -> String {
     folded.collect::<Vec<_>>().join(" ")
 }
 
-/// Writes the skill into `folder`, the store's, unless it holds it as it is.
+/// Writes the skill and its pages into `folder`, the store's, each unless
+/// the folder holds it as it is. Answers where the skill is.
 fn write_skill(folder: &Path) -> Result<PathBuf> {
-    let path = folder.join("skills/noema-ade/SKILL.md");
-    if fs::read_to_string(&path).is_ok_and(|kept| kept == SKILL) {
-        return Ok(path);
+    let skill = folder.join("skills/noema-ade");
+    let pages = PAGES.iter().map(|(name, text)| (format!("references/{name}.md"), *text));
+    for (name, text) in std::iter::once(("SKILL.md".to_owned(), SKILL)).chain(pages) {
+        let path = skill.join(name);
+        if fs::read_to_string(&path).is_ok_and(|kept| kept == text) {
+            continue;
+        }
+        let dir = path.parent().context("The skill's folder")?;
+        fs::create_dir_all(dir).with_context(|| format!("Make {}", dir.display()))?;
+        fs::write(&path, text).with_context(|| format!("Write {}", path.display()))?;
     }
-    let dir = path.parent().context("The skill's folder")?;
-    fs::create_dir_all(dir).with_context(|| format!("Make {}", dir.display()))?;
-    fs::write(&path, SKILL).with_context(|| format!("Write {}", path.display()))?;
-    Ok(path)
+    Ok(skill.join("SKILL.md"))
 }
 
 /// ADE's tools as an MCP server an agent starts: this very program, run as
@@ -290,8 +332,11 @@ pub(crate) fn server() -> Option<(String, [&'static str; 1])> {
 pub(crate) fn ours(command: &str) -> bool {
     let mut words = command.split_whitespace().filter(|word| *word != "--json");
     let program = words.next().unwrap_or_default();
+    let asked = words.collect::<Vec<_>>().join(" ");
     (program == PROGRAM || is_this(Path::new(program)))
-        && words.next().is_some_and(|word| COMMANDS.contains(&word))
+        && COMMANDS.iter().any(|own| {
+            asked.strip_prefix(own).is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+        })
         && !command.contains(['\n', ';', '&', '|', '`', '$', '<', '>', '(', ')'])
 }
 
@@ -362,17 +407,51 @@ mod tests {
     }
 
     #[test]
+    fn the_skill_names_each_of_its_pages_and_the_folder_holds_them() -> Result<()> {
+        let kept = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/noema-ade/references");
+        let mut files: Vec<_> = fs::read_dir(kept)?
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .collect();
+        files.sort();
+        let mut pages: Vec<_> = PAGES.iter().map(|(name, _)| format!("{name}.md")).collect();
+        pages.sort();
+        assert_eq!(files, pages);
+        for (name, text) in PAGES {
+            assert!(
+                SKILL.contains(&format!("| `{name}` |")),
+                "the skill's table leaves out {name}"
+            );
+            assert_eq!(guide(Some(name))?, text);
+            assert_eq!(guide(Some(&format!("references/{name}.md")))?, text);
+        }
+        let Err(missing) = guide(Some("rockets")) else { bail!("a page that is not there") };
+        assert!(missing.to_string().ends_with("it has preview, panes, sessions, visual, organize"));
+        let store = tempfile::tempdir()?;
+        let skill = write_skill(store.path())?;
+        assert_eq!(fs::read_to_string(&skill)?, SKILL);
+        assert_eq!(
+            fs::read_to_string(skill.with_file_name("references/panes.md"))?,
+            guide(Some("panes"))?
+        );
+        Ok(())
+    }
+
+    #[test]
     fn only_a_plain_run_of_ade_is_its_own() -> Result<()> {
         assert!(ours("noema-ade show notes.md --line 3"));
         assert!(ours("noema-ade --json pane list"));
         let this = env::current_exe()?;
         assert!(ours(&format!("{} session list", this.display())));
+        assert!(ours("noema-ade domain list"));
         let others = [
             "noema-ade show a; rm b",
             "noema-ade show $(cat x)",
             "noema-ade show a > b",
             "noema-ade routine add",
             "noema-ade domain delete Work",
+            "noema-ade domain",
+            "noema-ade showing",
+            "noema-ade monitor --host example.com",
             "noema-ade --store x.db pane list",
             "noema-ade",
             "/tmp/made/noema-ade pane list",

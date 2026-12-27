@@ -454,8 +454,10 @@ mod tests {
         let allowed = args.iter().find_map(|arg| arg.strip_prefix("--allowedTools="));
         assert!(allowed.is_some_and(|allowed| {
             allowed.starts_with("mcp__ade,Bash(noema-ade context:*),")
-                && allowed.contains(",Bash(noema-ade pane:*),")
+                && allowed.contains(",Bash(noema-ade pane send:*),")
+                && allowed.contains(",Bash(noema-ade domain list:*),")
                 && !allowed.contains("Bash(noema-ade:*)")
+                && !allowed.contains("Bash(noema-ade domain:*)")
         }));
     }
 

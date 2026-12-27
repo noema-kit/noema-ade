@@ -1,17 +1,20 @@
 // What agents ask of the window through `noema-ade`, from the panes it runs:
 // to show a file, the changes or a page in the side panel, to run the
-// servers `.claude/launch.json` names, and to read, type into and wait on
-// other panes. The core holds each call until the page takes it, and hands
-// the answer back; each answer's `text` is what the agent reads.
+// servers `.claude/launch.json` names, to read, type into and wait on other
+// panes, and to wait on another session's agent. The core holds each call
+// until the page takes it, and hands the answer back; each answer's `text`
+// is what the agent reads.
 
 import { shortPath } from "../shared/path";
 import { closeShown, openChanges, openPage, openTarget, sideMiddle, type Where } from "../side/side";
 import { isLocal, type Preset, presetsIn, startServer, whole } from "../side/web";
 import { AGENTS } from "./icons";
+import { waits } from "../terminal/status";
+import { moodOf } from "./moods";
 import { closePane, contextOf, serverIn, showPane } from "./panes";
 import { paneCall, realPaths, send } from "./requests";
 import { paneName } from "./sessions";
-import { type Pane, paned, panes, state, type TermPane } from "./state";
+import { keyOf, type Pane, paned, panes, state, type TermPane } from "./state";
 import { screenText } from "./terminal";
 
 /** A call waiting for the page: the tool, what it was given, and the pane of the agent that made it, by its keeper's name. */
@@ -153,6 +156,28 @@ const TOOLS: Record<string, (args: any, caller: Pane | null) => Promise<Reply>> 
     }
     const said = done ? (text ? `${text} shows` : "At its prompt") : pane.ended ? "It ended" : `Still waiting after ${timeout} s`;
     return { text: `${said}. Its last lines:\n${tail(pane, 20)}`, done, ended: pane.ended };
+  },
+
+  session_wait: async ({ session, timeout }, caller) => {
+    const pane = panes.find((open) => open.key === keyOf(session));
+    if (!pane) throw new Error("That session is open in no pane of ADE's window, so nothing tells when its agent is done. `session read` gives what it said");
+    if (pane === caller) throw new Error("That is your own session");
+    const until = Date.now() + timeout * 1000;
+    // As its mark in the lists tells it: at work, waiting for the person, or neither.
+    let mood = moodOf(pane, Date.now());
+    while (mood === "active" && Date.now() < until) {
+      await sleep(250);
+      mood = moodOf(pane, Date.now());
+    }
+    const told = pane.status.now;
+    const stands =
+      mood === "active" ? `Still at work after ${timeout} s`
+      : mood === "blocked" ? `It waits for the person (${waits(told!)})`
+      : mood === "ended" ? "Its agent has ended"
+      : told?.state === "error" ? "Its turn failed"
+      : told?.state === "done" ? "Its turn has ended"
+      : "It is not at work";
+    return { text: `${nameOf(pane)} · ${paneName(pane)}: ${stands}.`, done: mood !== "active", state: mood };
   },
 };
 

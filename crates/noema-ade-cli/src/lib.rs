@@ -26,7 +26,8 @@ use self::commands::{domains, mcp, monitor, routines, serve, sessions, usage};
 pub fn run(store: Option<&Path>, command: Command, json: bool) -> Result<()> {
     let map = || Map::at(store);
     match command {
-        tool @ (Command::Context
+        tool @ (Command::Guide { .. }
+        | Command::Context
         | Command::Show(_)
         | Command::Page(_)
         | Command::Visual(_)
@@ -44,14 +45,12 @@ pub fn run(store: Option<&Path>, command: Command, json: bool) -> Result<()> {
             }
             Ok(())
         }
-        Command::Guide => {
-            print!("{}", control::guide());
-            Ok(())
-        }
         Command::Sessions { unassigned, query } => {
             sessions::list(&map()?, unassigned, query.as_deref())
         }
-        Command::Search { text } => sessions::search(&map()?, &text),
+        Command::Search { text } => {
+            run(store, Command::Session(tools::SessionCommand::Search { text, limit: 20 }), json)
+        }
         Command::Open { what } => match Target::from_typed(&what, &std::env::current_dir()?) {
             Some(target) => target.show(),
             None => sessions::open(&map()?, &what),
