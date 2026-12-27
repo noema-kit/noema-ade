@@ -8,6 +8,9 @@ import { all, inView, key, newest, newShell, one, seed, side, sideAdd, sideClear
 
 before(seed);
 
+/** What has Python serve its folder on `port`. Its own `http.server` first looks up this machine's name, which can take longer than a case waits. */
+const serving = (port: number) => JSON.stringify(["-c", 'import http.server as h, socketserver as s, sys; s.TCPServer.allow_reuse_address = True; d = s.TCPServer((sys.argv[1], int(sys.argv[2])), h.SimpleHTTPRequestHandler); print("port", sys.argv[2], flush=True); d.serve_forever()', "127.0.0.1", String(port)]);
+
 test("Web shows the pages a pane serves: the port a program it started listens on, in a frame beside it", async () => {
   newShell();
   await until("a shell", () => panes.at(-1)?.id != null);
@@ -15,7 +18,7 @@ test("Web shows the pages a pane serves: the port a program it started listens o
   await until("the shell's prompt", () => screenText(0).includes("$"));
   // A server its folder's launch file names, as Claude's desktop app reads one, comments and all.
   const site = 20000 + Math.floor(Math.random() * 20000);
-  const launch = `{ /* the site */ "configurations": [{ "name": "site", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "${site}", "--bind", "127.0.0.1"], "port": ${site} }] }`;
+  const launch = `{ /* the site */ "configurations": [{ "name": "site", "runtimeExecutable": "python3", "runtimeArgs": ${serving(site)}, "port": ${site} }] }`;
   typeIn(pane.term.textarea!, `mkdir -p .claude && printf '%s' '${launch}' > .claude/launch.json\r`);
   typeIn(pane.term.textarea!, `python3 -c 'import http.server as h, socketserver as s; d=s.TCPServer(("127.0.0.1", 0), h.SimpleHTTPRequestHandler); print("serving", d.server_address[1], flush=True); d.serve_forever()'\r`);
   const port = (await until("the server's port", () => /serving (\d+)/.exec(screenText(0))))[1];
@@ -92,7 +95,7 @@ test("`noema-ade` in a pane shows a file in the pane's own panel, marks what it 
   await until("the shell's prompt", () => said().includes("$"));
   // The fixture repository, beside the store the pane's own `noema-ade` reaches ADE through.
   const site = 20000 + Math.floor(Math.random() * 20000);
-  const launch = `{ "configurations": [{ "name": "docs", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "${site}", "--bind", "127.0.0.1"], "port": ${site} }] }`;
+  const launch = `{ "configurations": [{ "name": "docs", "runtimeExecutable": "python3", "runtimeArgs": ${serving(site)}, "port": ${site} }] }`;
   typeIn(term.textarea!, `cd "$(dirname "$NOEMA_ADE_STORE")/repo" && mkdir -p .claude && printf '%s' '${launch}' > .claude/launch.json && noema-ade context\r`);
   await until("the pane's context", () => said().includes(`${pane.keeper} · shell`) && said().includes("docs (:"));
   expect(said().includes("The person is looking at this pane."), `context said:\n${said()}`);

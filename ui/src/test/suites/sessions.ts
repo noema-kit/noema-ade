@@ -68,6 +68,8 @@ test("the list's parts move by a drag and from their menu, and one taken out com
   const top = (id: "tree" | "routine-list") => $(id).getBoundingClientRect().top;
   // It glides to its place.
   await until("the routines above the domains", () => top("routine-list") < top("tree"));
+  // The click that ends a drag folds nothing. The next is a press of its own, which comes later.
+  await sleep(0);
 
   // A press that goes nowhere still folds a part.
   one(".fold", $("scheduled-head")).click();

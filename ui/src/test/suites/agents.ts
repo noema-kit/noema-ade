@@ -254,7 +254,8 @@ test("an Antigravity chat runs agy over ACP: a new agy takes the message one wit
   await until("its command", () => asked(chat)?.textContent!.startsWith("Allow Run · cat notes.txt?"));
   answer(chat, "Allow");
   // agy writes the turn to its transcript before it ends it, which closing the tab sooner would cut short.
-  await until("the turn's end", () => !asked(chat) && all(".reply", chat).at(-1)?.textContent!.endsWith("followed by alpha.") && one(".go", chat).title === "Send");
+  const reply = () => all(".reply", chat).at(-1)?.textContent ?? "";
+  await until(() => `the turn's end, its reply "${reply()}", its ask "${asked(chat)?.textContent ?? ""}" and its button ${one(".go", chat).title}`, () => !asked(chat) && reply().endsWith("followed by alpha.") && one(".go", chat).title === "Send");
   const did = all(".sum .did", chat).at(-1)!.textContent;
   expect(did === "Thought · read notes.txt · edited notes.txt · ran 1 command", `the agent's work was told as "${did}"`);
   expect(all(".you", chat).map((said) => said.textContent).join() === "Append alpha", "what was sent did not show once");

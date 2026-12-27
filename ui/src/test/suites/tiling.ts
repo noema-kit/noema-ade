@@ -21,10 +21,10 @@ test("a shell opens below a session, and its pane closes when the shell exits", 
   await until("the shell's answer", () => shell().includes("ade-42"));
   // A shell shows the colours its person chose, as a prompt's, as they are: no tone, and no text darkened to read.
   typeIn(input, "printf '\\033[38;5;254;48;5;146mlilac\\033[0m\\n'\r");
-  await until("the coloured word", () => shell().includes("lilac"));
   const term = (panes.find((pane) => !pane.key) as TermPane).term;
   const buffer = term.buffer.active;
-  const line = [...Array(buffer.length).keys()].map((row) => buffer.getLine(row)!).findLast((line) => line.translateToString(true) === "lilac")!;
+  // The command as typed holds the word too, so its own line is waited for.
+  const line = await until("the coloured word", () => [...Array(buffer.length).keys()].map((row) => buffer.getLine(row)!).findLast((line) => line.translateToString(true) === "lilac"));
   const cell = line.getCell(0)!;
   expect(document.documentElement.dataset.mode === "light", "the shell was not in light mode");
   expect(cell.isFgPalette() && cell.getFgColor() === 254 && cell.isBgPalette() && cell.getBgColor() === 146 && term.options.minimumContrastRatio === 1, "the shell's own colours were changed");

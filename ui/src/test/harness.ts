@@ -138,6 +138,11 @@ function prepare() {
   // while the next case aims at it.
   Element.prototype.setPointerCapture = () => {};
   map.still = true;
+  // A Mac may ask for less motion, as GitHub's do, which would stop the marks some cases watch.
+  for (const sheet of document.styleSheets) {
+    const rules = [...sheet.cssRules];
+    for (let at = rules.length - 1; at >= 0; at--) if ((rules[at] as CSSMediaRule).conditionText?.includes("prefers-reduced-motion")) sheet.deleteRule(at);
+  }
   // The window opens on someone's desk. Their own pointer, wheel and keys are
   // kept out of the page, so a stray move cannot disturb a case: a terminal
   // follows the mouse itself, apart from the pointer, and a tooltip takes the

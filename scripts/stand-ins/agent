@@ -6,7 +6,7 @@ case " $* " in *" stream-json "*) exec "$(dirname "$0")/chat/claude" "$@" ;; esa
 # ADE's tools, which unit tests check, are left out of what it says it was given.
 for arg; do
     shift
-    case "$skip$arg" in --mcp-config) skip=1 ;; 1*) skip= ;; --allowedTools=*) ;; *) set -- "$@" "$arg" ;; esac
+    case "$skip:$arg" in 1:*) skip= ;; :--mcp-config) skip=1 ;; :--allowedTools=*) ;; *) set -- "$@" "$arg" ;; esac
 done
 # As Claude Code does, it notes the session it runs, here always Alpha's.
 mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
