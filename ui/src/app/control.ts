@@ -1,20 +1,22 @@
 // What agents ask of the window through `noema-ade`, from the panes it runs:
 // to show a file, the changes or a page in the side panel, to run the
 // servers `.claude/launch.json` names, to read, type into and wait on other
-// panes, and to wait on another session's agent. The core holds each call
+// panes and open a shell, and to start, tell and wait on another session's
+// agent. The core holds each call
 // until the page takes it, and hands the answer back; each answer's `text`
 // is what the agent reads.
 
 import { shortPath } from "../shared/path";
 import { closeShown, openChanges, openPage, openTarget, sideMiddle, type Where } from "../side/side";
 import { isLocal, type Preset, presetsIn, startServer, whole } from "../side/web";
+import { showChat } from "./chats";
 import { AGENTS } from "./icons";
 import { waits } from "../terminal/status";
 import { moodOf } from "./moods";
-import { closePane, contextOf, serverIn, showPane } from "./panes";
+import { closePane, contextOf, openShell, serverIn, showPane, startSession } from "./panes";
 import { paneCall, realPaths, send } from "./requests";
 import { paneName } from "./sessions";
-import { keyOf, type Pane, paned, panes, state, type TermPane } from "./state";
+import { keyOf, type Pane, paned, panes, sessionByKey, state, type TermPane } from "./state";
 import { screenText } from "./terminal";
 
 /** A call waiting for the page: the tool, what it was given, and the pane of the agent that made it, by its keeper's name. */
@@ -158,6 +160,39 @@ const TOOLS: Record<string, (args: any, caller: Pane | null) => Promise<Reply>> 
     return { text: `${said}. Its last lines:\n${tail(pane, 20)}`, done, ended: pane.ended };
   },
 
+  pane_open: async ({ folder, name }, caller) => {
+    const pane = await behind(() => openShell(folder ?? caller?.folder, "tab", name ?? undefined, folder ? undefined : caller?.host));
+    if (!pane || pane.id === null) throw new Error("The shell did not start");
+    return { text: `Opened the shell ${nameOf(pane)} in ${shortPath(pane.folder ?? "~")}. Type into it with \`pane send ${nameOf(pane)}\`.`, pane: nameOf(pane) };
+  },
+
+  session_send: async ({ session, text }, caller) => {
+    const pane = panes.find((open) => open.key === keyOf(session)) as TermPane | undefined;
+    if (!pane) throw new Error("That session is open in no pane of ADE's window. The person opens it; `session start` starts a new one");
+    if (pane === caller) throw new Error("That is your own session");
+    if (pane.runs !== "chat" || !pane.chat || pane.elsewhere) throw new Error(`${nameOf(pane)} does not run as a chat here; only a chat takes what is told`);
+    const queued = !pane.chat.say(String(text));
+    return { text: `${nameOf(pane)} · ${paneName(pane)}: ${queued ? "at work, so it takes this when its turn ends" : "told"}. \`session wait ${session.id}\` tells when it is done.`, queued };
+  },
+
+  session_start: async ({ prompt, agent, folder, name }, caller) => {
+    const kind = agent ?? caller?.agent ?? "claude";
+    if (!(kind in AGENTS) || kind === "acp") throw new Error(`No agent \`${kind}\`; there are claude, codex and antigravity`);
+    const mine = sessionByKey(caller?.key);
+    const where = folder ?? mine?.folder ?? caller?.folder;
+    const domain = mine?.domains[0] ?? state.focus ?? state.snapshot.domains[0]?.id;
+    if (!where || domain === undefined) throw new Error("Give `--folder`: nothing tells where the new session works");
+    const before = new Set(panes);
+    await behind(() => startSession(domain, where, name ?? null, kind, { chat: true }));
+    const pane = panes.find((open) => !before.has(open)) as TermPane | undefined;
+    // Its chat may still be on its way.
+    if (pane) await showChat(pane, true);
+    if (!pane?.key || !pane.chat) throw new Error(`${AGENTS[kind as keyof typeof AGENTS]} did not start`);
+    pane.chat.say(String(prompt));
+    const id = pane.key.split("/")[1];
+    return { text: `Started ${AGENTS[kind as keyof typeof AGENTS]} in ${shortPath(where)} as the session ${id}. It runs on its own: \`session wait ${id}\` tells when its turn ends, and \`session read ${id}\` what it said.`, session: pane.key, pane: nameOf(pane) };
+  },
+
   session_wait: async ({ session, timeout }, caller) => {
     const pane = panes.find((open) => open.key === keyOf(session));
     if (!pane) throw new Error("That session is open in no pane of ADE's window, so nothing tells when its agent is done. `session read` gives what it said");
@@ -180,6 +215,14 @@ const TOOLS: Record<string, (args: any, caller: Pane | null) => Promise<Reply>> 
     return { text: `${nameOf(pane)} · ${paneName(pane)}: ${stands}.`, done: mood !== "active", state: mood };
   },
 };
+
+/** Opens what `open` opens, then brings back the pane the person looked at: a tab an agent opens is theirs to turn to. */
+async function behind<Opened>(open: () => Promise<Opened>) {
+  const front = state.active;
+  const opened = await open();
+  if (front && panes.includes(front)) showPane(front);
+  return opened;
+}
 
 /** Whether the person is looking at `pane`. */
 const looking = (pane: Pane) => paned() && state.active === pane;

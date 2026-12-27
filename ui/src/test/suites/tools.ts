@@ -1,7 +1,7 @@
 // What a pane's program asks of ADE: the pages it serves, and `noema-ade` in a pane.
 
-import { serverIn } from "../../app/panes";
-import { panes, screenText, state } from "../../main";
+import { serverIn, showPane } from "../../app/panes";
+import { panes, screenText, state, type TermPane } from "../../main";
 import { $ } from "../../shared/dom";
 import { before, expect, test, until } from "../harness";
 import { all, inView, key, newest, newShell, one, openChat, seed, side, sideAdd, sideClear, sideEditor, sideFront, sideFrontName, sideNames, snapshot, titles, typeIn, VIEW } from "../page";
@@ -97,7 +97,7 @@ test("`noema-ade` in a pane prints a page of its guide, finds the session that s
   typeIn(pane.term.textarea!, `noema-ade guide panes | head -1; noema-ade guide rockets; noema-ade session search "REPLAYED once"; noema-ade session wait ${titled("Beta").id}; echo "awaited $?"\r`);
   await until("their answers", () => /awaited \d/.test(said()));
   expect(said().includes("# Panes: shells and terminals"), `the guide's page read:\n${said()}`);
-  expect(flat().includes("The guide has no page `rockets`; it has preview, panes, sessions, visual, organize"), `a page that is not there said:\n${said()}`);
+  expect(flat().includes("The guide has no page `rockets`; it has preview, panes, sessions, workers, visual, organize"), `a page that is not there said:\n${said()}`);
   expect(flat().includes("It is [replayed once] per mount.") && said().includes(titled("Beta").id) && !said().includes(titled("Alpha").id), `the search said:\n${said()}`);
   expect(flat().includes("That session is open in no pane of ADE's window") && said().includes("awaited 1"), `a wait on a session no pane runs said:\n${said()}`);
   // One a pane runs is waited on until its agent rests, and answered with what it said last.
@@ -114,6 +114,50 @@ test("`noema-ade` in a pane prints a page of its guide, finds the session that s
   chat.status.take("state=done");
   one(".close", chat.tab).click();
   one(".close", pane.tab).click();
+  await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+});
+
+test("`noema-ade` in a pane opens a shell behind the pane in front and types into it, tells a session's chat, and starts a session on a task of its own", async () => {
+  newShell();
+  await until("a shell", () => panes.at(-1)?.id != null);
+  const pane = newest();
+  const said = () => screenText(pane);
+  const flat = () => said().replaceAll("\n", "");
+  await until("the shell's prompt", () => said().includes("$"));
+  const titled = (title: string) => state.snapshot.sessions.find((session) => session.title === title)!;
+  // The shell it opens takes a tab, and the person's pane stays in front.
+  typeIn(pane.term.textarea!, `noema-ade pane open --name helper; echo "opened $?"\r`);
+  await until("the shell opened", () => /opened \d/.test(said()));
+  const helper = panes.find((open) => open.name === "helper") as TermPane;
+  expect(helper?.shell && flat().includes(`Opened the shell ${helper.keeper}`) && said().includes("opened 0"), `opening a shell said:\n${said()}`);
+  expect(state.active === pane && !pane.node.hidden && helper.node.hidden, "the shell an agent opened took the front");
+  typeIn(pane.term.textarea!, `noema-ade pane send ${helper.keeper} "echo from-$((40 + 2))"\r`);
+  await until("the line typed there", () => screenText(helper).includes("from-42"));
+
+  // A session open as a chat takes what it is told as the person's own words; one no pane runs takes nothing.
+  typeIn(pane.term.textarea!, `clear; noema-ade session send ${titled("Beta").id} "Hello"; echo "refused $?"\r`);
+  await until("the refusal", () => /refused \d/.test(said()));
+  expect(flat().includes("That session is open in no pane of ADE's window") && said().includes("refused 1"), `telling a session no pane runs said:\n${said()}`);
+  const chat = await openChat(titled("Alpha"));
+  await until("its agent", () => chat.runs === "chat" && chat.id !== null);
+  const sent = () => all(".you", chat.chat!.node).map((you) => you.textContent);
+  typeIn(pane.term.textarea!, `clear; noema-ade session send ${titled("Alpha").id} "Think it over"; echo "told $?"\r`);
+  await until("the telling's answer", () => /told \d/.test(said()));
+  expect(flat().includes(`${chat.keeper} · Alpha: told.`) && said().includes("told 0"), `telling a session said:\n${said()}`);
+  await until("the words in its chat", () => sent().includes("Think it over"));
+  await until("its answer", () => all(".reply", chat.chat!.node).at(-1)?.textContent === "Thought it over.");
+
+  // A session it starts runs as a chat in a tab behind, told its task.
+  showPane(pane);
+  const before = panes.length;
+  typeIn(pane.term.textarea!, `clear; noema-ade session start --agent claude --name Worker "Think it over"; echo "started $?"\r`);
+  await until("the start's answer", () => /started \d/.test(said()), 20000);
+  const worker = panes.at(-1) as TermPane;
+  expect(panes.length === before + 1 && worker.runs === "chat" && flat().includes(`as the session ${worker.key!.split("/")[1]}`) && said().includes("started 0"), `starting a session said:\n${said()}`);
+  expect(state.active === pane, "the session an agent started took the front");
+  await until("its task in its chat", () => all(".you", worker.chat!.node).some((you) => you.textContent === "Think it over"));
+  await until("its answer", () => all(".reply", worker.chat!.node).at(-1)?.textContent === "Thought it over.");
+  for (const open of [worker, chat, helper, pane]) one(".close", open.tab).click();
   await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
 });
 

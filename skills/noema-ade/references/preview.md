@@ -8,8 +8,10 @@ the PNG and prints its path. After you change a page, look at it before
 saying it works, and fix what looks wrong. `show` with `url` is for the
 person; `page` is for you.
 
-- The screenshot is the top 1280×800 of the page. For what lies below it, or
-  to check wording, `text` gives the page's text instead.
+- The screenshot is the top 1280×800 of the page. `width` draws it in a
+  narrower window, as 390 for a phone: look at both when the layout changes
+  with the width. `height` takes a taller one for what lies below, and
+  `text` gives the page's text instead, to check wording.
 - A page that follows the system's colours has two faces: look at it again
   with `dark`.
 - Only pages on this Mac are drawn, as `localhost:3000/login`. If nothing

@@ -120,7 +120,7 @@ impl Sessions for Codex {
 
 /// The settings that give Codex ADE's tools, which it starts with only the
 /// variables it is told to hand down. They are ADE's own, so they run
-/// without asking.
+/// without asking, but for those of [`control::ASKING`].
 fn with_tools() -> Vec<String> {
     let Some((command, server)) = control::server() else { return Vec::new() };
     let key = format!("mcp_servers.{}", control::SERVER);
@@ -131,8 +131,13 @@ fn with_tools() -> Vec<String> {
         ("tool_timeout_sec", json!(300)),
         ("default_tools_approval_mode", json!("approve")),
     ];
+    // Those that ask follow how the person set Codex to approve.
+    let asking = control::ASKING
+        .map(|word| (format!("tools.{}.approval_mode", word.replace(' ', "_")), json!("auto")));
     settings
         .into_iter()
+        .map(|(name, value)| (name.to_owned(), value))
+        .chain(asking)
         .flat_map(|(name, value)| ["-c".into(), format!("{key}.{name}={value}")])
         .collect()
 }
@@ -428,6 +433,9 @@ mod tests {
         assert_eq!(&args[args.len() - 2..], ["resume", FIRST]);
         assert!(
             args.contains(&r#"mcp_servers.ade.default_tools_approval_mode="approve""#.to_owned())
+        );
+        assert!(
+            args.contains(&r#"mcp_servers.ade.tools.session_send.approval_mode="auto""#.to_owned())
         );
     }
 

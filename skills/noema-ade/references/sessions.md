@@ -1,4 +1,4 @@
-# Sessions: find, read and wait on other sessions
+# Sessions: find, read, start, tell and wait on other sessions
 
 ADE keeps the sessions of Claude Code, Codex and Antigravity together, so you
 can read another agent's work whichever vendor it came from.
@@ -8,6 +8,8 @@ noema-ade session list [--query TEXT] [--unassigned] [--limit N]
 noema-ade session search TEXT [--limit N]
 noema-ade session read ID [--turns N]
 noema-ade session wait ID [--timeout SECONDS]
+noema-ade session start PROMPT [--agent AGENT] [--folder DIR] [--name NAME]
+noema-ade session send ID TEXT
 ```
 
 A session is named by its ID; the first characters are enough.
@@ -45,4 +47,18 @@ last.
 - Only a session open in a pane of ADE's window can be waited on. Of another,
   read the record.
 
-ADE has no tool to start a session or to message one: the person does that.
+## Start one, tell one
+
+`session_start PROMPT` starts a new session as a chat, in a tab behind the
+pane the person looks at, and tells it the prompt. It is your own agent in
+your folder unless `agent` (`claude`, `codex`, `antigravity`) or `folder`
+says otherwise. `session_send ID TEXT` tells a session open as a chat
+something, as the person would type it; one at work takes it when its turn
+ends, and the answer says which.
+
+Both act with the person's authority in another session, so ADE approves
+neither by itself: the person may be asked each time. Tell a session only
+what the person would want it told. Never answer a question or a permission
+it asks of the person, and never tell it to approve one.
+
+To split a job over several sessions, read the page `workers` first.

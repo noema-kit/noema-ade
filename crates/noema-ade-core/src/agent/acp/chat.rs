@@ -519,9 +519,11 @@ impl Live {
         };
         events.extend(step);
         let options = params["options"].as_array().cloned().unwrap_or_default();
-        // A call of ADE's own tools, or of its program, is ADE's to allow.
+        // A call of ADE's own tools, or of its program, is ADE's to allow, but for those that act for the person elsewhere.
         let raw = &call["rawInput"];
-        if raw["ServerName"] == control::SERVER || control::ours(&input(raw)) {
+        let own = raw["ServerName"] == control::SERVER
+            && !control::asks(raw["ToolName"].as_str().unwrap_or_default());
+        if own || control::ours(&input(raw)) {
             return line(
                 &json!({ "jsonrpc": "2.0", "id": id, "result": { "outcome": allowed(&options, false) } }),
             );
@@ -1292,6 +1294,11 @@ mod tests {
                 json!({ "outcome": "selected", "optionId": "y" })
             );
         }
+        // A tool that acts in another session is the person's to allow.
+        let acts = json!({ "id": 10, "method": "session/request_permission", "params": { "toolCall": { "toolCallId": "c4", "kind": "other", "title": "ade", "rawInput": { "ServerName": "ade", "ToolName": "session_send" } }, "options": options } });
+        let (events, back) = live.take(&line(&acts));
+        assert!(events.iter().any(|event| matches!(event, Event::Ask(_))) && back.is_empty());
+        live.take(&line(&json!({ "method": "$/cancel_request", "params": { "requestId": 10 } })));
         // One the agent takes back is withdrawn, and its request answered as cancelled.
         let taken_back = json!({ "id": 9, "method": "session/request_permission", "params": { "toolCall": { "toolCallId": "c3", "kind": "execute", "title": "ls", "rawInput": { "command": "ls" } }, "options": options } });
         live.take(&line(&taken_back));

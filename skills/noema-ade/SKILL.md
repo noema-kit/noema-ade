@@ -1,6 +1,6 @@
 ---
 name: noema-ade
-description: Work inside Noema ADE, the window this session runs in. Use it to show the person a file at a line, your changes or a running page, to look at a page you changed as a screenshot, to draw a diagram or sketch in the chat, to end a turn with a recap and replies to choose from, to run and debug a project's dev server from `.claude/launch.json`, to run a command in a shell the person watches, to read or wait on another terminal pane, to find, read or wait on another Claude Code, Codex or Antigravity session, and to look up domains, routines and usage. Use this skill whenever the `ade` MCP tools or the `noema-ade` command are available, or `NOEMA_ADE_PANE` is set, even when the person does not mention ADE. Phrases like "show me", "does it look right", "sketch", "design", "run the site", "why won't the server start", "in that shell", "what did the other session do", "which session said" or "when it is done" call for it.
+description: Work inside Noema ADE, the window this session runs in. Use it to show the person a file at a line, your changes or a running page, to look at a page you changed as a screenshot, to draw a diagram or sketch in the chat, to end a turn with a recap and replies to choose from, to run and debug a project's dev server from `.claude/launch.json`, to run a command in a shell the person watches, to read or wait on another terminal pane, to find, read or wait on another Claude Code, Codex or Antigravity session, to start a session on part of a job or tell one something, and to look up domains, routines and usage. Use this skill whenever the `ade` MCP tools or the `noema-ade` command are available, or `NOEMA_ADE_PANE` is set, even when the person does not mention ADE. Phrases like "show me", "does it look right", "sketch", "design", "run the site", "why won't the server start", "in that shell", "what did the other session do", "which session said", "in parallel", "ask Codex to" or "when it is done" call for it.
 ---
 
 # Noema ADE
@@ -27,7 +27,8 @@ tool with `page`, or `noema-ade guide PAGE`. The pages are also the files
 | --- | --- |
 | Run, debug or stop a project's dev server; look at a page you changed | `preview` |
 | Run a command in a shell the person watches; read or wait on a terminal | `panes` |
-| Find, search, read or wait on another session, of any agent | `sessions` |
+| Find, search, read or wait on another session, of any agent; start one or tell one something | `sessions` |
+| Split a job over several sessions and gather their results | `workers` |
 | Draw a diagram, a sketch of an interface, a comparison or a chart in the chat | `visual` |
 | Name a session or file it under a domain; look up domains, routines and usage | `organize` |
 
@@ -45,13 +46,16 @@ you have them. Otherwise run `noema-ade`, which is on the `PATH` of every pane;
 | `show` | `noema-ade show PATH[:LINE]`, `--changes`, `--url URL` |
 | `recap` | `noema-ade recap RECAP --ask QUESTION --reply A --reply B` |
 | `visual` | `noema-ade visual CODE --title TITLE` |
-| `page` | `noema-ade page URL`, `--text`, `--dark` |
+| `page` | `noema-ade page URL`, `--text`, `--dark`, `--width W`, `--height H` |
 | `preview_list`, `preview_start`, `preview_stop`, `preview_logs` | `noema-ade preview list\|start NAME\|stop NAME\|logs NAME` |
-| `pane_list`, `pane_read`, `pane_send`, `pane_wait` | `noema-ade pane list\|read PANE\|send PANE TEXT\|wait PANE` |
+| `pane_list`, `pane_read`, `pane_send`, `pane_wait`, `pane_open` | `noema-ade pane list\|read PANE\|send PANE TEXT\|wait PANE\|open` |
 | `session_list`, `session_search`, `session_read`, `session_wait` | `noema-ade session list\|search TEXT\|read ID\|wait ID` |
+| `session_start`, `session_send` | `noema-ade session start PROMPT\|send ID TEXT` |
 
 ADE approves these tools without asking the person, as MCP calls or as bare
-commands run as `noema-ade`. A copy of the program elsewhere, and a command
+commands run as `noema-ade`, but `pane_open`, `session_start` and
+`session_send`, which act for the person elsewhere: for those the person
+may be asked. A copy of the program elsewhere, and a command
 that chains, pipes, redirects or substitutes, are other shell commands, so
 keep `noema-ade` calls bare.
 

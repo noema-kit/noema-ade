@@ -9,6 +9,7 @@ noema-ade pane list
 noema-ade pane read PANE [--lines N]
 noema-ade pane send PANE TEXT [--no-return]
 noema-ade pane wait PANE [--text TEXT] [--timeout SECONDS]
+noema-ade pane open [--folder DIR] [--name NAME]
 ```
 
 - `pane_read PANE` gives the last lines of a terminal. A chat pane has no
@@ -21,6 +22,11 @@ noema-ade pane wait PANE [--text TEXT] [--timeout SECONDS]
   rarely need a `pane_read` after it. A wait lasts at most 240 seconds. If it
   answers "Still waiting", wait again rather than sleeping. As a command, an
   unmet wait exits 1, so `noema-ade pane wait PANE && …` stops there.
+
+- `pane_open` opens a shell in a new tab behind the pane the person looks
+  at, in your folder unless `folder` names another, and answers its name.
+  ADE does not approve it by itself, so the person may be asked. Open one
+  when no idle shell fits; give it a `name` that says what it is for.
 
 A typical run in a shell the person opened: `pane_list` → `pane_send` →
 `pane_wait` → report what the last lines say.

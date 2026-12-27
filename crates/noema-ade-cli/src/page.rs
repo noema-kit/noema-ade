@@ -15,8 +15,6 @@ use serde_json::{Value, json};
 
 use crate::tools::Page;
 
-/// The size of the window the page is drawn in, in points.
-const SIZE: (u32, u32) = (1280, 800);
 /// How long a page may run its scripts before it is taken, in milliseconds.
 const SETTLE: u32 = 3000;
 /// The longest Chrome may take, in all.
@@ -37,7 +35,7 @@ pub fn look(page: &Page) -> Result<Value> {
         "--no-default-browser-check",
         "--mute-audio",
         &format!("--user-data-dir={}", profile.path().display()),
-        &format!("--window-size={},{}", SIZE.0, SIZE.1),
+        &format!("--window-size={},{}", page.width, page.height),
         &format!("--virtual-time-budget={SETTLE}"),
     ]);
     // A page that follows the system's colours is drawn as it shows there.
@@ -56,8 +54,12 @@ pub fn look(page: &Page) -> Result<Value> {
         bail!("Chrome drew no screenshot of {url}");
     }
     let drawn = if page.dark { ", drawn dark" } else { "" };
-    let text =
-        format!("A screenshot of {url}, {}×{}{drawn}, saved at {}", SIZE.0, SIZE.1, shot.display());
+    let text = format!(
+        "A screenshot of {url}, {}×{}{drawn}, saved at {}",
+        page.width,
+        page.height,
+        shot.display()
+    );
     Ok(json!({ "text": text, "url": url, "picture": shot }))
 }
 

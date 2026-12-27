@@ -84,13 +84,23 @@ pub const COMMANDS: [&str; 23] = [
     "routine show",
     "usage",
 ];
+/// The tools that act in another session or open a pane, with the person's
+/// authority: ADE approves none of them itself, so each agent asks or not as
+/// the person set it to.
+pub const ASKING: [&str; 3] = ["pane open", "session send", "session start"];
+
+/// Whether the tool `name`, as `session_send`, is one of [`ASKING`].
+pub(crate) fn asks(name: &str) -> bool {
+    ASKING.iter().any(|words| words.replace(' ', "_") == name)
+}
 /// The skill that teaches an agent the tools, written beside the store: what
 /// every job needs, and a page for each job, read when the job comes.
 const SKILL: &str = include_str!("../../../skills/noema-ade/SKILL.md");
-const PAGES: [(&str, &str); 5] = [
+const PAGES: [(&str, &str); 6] = [
     ("preview", include_str!("../../../skills/noema-ade/references/preview.md")),
     ("panes", include_str!("../../../skills/noema-ade/references/panes.md")),
     ("sessions", include_str!("../../../skills/noema-ade/references/sessions.md")),
+    ("workers", include_str!("../../../skills/noema-ade/references/workers.md")),
     ("visual", include_str!("../../../skills/noema-ade/references/visual.md")),
     ("organize", include_str!("../../../skills/noema-ade/references/organize.md")),
 ];
@@ -287,7 +297,7 @@ pub fn skill(store: Option<&Path>) -> Result<(PathBuf, String)> {
 
 /// The `description` in the front matter of `skill`, on its line or, folded,
 /// on the indented lines after it.
-fn described(skill: &str) -> String {
+pub(crate) fn described(skill: &str) -> String {
     let front = skill.split("---").nth(1).unwrap_or_default();
     let mut lines = front.lines().skip_while(|line| !line.starts_with("description:"));
     let first =
@@ -425,7 +435,11 @@ mod tests {
             assert_eq!(guide(Some(&format!("references/{name}.md")))?, text);
         }
         let Err(missing) = guide(Some("rockets")) else { bail!("a page that is not there") };
-        assert!(missing.to_string().ends_with("it has preview, panes, sessions, visual, organize"));
+        assert!(
+            missing
+                .to_string()
+                .ends_with("it has preview, panes, sessions, workers, visual, organize")
+        );
         let store = tempfile::tempdir()?;
         let skill = write_skill(store.path())?;
         assert_eq!(fs::read_to_string(&skill)?, SKILL);

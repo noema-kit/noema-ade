@@ -31,7 +31,8 @@ use crate::{
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 /// The tools that change more than what the window shows.
-const ACTING: [&str; 3] = ["preview_start", "preview_stop", "pane_send"];
+const ACTING: [&str; 6] =
+    ["preview_start", "preview_stop", "pane_send", "pane_open", "session_send", "session_start"];
 
 type Out = Arc<Mutex<io::Stdout>>;
 
@@ -296,8 +297,11 @@ mod tests {
     #[test]
     fn every_tool_is_described_by_its_command() {
         assert_eq!(list().len(), TOOLS.len());
-        // A chat runs each without asking, as one of ADE's own commands.
-        assert!(TOOLS.iter().all(|words| control::COMMANDS.contains(&words.join(" ").as_str())));
+        // A chat runs each without asking, as one of ADE's own commands, but those that act for the person elsewhere.
+        assert!(TOOLS.iter().all(|words| {
+            let name = words.join(" ");
+            control::COMMANDS.contains(&name.as_str()) != control::ASKING.contains(&name.as_str())
+        }));
         let show = tool("show");
         assert!(
             show["description"]
@@ -321,6 +325,8 @@ mod tests {
         assert_eq!(guide["inputSchema"]["properties"]["page"]["type"], "string");
         assert_eq!(guide["inputSchema"]["required"], json!([]));
         assert_eq!(tool("session_wait")["inputSchema"]["required"], json!(["session"]));
+        assert_eq!(tool("session_start")["inputSchema"]["required"], json!(["prompt"]));
+        assert_eq!(tool("session_send")["annotations"]["readOnlyHint"], false);
     }
 
     #[test]

@@ -137,8 +137,15 @@ fn with_tools() -> Vec<String> {
     let Some((command, args)) = control::server() else { return Vec::new() };
     let server = json!({ "type": "stdio", "command": command, "args": args, "alwaysLoad": true });
     let servers = json!({ "mcpServers": { control::SERVER: server } });
-    let commands = control::COMMANDS.map(|word| format!("Bash({} {word}:*)", control::PROGRAM));
-    let allowed = format!("--allowedTools=mcp__{},{}", control::SERVER, commands.join(","));
+    // Each by its name, as the server's own would allow those that ask too.
+    let allowed: Vec<_> = control::COMMANDS
+        .iter()
+        .flat_map(|word| {
+            let tool = format!("mcp__{}__{}", control::SERVER, word.replace(' ', "_"));
+            [tool, format!("Bash({} {word}:*)", control::PROGRAM)]
+        })
+        .collect();
+    let allowed = format!("--allowedTools={}", allowed.join(","));
     vec!["--mcp-config".into(), servers.to_string(), allowed]
 }
 
@@ -453,8 +460,12 @@ mod tests {
         // Only the tools' commands, never all of `noema-ade`.
         let allowed = args.iter().find_map(|arg| arg.strip_prefix("--allowedTools="));
         assert!(allowed.is_some_and(|allowed| {
-            allowed.starts_with("mcp__ade,Bash(noema-ade context:*),")
-                && allowed.contains(",Bash(noema-ade pane send:*),")
+            allowed.starts_with("mcp__ade__context,Bash(noema-ade context:*),")
+                && allowed.contains(",mcp__ade__pane_send,Bash(noema-ade pane send:*),")
+                // What acts in another session is the person's to allow.
+                && !allowed.contains("mcp__ade,")
+                && !allowed.contains("session_send")
+                && !allowed.contains("session start")
                 && allowed.contains(",Bash(noema-ade domain list:*),")
                 && !allowed.contains("Bash(noema-ade:*)")
                 && !allowed.contains("Bash(noema-ade domain:*)")

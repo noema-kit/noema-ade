@@ -96,8 +96,8 @@ export interface Chat {
   drop(paths: string[]): void;
   /** Notes the row at the top of the view, for the returned call to bring it back there once the pane moved or changed size. */
   hold(): () => void;
-  /** Sends `text` to the agent, once it is free. */
-  say(text: string): void;
+  /** Sends `text` to the agent, once it is free. Answers whether it went now. */
+  say(text: string): boolean;
   /** Starts its agent again once in sight, with what the person chose in it, as the agent ended at rest for a newer build of itself. */
   renew(): void;
 }
@@ -1948,9 +1948,13 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     draft: () => composer.text(),
     drop: (paths) => void (held || composer.drop(paths)),
     say(text) {
-      if (!working) return send({ text, pictures: [] });
-      queue.push({ text, pictures: [] });
-      drawFoot();
+      const now = !working;
+      if (now) send({ text, pictures: [] });
+      else {
+        queue.push({ text, pictures: [] });
+        drawFoot();
+      }
+      return now;
     },
     renew() {
       Object.assign(wanted, composer.chosen());
