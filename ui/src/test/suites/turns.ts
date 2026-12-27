@@ -3,7 +3,7 @@
 import { panes, screenText, send, type TermPane } from "../../main";
 import { $ } from "../../shared/dom";
 import type { PaneReply } from "../../shared/types";
-import { before, expect, sleep, test, until } from "../harness";
+import { before, expect, painted, sleep, test, until } from "../harness";
 import { all, answer, asked, carryTo, centre, clickDomain, inView, leaf, leaves, newest, newShell, one, onScreen, pointer, row, seed, sideAdd, sideClear, sideNames, tell, VIEW } from "../page";
 
 before(seed);
@@ -76,10 +76,13 @@ test("a chat carried beside another pane keeps its place, and its diagram keeps 
   expect(!asked.some((body) => body.includes('"before"')), "a hidden chat read the turns before");
   // The diagram is in earlier turns, which come as the reader scrolls up.
   scroll.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
-  const svg = await until("the diagram", () => {
+  const svg = await until("the diagram", async () => {
     const found = pane.chat!.node.querySelector<SVGSVGElement>(".diagram svg");
-    if (!found) scroll.scrollTop = Math.max(0, scroll.scrollTop - 600);
-    return found;
+    if (found) return found;
+    // A reader goes up no faster than the page shows it: a chat fills in the replies near its view at each frame, and none the view has passed.
+    scroll.scrollTop = Math.max(0, scroll.scrollTop - 600);
+    await painted();
+    return null;
   }, 15000);
   // Rows far from the view are out of the page's layout, as the diagram's may be by now: the view goes to their group first.
   svg.closest(".rows")!.scrollIntoView({ block: "center" });
