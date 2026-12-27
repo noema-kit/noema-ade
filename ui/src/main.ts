@@ -21,10 +21,12 @@ import { run } from "./app/snapshot";
 import { openStarter } from "./app/starter";
 import { choices, type ListName, map, type Opening, panes, sessionByKey, state, type TermPane } from "./app/state";
 import { arrange, toggleDock } from "./app/tiling";
-import { toast } from "./app/toast";
+import { complain, toast } from "./app/toast";
 import { fit, pickList, setWidth, show, showList, toggleMap, toggleMonitor, ZOOMS, zoomTo } from "./app/views";
 import { restyleMonitor, setupMonitor, watchHost } from "./monitor/monitor";
 import { setupAgents } from "./settings/agents";
+import { setupServers } from "./settings/servers";
+import { setupSkills } from "./settings/skills";
 import { listedHosts, setupHosts } from "./settings/hosts";
 import { setupProfile } from "./settings/profile";
 import { closeSettings, openSettings, setupSettings } from "./settings/settings";
@@ -34,7 +36,7 @@ import { $, composing, keep, kept, targetOf } from "./shared/dom";
 import { label as labelKeys } from "./shared/keys";
 import { steadyMotion } from "./shared/motion";
 import "./shared/tip";
-import type { FilesReply, HostsReply, Target } from "./shared/types";
+import type { FilesReply, HostsReply, Skill, Target } from "./shared/types";
 import { openTarget, restoreSide, setupSide, sideCarry } from "./side/side";
 
 /** Each list's sign on the rail. */
@@ -164,6 +166,13 @@ setupAgents({
   icon,
   mark: () => agentMark("acp"),
 });
+setupServers({ keep: (servers) => run("set_servers", { servers }), icon });
+setupSkills({
+  ask: (command, args) => send<Skill[]>("skills", { command, args }).catch((error) => (complain(error), null)),
+  open: (path) => (closeSettings(), openTarget(path, null, null, true)),
+  icon,
+  names: AGENTS,
+});
 setupHosts({
   ask: (command, args) => send<HostsReply>("hosts", { command, args }),
   keep: (command, args) => run(command, args),
@@ -219,6 +228,7 @@ setupSide({
   context: (pane) => contextOf(numbered(pane)),
   // A pane on a host works in no folder of this Mac, so it has no panel of its own.
   activePane: () => (state.active?.host ? null : (state.active?.serial ?? null)),
+  filled: (pane) => (numbered(pane) as TermPane | null)?.fill,
   async served(pane) {
     const id = numbered(pane)?.id;
     return id == null ? [] : ((await paneCall("served", { pane: id })).ports ?? []);

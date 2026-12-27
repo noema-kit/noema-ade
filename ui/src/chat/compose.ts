@@ -10,7 +10,7 @@
 // through what the person said in the session, as a shell's history, and
 // ⇧⇥ turns to the agent's next mode.
 
-import { button, el, keep, kept, targetOf } from "../shared/dom";
+import { button, el, keep, kept, targetOf, tokens } from "../shared/dom";
 import { fileIcon } from "../shared/file-icons";
 import { closeMenu, menu, menuItem, menuRule } from "../shared/menu";
 import { nameOf, parentOf, score } from "../shared/path";
@@ -45,6 +45,8 @@ export interface ComposerLent {
   limits?(fresh: boolean): Promise<Plan | null>;
   /** Shows every agent's usage, in Settings. */
   usage?(): void;
+  /** Shows what fills the context, beside the chat. */
+  context?(): void;
 }
 
 export interface Composer {
@@ -77,7 +79,6 @@ const LISTED = 50; // The most files a list offers. An agent's commands are all 
 const NAMES_FOR = 10_000; // How long the names of every file are trusted, in milliseconds.
 const ROUND = 2 * Math.PI * 6; // The usage ring's length.
 /** A count of tokens, short, as `128K`. */
-const tokens = new Intl.NumberFormat("en", { notation: "compact" }).format;
 
 /** What each agent last told, by `commands-` or `settings-` and its name. */
 const known = new Map<string, unknown[]>();
@@ -399,7 +400,13 @@ export function makeComposer(lent: ComposerLent): Composer {
   function drawQuotas() {
     if (!quotas?.isConnected) return void (quotas = null);
     const rows = plan?.limits.map((limit) => quotaRow(limit.name, limit.resets ? `Resets ${resetsAt(limit.resets)}` : "Starts with your first message", limit.used)) ?? [];
-    if (context) rows.push(quotaRow("Context", `${tokens(context.used)} of ${tokens(context.window)} tokens`, (context.used / context.window) * 100));
+    if (context) {
+      const row = quotaRow("Context", `${tokens(context.used)} of ${tokens(context.window)} tokens`, (context.used / context.window) * 100);
+      // What fills it shows beside the chat.
+      if (lent.context) row.addEventListener("click", () => (closeMenu(), lent.context!()));
+      row.classList.toggle("opens", Boolean(lent.context));
+      rows.push(row);
+    }
     quotas.replaceChildren(...(rows.length ? rows : [quiet(asking || plan === undefined ? "Checking…" : "No limits reported yet")]));
   }
 

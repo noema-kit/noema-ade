@@ -32,6 +32,7 @@ use super::{
 use crate::{
     agent::records::{self, Kept},
     control,
+    mcp::{self, Server},
     model::{Session, SessionKey, folder, session::unix_seconds},
 };
 
@@ -105,24 +106,36 @@ impl Sessions for Codex {
 
     /// Codex's app server, which is told which session to resume or start
     /// once it runs.
-    fn as_chat(&self, launch: Launch) -> Launch {
+    fn as_chat(&self, launch: Launch, servers: &[Server]) -> Launch {
         let mut args = vec!["app-server".to_owned()];
-        args.extend(with_tools());
+        args.extend(with_tools(servers));
         Launch { args, ..launch }
     }
 
     /// Its own interface, with ADE's tools as a chat has them.
-    fn for_pane(&self, mut launch: Launch, _light: bool) -> Launch {
-        launch.args.splice(0..0, with_tools());
+    fn for_pane(&self, mut launch: Launch, _light: bool, servers: &[Server]) -> Launch {
+        launch.args.splice(0..0, with_tools(servers));
         launch
     }
 }
 
 /// The settings that give Codex ADE's tools, which it starts with only the
-/// variables it is told to hand down. They are ADE's own, so they run
-/// without asking, but for those of [`control::ASKING`].
-fn with_tools() -> Vec<String> {
+/// variables it is told to hand down, and `listed`, the servers of Settings.
+/// ADE's tools are its own, so they run without asking, but for those of
+/// [`control::ASKING`]. A listed server Codex's own settings name is left to
+/// them: a command over an address there, or the other way, would be neither.
+fn with_tools(listed: &[Server]) -> Vec<String> {
     let Some((command, server)) = control::server() else { return Vec::new() };
+    let own = home().ok().and_then(|home| std::fs::read_to_string(home.join("config.toml")).ok());
+    let own = own.unwrap_or_default();
+    let listed = mcp::on(listed).filter(|server| !serves(&own, &server.name)).flat_map(|server| {
+        let key = |name: &str| format!("mcp_servers.{}.{name}", server.name);
+        if let Some(url) = server.url() {
+            return vec![(key("url"), json!(url))];
+        }
+        let (command, args) = server.command();
+        vec![(key("command"), json!(command)), (key("args"), json!(args))]
+    });
     let key = format!("mcp_servers.{}", control::SERVER);
     let settings = [
         ("command", json!(command)),
@@ -138,8 +151,20 @@ fn with_tools() -> Vec<String> {
         .into_iter()
         .map(|(name, value)| (name.to_owned(), value))
         .chain(asking)
-        .flat_map(|(name, value)| ["-c".into(), format!("{key}.{name}={value}")])
+        .map(|(name, value)| (format!("{key}.{name}"), value))
+        .chain(listed)
+        .flat_map(|(name, value)| ["-c".into(), format!("{name}={value}")])
         .collect()
+}
+
+/// Whether `config`, Codex's own settings, has an MCP server called `name`.
+fn serves(config: &str, name: &str) -> bool {
+    let tables = [format!("[mcp_servers.{name}"), format!("[mcp_servers.\"{name}\"")];
+    config.lines().map(str::trim_start).any(|line| {
+        tables.iter().any(|table| {
+            line.strip_prefix(table.as_str()).is_some_and(|rest| rest.starts_with([']', '.']))
+        })
+    })
 }
 
 /// Codex's own folder: `$CODEX_HOME`, else `~/.codex`.
@@ -429,8 +454,24 @@ mod tests {
             folder: "/work".into(),
             env: Vec::new(),
         };
-        let args = Codex.for_pane(launch, true).args;
+        let server =
+            |name: &str, run: &str| Server { name: name.into(), run: run.into(), on: true };
+        let listed =
+            [server("ade-listed", "docs-mcp"), server("ade-far", "https://example.com/mcp")];
+        let args = Codex.for_pane(launch, true, &listed).args;
         assert_eq!(&args[args.len() - 2..], ["resume", FIRST]);
+        // The servers of Settings come beside ADE's own, as a command or an address.
+        for setting in [
+            r#"mcp_servers.ade-listed.command="/bin/sh""#,
+            r#"mcp_servers.ade-listed.args=["-c","docs-mcp"]"#,
+            r#"mcp_servers.ade-far.url="https://example.com/mcp""#,
+        ] {
+            assert!(args.contains(&setting.to_owned()), "{setting} in {args:?}");
+        }
+        // One Codex's own settings name is left to them.
+        let own = "[mcp_servers.docs]\nurl = \"x\"\n  [mcp_servers.\"far\".http_headers]\n[mcp_servers.docs2]";
+        assert!(serves(own, "docs") && serves(own, "far") && serves(own, "docs2"));
+        assert!(!serves(own, "doc") && !serves(own, "http_headers"));
         assert!(
             args.contains(&r#"mcp_servers.ade.default_tools_approval_mode="approve""#.to_owned())
         );

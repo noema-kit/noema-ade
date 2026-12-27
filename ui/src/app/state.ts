@@ -11,7 +11,7 @@ import type { IMarker, Terminal } from "@xterm/xterm";
 import type { Chat } from "../chat/chat";
 import { MapView } from "../map/map";
 import { $, kept } from "../shared/dom";
-import type { Agent, ChatEvent, DomainId, PaneId, SessionKey, Snapshot } from "../shared/types";
+import type { Agent, ChatEvent, ChatFill, DomainId, PaneId, SessionKey, Snapshot } from "../shared/types";
 import type { Status } from "../terminal/status";
 import type { Tone } from "../terminal/turn";
 import type { Tile } from "./tiling";
@@ -103,6 +103,7 @@ export interface TermPane extends Pane {
   reads?: boolean; // Whether the chat shows in place of the terminal.
   handing?: boolean; // Whether its terminal, turned to while the chat's agent worked, takes the session once that agent is done.
   early?: ChatEvent[]; // What its chat's agent told before the chat was there to take it.
+  fill?: ChatFill; // How full its chat's context is, as its agent last told.
   modelless?: boolean; // Whether its chat's Antigravity opened a session without models, which starts it afresh for the next message.
   draft?: string; // What was typed in its chat when ADE last stopped.
   wanted?: Record<string, string>; // What a fork's agent is to run with: what the chat it came from ran with.
@@ -144,7 +145,7 @@ export type Part = (typeof PARTS)[number];
 
 export const map = new MapView($("map"));
 
-const NOTHING: Drawn = { domains: [], links: [], sessions: [], missing: [], waiting: [], panes: { open: [], layout: null }, hosts: [], agents: [], routines: [] };
+const NOTHING: Drawn = { domains: [], links: [], sessions: [], missing: [], waiting: [], panes: { open: [], layout: null }, hosts: [], agents: [], servers: [], routines: [] };
 
 export const state = {
   snapshot: NOTHING,

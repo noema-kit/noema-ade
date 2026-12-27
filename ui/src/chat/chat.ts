@@ -21,6 +21,8 @@ export interface ChatLent {
   limits?(fresh: boolean): Promise<Plan | null>;
   /** Shows every agent's usage, in Settings. */
   usage?(): void;
+  /** Shows what fills the context, beside the chat. */
+  context?(): void;
   /** The agent's mark, as the session's tab shows it. */
   mark(): SVGElement;
   /** Reads the session's record: its end, what lies before a place, or what came since one. */
@@ -322,6 +324,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     tell: lent.tell,
     limits: lent.limits,
     usage: lent.usage,
+    context: lent.context,
   });
   const foot = el("div", { className: "foot" }, el("div", { className: "dock" }, listed, asking, waiting), composer.node);
   // Away from the end, a button goes back to it, marked once something new has come.

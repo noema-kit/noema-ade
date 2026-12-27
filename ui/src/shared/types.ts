@@ -9,6 +9,20 @@ export interface Named {
   name: string;
   command: string;
 }
+/** A skill on this Mac: ADE's own, of no agent, or one in an agent's folder of skills, where a lent one is a link. */
+export interface Skill {
+  agent: Agent | null;
+  name: string;
+  description: string;
+  folder: string;
+  link?: string;
+}
+/** An MCP server listed in Settings: what runs it is a command or an address, and every agent is handed it while it is on. */
+export interface Server {
+  name: string;
+  run: string;
+  on: boolean;
+}
 export type DomainId = number;
 export type PaneId = number;
 
@@ -102,6 +116,8 @@ export interface Snapshot {
   hosts: Host[];
   /** The agents named in Settings. */
   agents: Named[];
+  /** The MCP servers listed in Settings. */
+  servers: Server[];
   /** The routines, by name. */
   routines: Routine[];
 }
@@ -507,8 +523,24 @@ export interface ChatCommand {
 export interface ChatFacts {
   settings?: ChatSetting[];
   commands?: ChatCommand[];
-  context?: { used: number; window: number }; // How full its context is, in tokens.
+  context?: ChatFill;
   jobs?: ChatJob[]; // What it runs in the background, every one told.
+}
+
+/** How full an agent's context is, in tokens, and where the agent tells, what takes it and what it loaded. */
+export interface ChatFill {
+  used: number;
+  window: number;
+  parts?: { name: string; tokens: number }[]; // By the agent's own names.
+  loaded?: Loaded[];
+}
+
+/** Something an agent loaded into its context: a memory file, a skill, a server's tools or an agent. */
+export interface Loaded {
+  kind: "memory" | "skill" | "server" | "agent";
+  name: string;
+  path?: string; // The file it was read from.
+  tokens: number;
 }
 
 /** Work an agent runs in the background, which the person may stop. */

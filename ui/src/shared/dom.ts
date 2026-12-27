@@ -26,6 +26,8 @@ interface Parts {
   "host-password": HTMLInputElement;
   "agent-name": HTMLInputElement;
   "agent-command": HTMLInputElement;
+  "server-name": HTMLInputElement;
+  "server-run": HTMLInputElement;
   "routine-name": HTMLInputElement;
   "routine-folder": HTMLInputElement;
   "routine-minute": HTMLInputElement;
@@ -85,6 +87,9 @@ export function svg(tag: string, attributes: Record<string, string | number> = {
 export function hold(node: Element, ...children: Child[]) {
   node.replaceChildren(...(children.filter(Boolean) as (Node | string)[]));
 }
+
+/** A count of tokens as it is written: 29K, 1M. */
+export const tokens = new Intl.NumberFormat("en", { notation: "compact" }).format;
 
 /** A row of a list that `fillRows` keeps: what it shows, and how it is brought up to date. */
 export type Row = HTMLElement & { shows?: string; mark?: () => void };

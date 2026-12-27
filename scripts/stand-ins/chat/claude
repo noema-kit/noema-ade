@@ -8,7 +8,7 @@
 # and names the model and mode it runs with then. Told of a plan, it first
 # makes a task list, starts work in the background and offers a command to
 # run. Told to serve a preview, it opens one in the desktop app's browser.
-# It tells how full its context is, stops its background work and puts
+# It tells how full its context is and what it loaded, stops its background work and puts
 # files back when asked. On a host its stand-in `ssh` reached, it also keeps
 # the session's record there, as Claude Code does, from `claude-record.jsonl`.
 kept="$(dirname "$0")/claude.jsonl"
@@ -47,7 +47,7 @@ asked() {
             answer "$id" null
             ;;
         *'"get_context_usage"'*)
-            answer "$id" '{"categories":[{"name":"System prompt","tokens":3800,"kind":"used"},{"name":"Messages","tokens":'$((turns * 1200 + 10))',"kind":"used"},{"name":"Free space","tokens":150000,"kind":"free"}],"totalTokens":'$((turns * 1200 + 3810))',"maxTokens":200000}'
+            answer "$id" '{"categories":[{"name":"System prompt","tokens":3800,"kind":"used"},{"name":"Messages","tokens":'$((turns * 1200 + 10))',"kind":"used"},{"name":"Free space","tokens":150000,"kind":"free"}],"totalTokens":'$((turns * 1200 + 3810))',"maxTokens":200000,"memoryFiles":[{"path":"'"${CLAUDE_CONFIG_DIR:-$PWD}"'/CLAUDE.md","type":"User","tokens":420}],"mcpTools":[{"name":"show","serverName":"ade","tokens":300},{"name":"page","serverName":"ade","tokens":250}],"agents":[{"agentType":"Explore","source":"built-in","tokens":40}],"skills":{"totalSkills":1,"includedSkills":1,"tokens":60,"skillFrontmatter":[{"name":"review","source":"userSettings","tokens":60}]}}'
             ;;
         *'"stop_task"'*)
             answer "$id" null

@@ -421,6 +421,12 @@
         <button type="button" data-page="agents">
           <svg viewBox="0 0 16 16"><path d="M3 4.5h10a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H8.5L5.5 14v-2.5H3a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z"/></svg>Agents
         </button>
+        <button type="button" data-page="servers">
+          <svg viewBox="0 0 16 16"><path d="M6 2v3M10 2v3M4.5 5h7v2.5a3.5 3.5 0 0 1-7 0zM8 11v3"/></svg>MCP
+        </button>
+        <button type="button" data-page="skills">
+          <svg viewBox="0 0 16 16"><path d="M8 2l1.6 3.5L13 6l-2.5 2.4.6 3.6L8 10.3 4.9 12l.6-3.6L3 6l3.4-.5z"/></svg>Skills
+        </button>
         <button type="button" data-page="usage">
           <svg viewBox="0 0 16 16"><path d="M2.5 13.5h11M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Usage
         </button>
@@ -629,6 +635,28 @@
               <button id="agent-cancel" type="button">Cancel</button>
             </div>
           </fieldset>
+        </section>
+
+        <section data-page="servers" aria-label="MCP" hidden>
+          <ul id="servers-table" class="hosts"></ul>
+          <p id="servers-none" class="note">MCP servers every agent is handed as it starts.</p>
+          <div class="actions">
+            <button id="server-new" type="button">Add server</button>
+          </div>
+          <fieldset id="server-form" hidden>
+            <h4 id="server-form-title"></h4>
+            <label>Name<input id="server-name" placeholder="docs" autocomplete="off" spellcheck="false"></label>
+            <label>Runs<input id="server-run" placeholder="A command, or https://…" autocomplete="off" spellcheck="false"></label>
+            <div class="actions">
+              <button id="server-save" type="button" class="primary">Save</button>
+              <button id="server-cancel" type="button">Cancel</button>
+            </div>
+          </fieldset>
+        </section>
+
+        <section data-page="skills" aria-label="Skills" hidden>
+          <div id="skills-list"></div>
+          <p id="skills-none" class="note">No agent has a skill yet.</p>
         </section>
 
         <section data-page="about" aria-label="About">

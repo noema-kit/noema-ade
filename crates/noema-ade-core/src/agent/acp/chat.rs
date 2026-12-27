@@ -39,7 +39,7 @@ use crate::chat::{
     Picture, Question, Row, Said, Setting, State, Step, Task, Turn, asked, clipped, diff, line,
     now, request_id, word,
 };
-use crate::control;
+use crate::{control, mcp, mcp::Server};
 
 /// Reads what an agent tells of a session, an update at a time.
 struct Decoder {
@@ -96,7 +96,7 @@ impl Decoder {
                 else {
                     return Vec::new();
                 };
-                let context = Some(Fill { used, window });
+                let context = Some(Fill { used, window, ..Fill::default() });
                 vec![Event::Facts(Facts { context, ..Facts::default() })]
             }
             _ => Vec::new(),
@@ -224,15 +224,14 @@ impl Decoder {
     }
 }
 
-/// ADE's tools, for the agent to start beside the person's own servers. It
-/// hands them its own variables, the pane's among them.
-fn servers() -> Value {
-    control::server().map_or_else(
-        || json!([]),
-        |(command, args)| {
-            json!([{ "name": control::SERVER, "command": command, "args": args, "env": [] }])
-        },
-    )
+/// ADE's tools and `listed`, the servers of Settings, for the agent to start
+/// beside its own servers. It hands them its own variables, the pane's among
+/// them.
+fn servers(listed: &[Server]) -> Value {
+    let ours = control::server().map(|(command, args)| {
+        json!({ "name": control::SERVER, "command": command, "args": args, "env": [] })
+    });
+    ours.into_iter().chain(listed.iter().map(Server::for_acp)).collect()
 }
 
 /// What kind of work a tool call of ACP's `kind` is.
@@ -340,6 +339,9 @@ pub struct Live {
     models: Value,
     /// Counts requests, so that each has its own ID.
     asked: u64,
+    /// The MCP servers listed in Settings that are on: once the agent said
+    /// what it takes, without those reached over HTTP where it takes none.
+    listed: Vec<Server>,
 }
 
 impl Live {
@@ -368,6 +370,7 @@ impl Live {
             modes: Value::Null,
             models: Value::Null,
             asked: 0,
+            listed: Vec::new(),
         }
     }
 
@@ -415,7 +418,7 @@ impl Live {
         // A new session without models gives way to another, which the prompt waits for.
         let reopen = if self.opened == Opened::Ready && self.modelless() {
             self.opened = Opened::Not;
-            let params = json!({ "cwd": self.folder, "mcpServers": servers() });
+            let params = json!({ "cwd": self.folder, "mcpServers": servers(&self.listed) });
             self.request("session/new", "session", &params)
         } else {
             String::new()
@@ -638,7 +641,10 @@ impl Live {
     /// Opens the session, as far as the agent can: resumed where ADE reads
     /// its record, else loaded, which replays it; or a new one.
     fn open(&mut self, can: &Value, events: &mut Vec<Event>) -> String {
-        let params = json!({ "cwd": self.folder, "mcpServers": servers() });
+        if can["mcpCapabilities"]["http"] != true {
+            self.listed.retain(|server| server.url().is_none());
+        }
+        let params = json!({ "cwd": self.folder, "mcpServers": servers(&self.listed) });
         let Some(id) = self.session.clone() else {
             return self.request("session/new", "session", &params);
         };
@@ -972,6 +978,10 @@ fn asked_of(step: &Step) -> (String, String) {
 }
 
 impl Driver for Live {
+    fn serve(&mut self, servers: &[Server]) {
+        self.listed = mcp::on(servers).cloned().collect();
+    }
+
     /// An agent found running again was greeted before, and has nothing more to say of itself.
     fn hello(&mut self) -> String {
         if self.opened == Opened::Ready {
@@ -1177,7 +1187,7 @@ mod tests {
         let opened = frames(&back)?;
         assert_eq!(
             (opened[0]["method"].as_str(), &opened[0]["params"]),
-            (Some("session/new"), &json!({ "cwd": "/work/demo", "mcpServers": servers() }))
+            (Some("session/new"), &json!({ "cwd": "/work/demo", "mcpServers": servers(&[]) }))
         );
         // A prompt sent before the session is ready waits for it.
         assert_eq!(live.send("Append alpha", &[]).0, "");
@@ -1253,6 +1263,34 @@ mod tests {
             _ => None,
         });
         assert_eq!(context, Some(10444));
+        Ok(())
+    }
+
+    #[test]
+    fn a_session_opens_with_the_servers_of_settings_one_over_http_where_the_agent_takes_those()
+    -> Result<()> {
+        let server = |name: &str, run: &str, on| Server { name: name.into(), run: run.into(), on };
+        let listed = [
+            server("docs", "docs-mcp --all", true),
+            server("far", "https://example.com/mcp", true),
+            server("off", "x", false),
+        ];
+        for http in [false, true] {
+            let mut live = Live::new(Agent::Acp, None, Path::new("/work"));
+            live.serve(&listed);
+            let hello = frames(&live.hello())?;
+            let can = json!({ "mcpCapabilities": { "http": http } });
+            let (_, back) = live.take(&line(
+                &json!({ "id": hello[0]["id"], "result": { "agentCapabilities": can } }),
+            ));
+            let opened = frames(&back)?;
+            let handed = opened[0]["params"]["mcpServers"].as_array().context("the servers")?;
+            let names: Vec<_> =
+                handed.iter().filter_map(|server| server["name"].as_str()).collect();
+            let all = if http { vec!["ade", "docs", "far"] } else { vec!["ade", "docs"] };
+            assert_eq!(names, all);
+            assert_eq!(handed[1]["args"], json!(["-c", "docs-mcp --all"]));
+        }
         Ok(())
     }
 

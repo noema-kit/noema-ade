@@ -5,6 +5,7 @@ use serde::Deserialize;
 use crate::{
     agent::acp::Named,
     host::{Host, Secret},
+    mcp::Server,
     model::{DomainId, SessionKey},
     routine::Routine,
     store::{Appearance, OpenPanes, Profile, Shortcuts},
@@ -105,6 +106,11 @@ pub enum Request {
     /// Keep these as the agents named in Settings, in place of those before.
     SetAgents {
         agents: Vec<Named>,
+    },
+    /// Keep these as the MCP servers listed in Settings, in place of those
+    /// before.
+    SetServers {
+        servers: Vec<Server>,
     },
     /// Keep a routine, a new one when its ID is 0. Its schedule counts from now.
     SaveRoutine {

@@ -14,7 +14,7 @@ const lines = (records) => records.map((record) => `${JSON.stringify(record)}\n`
  * The world the suites drive: three Claude Code sessions, one Codex session
  * and one Antigravity conversation, each agent with a reply's tokens and its
  * plan's limits, a small folder tree, a small Git repository, a host in an
- * `ssh` config, and `scripts/stand-ins` for the agents, `ssh`, the Keychain,
+ * `ssh` config, a skill and a memory file of Claude Code's, and `scripts/stand-ins` for the agents, `ssh`, the Keychain,
  * the program that opens links, the system's panel and the Trash.
  */
 export function small(work) {
@@ -32,6 +32,9 @@ export function small(work) {
   const [alpha, beta, gamma] = [1, 2, 3].map((number) => `0000000${number}-0000-4000-8000-000000000000`);
   const claude = (id, records) => write(`claude/projects/fixture/${id}.jsonl`, lines(records));
   for (const [id, aiTitle] of [[alpha, "Alpha"], [beta, "Beta"], [gamma, "Gamma"]]) claude(id, [{ type: "ai-title", aiTitle, cwd: work }]);
+  // A skill of Claude Code's own, for Settings to list and lend.
+  write("claude/skills/review/SKILL.md", "---\nname: review\ndescription: Review a change before it lands.\n---\n\n# Review\n");
+  write("claude/CLAUDE.md", "# Memory\n\nKeep answers short.\n");
   write("claude/.claude.json", lines([{ cachedUsageUtilization: { fetchedAtMs: Date.now(), utilization: { limits: [{ kind: "session", percent: 8, resets_at: "2100-01-01T00:00:00Z" }] } } }]));
 
   // A repository for the side panel: a committed note changed since, a file

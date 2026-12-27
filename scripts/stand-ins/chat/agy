@@ -78,6 +78,8 @@ while IFS= read -r told; do
         *'"method":"initialize"'*) answer "$told" "$(result 2)" ;;
         *'"method":"session/new"'*)
             session=6b4c3a20-0000-4000-8000-00000000000c
+            # What a named agent's session was opened with is kept, for a case to read.
+            [ -n "$named" ] && printf '%s\n' "$told" > "$here/opened-named.json"
             if [ -n "$named" ]; then session=ses_named1 && sleep 0.2; else "$here/../conversation" "$session" "$folder" Hello; fi
             # As `agy` does when it cannot reach its models, it opens one session with its modes alone.
             if [ -s "$here/modelless" ]; then

@@ -24,6 +24,7 @@ use noema_ade_core::{
     pane::{Reply as PaneReply, Request as PaneRequest},
     routine::Preview,
     search::{Hit, Query},
+    skills::{Request as SkillsRequest, Skill},
     system::{
         fonts::{self, Font},
         monitor::{Request as MonitorRequest, Sample},
@@ -136,6 +137,12 @@ async fn hosts(ade: State<'_, Arc<Ade>>, request: HostRequest) -> Result<HostRep
     waiting(&ade, move |ade| ade.hosts(request)).await
 }
 
+/// The skills on this Mac, ADE's own and each agent's, after what was asked of them.
+#[tauri::command]
+async fn skills(ade: State<'_, Arc<Ade>>, request: SkillsRequest) -> Result<Vec<Skill>, String> {
+    waiting(&ade, move |ade| ade.skills(request)).await
+}
+
 /// What the machine is doing now.
 #[tauri::command]
 async fn monitor(ade: State<'_, Arc<Ade>>, request: MonitorRequest) -> Result<Sample, String> {
@@ -235,7 +242,7 @@ fn main() -> Result<()> {
         })
         .invoke_handler(tauri::generate_handler![
             map, pane, chat, control, usage, limits, search, monitor, hosts, files, opened, fonts,
-            schedule, notify, tested
+            schedule, notify, tested, skills
         ])
         .build(tauri::generate_context!())?;
     app.run(|app, event| match event {

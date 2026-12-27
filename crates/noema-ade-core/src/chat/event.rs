@@ -285,11 +285,45 @@ pub struct Facts {
 }
 
 /// How many tokens of its context window the conversation takes, where the
-/// agent says.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+/// agent says, and what takes them, where it tells that too.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Fill {
     pub used: u64,
     pub window: u64,
+    /// What takes them, each part by the agent's own name for it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<Part>,
+    /// What the agent loaded: its memory files, skills, servers' tools and agents.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub loaded: Vec<Loaded>,
+}
+
+/// A part of the context, and the tokens it takes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Part {
+    pub name: String,
+    pub tokens: u64,
+}
+
+/// Something an agent loaded into its context.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Loaded {
+    pub kind: Loads,
+    pub name: String,
+    /// The file it was read from, where the agent names one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    pub tokens: u64,
+}
+
+/// What kind of thing an agent loaded. Of a server, its tools are told as one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Loads {
+    Memory,
+    Skill,
+    Server,
+    Agent,
 }
 
 /// Work the agent runs in the background, which the person may stop.

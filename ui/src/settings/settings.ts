@@ -8,6 +8,7 @@ import { $, el, targetOf } from "../shared/dom";
 import { ACTIONS, display, keyOf, pressed, setMoved } from "../shared/keys";
 import { apply, groundOf, look, modeOf, type Theme, themes, watch } from "./theme";
 import type { Appearance, Font, Mode, Shortcuts } from "../shared/types";
+import { drawSkills } from "./skills";
 import { showPage as drawPage } from "./usage";
 
 // What each font menu offers and where its choice is kept: every installed
@@ -239,6 +240,7 @@ function showPage(name: string) {
   if (name === "shortcuts") drawKeys();
   for (const section of $("settings").querySelectorAll<HTMLElement>("section[data-page]")) section.hidden = section.dataset.page !== name;
   if (name === "usage" || name === "profile") drawPage(name);
+  if (name === "skills") drawSkills();
   for (const button of $("settings-nav").querySelectorAll("button")) {
     const on = button.dataset.page === name;
     button.classList.toggle("on", on);

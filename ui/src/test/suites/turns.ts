@@ -4,7 +4,7 @@ import { panes, screenText, send, type TermPane } from "../../main";
 import { $ } from "../../shared/dom";
 import type { PaneReply } from "../../shared/types";
 import { before, expect, painted, sleep, test, until } from "../harness";
-import { all, answer, asked, carryTo, centre, clickDomain, inView, leaf, leaves, newest, newShell, one, onScreen, pointer, row, seed, sideAdd, sideClear, sideNames, tell, VIEW } from "../page";
+import { all, answer, asked, carryTo, centre, clickDomain, inView, leaf, leaves, newest, newShell, one, onScreen, pointer, row, seed, sideAdd, sideClear, sideFrontName, sideNames, tell, VIEW } from "../page";
 
 before(seed);
 
@@ -226,4 +226,29 @@ test("a chat forks from a message, tells how full the context is, keeps the task
   await until("the files put back", () => all(".notice.restored", chat).some((note) => note.textContent === "Put back notes.txt"));
   one(".close", pane.tab).click();
   await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+});
+
+test("the Context tab tells what fills a chat's context as its agent tells it anew: the window's parts, and the memory, skills, servers and agents loaded, a memory file opening beside it", async () => {
+  one('[aria-label="Read as a chat"]', leaf("Alpha")).click();
+  const chat = await until("the chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
+  // Asked for before any agent ran here, the tab says so.
+  sideAdd("Context");
+  const context = await until("the Context tab", () => (sideFrontName() === "Context" ? inView(".context") : null));
+  expect(context.textContent === "No agent has told its context here yet.", `with no agent the tab read "${context.textContent}"`);
+  // The agent tells it as it starts and after each turn, and the tab follows.
+  tell(chat, "Wrap up");
+  const read = () => all("header, li, h3", context).map((line) => line.textContent).join("; ");
+  await until(() => `the turn's context, which read "${read()}"`, () => read().startsWith("5Kof 200K tokens3%; "));
+  const where = one(".where", context).textContent;
+  expect(read() === `5Kof 200K tokens3%; System prompt3.8K; Messages1.2K; Memory; CLAUDE.md${where}420; Skills; review60; MCP servers; ade550; Agents; Explore40`, `the context read "${read()}"`);
+  // The bar gives each part its share of the window, in its own tone, and leaves the rest free.
+  const bar = all(".context-bar span", context).map((piece) => `${piece.style.flexGrow}${piece.style.background ? "" : " free"}`).join();
+  expect(bar === "3800,1210,194990 free", `the bar was drawn as ${bar}`);
+  // A memory file opens beside it.
+  one("li button", context).click();
+  await until("the memory file", () => sideFrontName() === "CLAUDE.md" && one(VIEW).textContent!.includes("Keep answers short."));
+  // The row in the usage menu brings the tab back.
+  one(".ring", chat).click();
+  (await until("the Context row", () => all(".usage-menu .quota.opens").find((row) => one(".label", row).textContent === "Context"))).click();
+  await until("the Context tab again", () => sideFrontName() === "Context" && sideNames() === "Context,CLAUDE.md");
 });

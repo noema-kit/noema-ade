@@ -13,6 +13,7 @@ use super::Store;
 use crate::{
     agent::{Agent, acp::Named},
     host::{self, Host},
+    mcp::Server,
     model::SessionKey,
 };
 
@@ -102,13 +103,14 @@ pub struct SideTabs {
 }
 
 /// A tab of a side panel: a file as it showed, the changes of the folder the
-/// pane works in, or a page by its address.
+/// pane works in, a page by its address, or what fills the session's context.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SideTab {
     File { path: String, mode: String },
     Changes,
     Page { url: Option<String> },
+    Context,
 }
 
 /// Panes tiled on screen: a group of tabs, each a pane by its place in
@@ -389,6 +391,15 @@ impl Store {
 
     pub fn set_named_agents(&self, named: &[Named]) -> Result<()> {
         self.set_json("acp_agents", named)
+    }
+
+    /// The MCP servers listed in Settings, which every agent is handed.
+    pub fn servers(&self) -> Result<Vec<Server>> {
+        self.json("mcp_servers")
+    }
+
+    pub fn set_servers(&self, servers: &[Server]) -> Result<()> {
+        self.set_json("mcp_servers", servers)
     }
 
     /// The hosts added in ADE, and the folder kept for each host of the

@@ -6,7 +6,7 @@ import { look } from "../../settings/theme";
 import { $ } from "../../shared/dom";
 import { recolourText, turned } from "../../terminal/turn";
 import { before, expect, test, until } from "../harness";
-import { all, key, leaf, one, onScreen, seed, terminal, toast } from "../page";
+import { all, choose, key, leaf, onDisk, one, onScreen, seed, sideNames, terminal, toast } from "../page";
 
 before(seed);
 
@@ -237,4 +237,29 @@ test("the profile keeps a name, shows it at the foot of the list, and adds up ev
   $("avatar-remove").click();
   await until("the picture removed", () => !state.snapshot.profile?.avatar && $("footer-avatar").textContent === "AL");
   $("close-settings").click();
+});
+
+test("Settings › Skills lists ADE's skill and each agent's, lends one to another agent by a link that is taken back, and opens one in the editor", async () => {
+  $("show-settings").click();
+  one('#settings-nav [data-page="skills"]').click();
+  const listed = () => all("#skills-list h3, #skills-list li").map((row) => (row.tagName === "H3" ? `${row.textContent}:` : `${one("h4", row).textContent} ${one(".note", row).textContent}`)).join(" ");
+  await until("the skills", () => listed().startsWith("Noema ADE: noema-ade Work inside Noema ADE") && listed().endsWith("Claude Code: review Review a change before it lands."));
+  const row = (agent: string) => all("#skills-list h3").find((head) => head.textContent === agent)?.nextElementSibling?.querySelector<HTMLElement>("li");
+  // Lent to Codex, it is a link in Codex's folder to the one copy, and is no longer offered to it.
+  one('[aria-label="Share with another agent"]', row("Claude Code")!).click();
+  expect(all(".side-menu .item .label").map((item) => item.textContent).join() === "Codex,Antigravity", "the menu did not offer the two other agents");
+  choose("Codex");
+  await until("the skill under Codex", () => row("Codex")?.textContent!.startsWith("reviewLinked"));
+  const work = state.snapshot.sessions.find((session) => session.title === "Alpha")!.folder!;
+  expect((await onDisk(`${work}/codex/skills/review/SKILL.md`))?.includes("# Review"), "Codex's folder did not lead to the skill");
+  one('[aria-label="Share with another agent"]', row("Claude Code")!).click();
+  expect(all(".side-menu .item .label").map((item) => item.textContent).join() === "Antigravity", "a skill Codex has was offered to it again");
+  key("Escape");
+  // Taken back, the link goes and the skill stays where it is kept.
+  one('[aria-label="Remove the link"]', row("Codex")!).click();
+  await until("the link gone", () => !row("Codex") && row("Claude Code"));
+  expect((await onDisk(`${work}/claude/skills/review/SKILL.md`))?.includes("# Review"), "taking the link back took the skill");
+  // Opened, its file is a tab beside the panes, and Settings makes way for it.
+  one('[aria-label="Open"]', row("Claude Code")!).click();
+  await until("the skill's file beside the panes", () => $("settings").hidden && sideNames().split(",").includes("SKILL.md"));
 });

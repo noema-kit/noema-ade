@@ -1492,6 +1492,26 @@ body.foldered #side-wide, body.foldered #side-scope { display: none; }
 .section-bar { display: flex; flex: none; align-items: center; gap: 8px; min-height: var(--top); padding: 0 6px 0 14px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
 .section-bar:empty { display: none; }
 /* Changes has one bar: what is compared, then how much changed and how it shows. */
+/* Context: what fills a session's context, the window as one bar and its parts under it. */
+.context { flex: 1; min-height: 0; padding: 16px 16px 32px; overflow: auto; outline: none; font-size: 12.5px; }
+.context header { display: flex; align-items: baseline; gap: 6px; color: var(--muted); }
+.context header strong { color: var(--ink); font-size: 20px; font-weight: 600; }
+.context-bar { display: flex; gap: 2px; height: 8px; margin: 10px 0 12px; overflow: hidden; border-radius: 4px; background: var(--field); }
+.context-bar span { min-width: 2px; }
+.context-bar .free { min-width: 0; margin-left: -2px; }
+.context ul { margin: 0; padding: 0; list-style: none; }
+.context li, .context li button { display: flex; align-items: center; gap: 8px; min-width: 0; height: 26px; }
+.context li button { flex: 1; margin: 0 -6px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; }
+.context li button:hover { background: var(--field); }
+.context li i { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+.context li svg { flex: none; }
+.context .label { overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.context .where { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--quiet); text-overflow: ellipsis; white-space: nowrap; }
+.context .count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.context h3 { margin: 18px 0 4px; color: var(--muted); font-size: 11.5px; font-weight: 500; }
+.context .note { margin: 14px 0 0; color: var(--quiet); }
+.usage-menu .quota.opens { border-radius: 6px; cursor: pointer; }
+.usage-menu .quota.opens:hover { background: var(--field); }
 .changes-summary { flex: 1; min-width: 0; min-height: 0; padding: 0 0 0 6px; border: 0; }
 .changes-view .picker { height: 26px; }
 #side .gap { flex: 1; align-self: stretch; }
@@ -1860,6 +1880,17 @@ body.foldered #side { animation: none; }
 .field.host .actions .icon:hover { background: var(--raised); color: var(--ink); }
 .field.host .actions .icon.delete:hover { color: var(--danger); }
 .field.host.out h4, .field.host.out .note { opacity: 0.55; }
+/* A skill says what it is for on two lines at most, as wide as the page. */
+#skills-list h3 { margin: 24px 0 0; }
+#skills-list h3:first-child { margin-top: 0; }
+.field.host.skill { min-height: 0; padding: 12px 0; }
+.field.host.skill > div:first-child { flex: 1; max-width: none; }
+.field.host.skill .note { display: -webkit-box; margin-inline: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* On or off, as a row's first tool. */
+.field.host .actions .switch { position: relative; flex: none; width: 28px; height: 16px; margin-right: 10px; padding: 0; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--muted) 38%, transparent); }
+.field.host .actions .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); transition: translate 0.12s; }
+.field.host .actions .switch[aria-checked="true"] { background: var(--accent); }
+.field.host .actions .switch[aria-checked="true"]::after { translate: 12px; }
 .field.host .note.reached { color: var(--live); }
 .field.host .note.refused { color: var(--danger); }
 #hosts-none { margin: 8px 0; }
@@ -1867,11 +1898,11 @@ body.foldered #side { animation: none; }
 .side-menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line); }
 .side-menu .item.danger { color: var(--danger); }
 .settings section > .actions { margin: 16px 0 0; }
-#host-form { display: grid; grid-template-columns: 84px 1fr; gap: 10px 14px; align-items: center; min-width: 0; margin: 20px 0 0; padding: 16px 18px 18px; border: 1px solid var(--line); border-radius: 10px; }
-#host-form h4, #host-form .actions { grid-column: 1 / -1; }
-#host-form .actions { margin: 6px 0 0; }
-#host-form label { display: contents; color: var(--muted); font-size: 13px; }
-#host-form input { height: 34px; margin: 0; }
+#host-form, #agent-form, #server-form { display: grid; grid-template-columns: 84px 1fr; gap: 10px 14px; align-items: center; min-width: 0; margin: 20px 0 0; padding: 16px 18px 18px; border: 1px solid var(--line); border-radius: 10px; }
+#host-form h4, #host-form .actions, #agent-form h4, #agent-form .actions, #server-form h4, #server-form .actions { grid-column: 1 / -1; }
+#host-form .actions, #agent-form .actions, #server-form .actions { margin: 6px 0 0; }
+#host-form label, #agent-form label, #server-form label { display: contents; color: var(--muted); font-size: 13px; }
+#host-form input, #agent-form input, #server-form input { height: 34px; margin: 0; }
 #host-form .secret { display: flex; gap: 8px; min-width: 0; }
 #host-form .secret input { flex: 1; min-width: 0; }
 #host-form .secret button { flex: none; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--muted); }

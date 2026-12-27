@@ -14,6 +14,8 @@
 //! | [`routine`] | Prompts given to an agent on a schedule, and how each run went |
 //! | [`chat`] | A session as a chat: the events an agent's records and frames are read into |
 //! | [`control`] | What other programs ask of a running ADE: `noema-ade` commands and an agent's tools |
+//! | [`mcp`] | The MCP servers listed in Settings, handed to every agent |
+//! | [`skills`] | The skills on this Mac, ADE's own and each agent's, and lending one to another agent |
 //! | [`usage`] | The tokens the agents used, and how much of each plan |
 //! | [`search`] | Sessions found by what was said in them |
 //! | [`pane`] | Shell panes on pseudoterminals, each held by a keeper |
@@ -28,10 +30,12 @@ pub mod control;
 pub mod files;
 pub mod host;
 pub mod map;
+pub mod mcp;
 pub mod model;
 pub mod pane;
 pub mod routine;
 pub mod search;
+pub mod skills;
 pub mod store;
 pub mod system;
 pub mod usage;

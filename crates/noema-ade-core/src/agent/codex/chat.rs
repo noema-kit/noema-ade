@@ -331,6 +331,7 @@ impl Decoder {
                     |window| Fill {
                         used: usage["last"]["totalTokens"].as_u64().unwrap_or_default(),
                         window,
+                        ..Fill::default()
                     },
                 );
                 fill.map(|fill| Event::Facts(Facts { context: Some(fill), ..Facts::default() }))

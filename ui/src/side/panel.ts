@@ -9,7 +9,7 @@ import { button, el } from "../shared/dom";
 import { fileIcon } from "../shared/file-icons";
 import { menu, menuGroups, menuItem } from "../shared/menu";
 import { nameOf, parentOf, relative } from "../shared/path";
-import type { Change, ChangeKind, Changes, Commit, FilesReply, Repo, SessionKey } from "../shared/types";
+import type { Change, ChangeKind, Changes, ChatFill, Commit, FilesReply, Repo, SessionKey } from "../shared/types";
 
 /** What the page lends the panel. A pane is named by its own number, and null names none. */
 export interface SideLent {
@@ -32,6 +32,8 @@ export interface SideLent {
   activePane(): number | null;
   /** Sends `text` to the chat of a pane's session. False where it runs none as one. */
   say(pane: number | null, text: string): boolean;
+  /** How full the context of a pane's chat is, as its agent last told. */
+  filled(pane: number | null): ChatFill | undefined;
   /** The ports a pane serves, lowest first. */
   served(pane: number | null): Promise<number[]>;
   /** Runs `command` in `folder` in a shell in the background, unless the one named `name` runs still, and answers that shell's pane, by the core's number. */
@@ -80,9 +82,9 @@ export interface Context {
 export type Mode = "file" | "preview" | "live" | "diff";
 
 /** A tab as the store keeps it for the next run. */
-export type KeptView = { kind: "file"; path: string; mode: Mode } | { kind: "changes" } | { kind: "page"; url: string | null };
+export type KeptView = { kind: "file"; path: string; mode: Mode } | { kind: "changes" } | { kind: "page"; url: string | null } | { kind: "context" };
 
-/** A tab of a panel: a file, the changes of a repository, or a page. */
+/** A tab of a panel: a file, the changes of a repository, a page, or what fills the session's context. */
 export interface View extends Sheet {
   kind: KeptView["kind"];
   home: Panel;
@@ -185,7 +187,7 @@ export async function reposOf(context: Context | null): Promise<Repo[]> {
 }
 
 /** A tab's sign: its file's, or its kind's. */
-export const signOf = (view: View) => (view.kind === "file" ? fileIcon(view.title.textContent ?? "") : icon(view.kind === "page" ? "web" : "changes"));
+export const signOf = (view: View) => (view.kind === "file" ? fileIcon(view.title.textContent ?? "") : icon(view.kind === "page" ? "web" : view.kind));
 
 /** Whether two values hold the same data. */
 export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

@@ -49,8 +49,9 @@ use crate::{
     agent::Launch,
     chat::{
         About, Answer, Ask, By, Chat, Command, Decode, Does, Driver, Event, Facts, Fill, Hunk,
-        Item, Job, Noted, Offer, Picture, Point, Row, Said, Setting, State, Step, Task, Turn,
-        answers, asked, clipped, effort_label, line, lines, millis, question, word,
+        Item, Job, Loaded, Loads, Noted, Offer, Part, Picture, Point, Row, Said, Setting, State,
+        Step, Task, Turn, answers, asked, clipped, effort_label, line, lines, millis, question,
+        word,
     },
     files::written,
 };
@@ -1232,11 +1233,45 @@ fn models(offered: &Value) -> Vec<Model> {
     all.into_iter().zip(twice).filter(|(_, twice)| !twice).map(|(model, _)| model).collect()
 }
 
-/// How full the agent's context is, as its answer to `get_context_usage` says.
+/// What an answer lists under one of its names, or nothing.
+fn listed(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+
+/// How full the agent's context is and what takes it, as its answer to
+/// `get_context_usage` says. Free room and tools it has yet to load take none.
 fn context(usage: &Value) -> Option<Fill> {
+    let tokens = |value: &Value| value["tokens"].as_u64().filter(|tokens| *tokens > 0);
+    let parts = listed(&usage["categories"]).filter_map(|part| {
+        let taken = !matches!(part["kind"].as_str(), Some("free" | "deferred"));
+        Some(Part { name: word(part, "name"), tokens: tokens(part).filter(|_| taken)? })
+    });
+    let loaded = |kind, from: &Value, name: &str, path: &str| -> Vec<Loaded> {
+        let one = |one: &Value| {
+            let path = one[path].as_str().map(str::to_owned);
+            Some(Loaded { kind, name: word(one, name), path, tokens: tokens(one)? })
+        };
+        listed(from).filter_map(one).collect()
+    };
+    // A server's tools are told as one, in the order its first tool came.
+    let mut servers: Vec<Loaded> = Vec::new();
+    for tool in loaded(Loads::Server, &usage["mcpTools"], "serverName", "") {
+        match servers.iter_mut().find(|server| server.name == tool.name) {
+            Some(server) => server.tokens += tool.tokens,
+            None => servers.push(tool),
+        }
+    }
     Some(Fill {
         used: usage["totalTokens"].as_u64()?,
         window: usage["maxTokens"].as_u64().filter(|window| *window > 0)?,
+        parts: parts.collect(),
+        loaded: [
+            loaded(Loads::Memory, &usage["memoryFiles"], "path", "path"),
+            loaded(Loads::Skill, &usage["skills"]["skillFrontmatter"], "name", ""),
+            servers,
+            loaded(Loads::Agent, &usage["agents"], "agentType", ""),
+        ]
+        .concat(),
     })
 }
 
@@ -1919,7 +1954,7 @@ mod tests {
     -> Result<()> {
         let mut live = Live::default();
         assert!(live.hello().contains(r#""subtype":"get_context_usage""#));
-        let usage = r#"{"type":"control_response","response":{"subtype":"success","request_id":"context","response":{"categories":[{"name":"System prompt","tokens":3778,"kind":"used"},{"name":"System tools (deferred)","tokens":26392,"isDeferred":true,"kind":"deferred"},{"name":"Messages","tokens":10,"kind":"used"},{"name":"Free space","tokens":937961,"kind":"free"}],"totalTokens":29039,"maxTokens":1000000}}}"#;
+        let usage = r#"{"type":"control_response","response":{"subtype":"success","request_id":"context","response":{"categories":[{"name":"System prompt","tokens":3778,"kind":"used"},{"name":"System tools (deferred)","tokens":26392,"isDeferred":true,"kind":"deferred"},{"name":"Messages","tokens":10,"kind":"used"},{"name":"Free space","tokens":937961,"kind":"free"}],"totalTokens":29039,"maxTokens":1000000,"memoryFiles":[{"path":"/work/CLAUDE.md","type":"Project","tokens":420}],"mcpTools":[{"name":"show","serverName":"ade","tokens":300},{"name":"page","serverName":"ade","tokens":250},{"name":"search","serverName":"docs","tokens":90}],"agents":[{"agentType":"Explore","source":"built-in","tokens":40}],"skills":{"totalSkills":1,"includedSkills":1,"tokens":60,"skillFrontmatter":[{"name":"review","source":"userSettings","tokens":60}]}}}}"#;
         let jobs = r#"{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b5jnwtq8x","task_type":"local_bash","description":"Sleep 45 seconds in background"},{"task_id":"a2957","task_type":"local_agent","description":"Count lines"}]}"#;
         let told = take(&mut live, &format!("{usage}\n{jobs}\n"));
         let [Event::Facts(fill), Event::Facts(work)] = &told[..] else {
@@ -1927,6 +1962,21 @@ mod tests {
         };
         let fill = fill.context.as_ref().context("how full the context is")?;
         assert_eq!((fill.used, fill.window), (29039, 1_000_000));
+        // What takes it leaves out the free room and the tools it has yet to load.
+        let parts: Vec<_> =
+            fill.parts.iter().map(|part| (part.name.as_str(), part.tokens)).collect();
+        assert_eq!(parts, [("System prompt", 3778), ("Messages", 10)]);
+        let loaded: Vec<_> =
+            fill.loaded.iter().map(|one| (one.kind, one.name.as_str(), one.tokens)).collect();
+        let listed = [
+            (Loads::Memory, "/work/CLAUDE.md", 420),
+            (Loads::Skill, "review", 60),
+            (Loads::Server, "ade", 550),
+            (Loads::Server, "docs", 90),
+            (Loads::Agent, "Explore", 40),
+        ];
+        assert_eq!(loaded, listed);
+        assert_eq!(fill.loaded[0].path.as_deref(), Some("/work/CLAUDE.md"));
         let jobs = work.jobs.as_ref().context("the background work")?;
         let jobs: Vec<_> = jobs.iter().map(|job| (job.id.as_str(), job.does)).collect();
         assert_eq!(jobs, [("b5jnwtq8x", Does::Run), ("a2957", Does::Agent)]);

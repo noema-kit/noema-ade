@@ -9,6 +9,8 @@ Settings open with ⌘, or from the foot of the list, which shows your name and 
 | Appearance | Theme, colour mode (light, dark or follow the system), interface font, and the size and width of a chat's text |
 | Terminal | Font, size and line height, with a preview |
 | Agents | The agents that speak ACP, each a name and the command that runs it, added, edited and deleted here |
+| MCP | The MCP servers every agent is handed as it starts, beside its own: each a name and what runs it, a command or an address, with a switch that holds one back. No agent's own settings are written |
+| Skills | ADE's own skill and those in each agent's folder, by agent. A skill opens in the editor, and is lent to another agent by a link in that agent's folder, which **Remove the link** takes back |
 | Shortcuts | Every keyboard shortcut. Click a key, then press the new one. A key in use is refused, and Reset puts one back. |
 | Hosts | Every host, with where it is, whether it comes from your `ssh` config and whether a password is kept. Each row connects, tests, edits and deletes or hides, and its menu holds the rest. The page explains nothing at length: a label and a placeholder say what a field takes |
 | Usage | Overview: each agent's plan limits. Analytics: the tokens the agents used on this machine |

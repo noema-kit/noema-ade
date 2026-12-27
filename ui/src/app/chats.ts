@@ -4,7 +4,7 @@
 import { openSettings } from "../settings/settings";
 import type { Agent, ChatAnswer, ChatReply, FilesReply, PaneReply, Picture, Plan } from "../shared/types";
 import { shortPath } from "../shared/path";
-import { openChanges, openPage, openTarget } from "../side/side";
+import { openChanges, openContext, openPage, openTarget, sideFilled } from "../side/side";
 import { isLocal } from "../side/web";
 import { agentMark, agentName, icon, type ICONS } from "./icons";
 import { moodOf, seen, tick } from "./moods";
@@ -56,6 +56,7 @@ export async function showChat(pane: TermPane, on: boolean) {
         // A plan's limits, as Settings › Usage reads them: Claude Code and Antigravity are asked, Codex's are in its records. None on a host, or for an agent named in Settings.
         limits: here && pane.agent !== "acp" ? (fresh) => planOf(pane.agent!, fresh) : undefined,
         usage: () => openSettings("usage"),
+        context: here ? () => openContext({ owner: pane.serial }) : undefined,
         wake: () => converse(pane),
         wakes: () => choices.wakesOn === "open",
         send: (text, pictures) => say(pane, text, pictures),
@@ -259,6 +260,7 @@ function hear(pane: TermPane, events: NonNullable<PaneReply["events"]>) {
   for (const event of events) {
     // What the agent says of itself is no work.
     if (event.event === "facts") {
+      if (event.context) (pane.fill = event.context), sideFilled(pane.serial);
       if (event.settings && pane.agent === "antigravity") pane.modelless = !event.settings.some((setting) => setting.name === "model");
       continue;
     }

@@ -78,3 +78,7 @@ An agent of kind `acp` is run as a shell runs its command, `/bin/sh -c '<command
 Its record is the agent's own and unread, so ADE keeps its sessions as it keeps [those on hosts](hosts.md#sessions): once the agent answers `session/new`, the session is kept with the agent's name, its folder and a title, the one `session_info_update` gives, else the first words sent, until the person names it.
 
 Its chat starts the agent when it shows, takes the replay as its rows, and keeps them when the agent ends; a keeper found again tells them all again.
+
+## Skills
+
+`skills` lists ADE's own skill and what each agent keeps in its folder of them: `skills` under Claude Code's configuration folder and under Codex's home, and `config/skills` beside Antigravity's folder. A skill is a folder with a `SKILL.md`, whose description is read from its front matter. Lending one to another agent makes a symbolic link in that agent's folder to where the skill is kept, so there is one copy; a name the agent has already is refused, and only such a link is ever removed.

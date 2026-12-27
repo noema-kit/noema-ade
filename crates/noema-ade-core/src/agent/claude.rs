@@ -29,6 +29,7 @@ use super::{
 use crate::{
     agent::records::{Stamp, walk},
     control,
+    mcp::{self, Server},
     model::{Session, SessionKey, folder, session::unix_seconds},
 };
 
@@ -106,9 +107,9 @@ impl Sessions for Claude {
 
     /// With no terminal, keeping the files it edits as they were before each
     /// message, as its own interface does, so that they can be put back.
-    fn as_chat(&self, mut launch: Launch) -> Launch {
+    fn as_chat(&self, mut launch: Launch, servers: &[Server]) -> Launch {
         launch.args.splice(0..0, CHAT.map(String::from));
-        launch.args.splice(CHAT.len()..CHAT.len(), with_tools());
+        launch.args.splice(CHAT.len()..CHAT.len(), with_tools(servers));
         launch.env.push(("CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING".into(), "true".into()));
         // Its task tools, which its structured mode leaves out, keep the task list.
         launch.env.push(("CLAUDE_CODE_ENABLE_TODO_TOOLS".into(), "1".into()));
@@ -117,8 +118,8 @@ impl Sessions for Claude {
 
     /// A person whose Claude Code theme is of the other kind gets its
     /// counterpart, for this run only. Their own settings are left alone.
-    fn for_pane(&self, mut launch: Launch, light: bool) -> Launch {
-        launch.args.extend(with_tools());
+    fn for_pane(&self, mut launch: Launch, light: bool, servers: &[Server]) -> Launch {
+        launch.args.extend(with_tools(servers));
         let files = config_dir().ok().zip(state_file().ok());
         if let Some(theme) = files.and_then(|(config, state)| counterpart(&config, &state, light)) {
             let settings = serde_json::json!({ "theme": theme });
@@ -128,15 +129,18 @@ impl Sessions for Claude {
     }
 }
 
-/// What gives Claude Code ADE's tools, beside the person's own servers, in a
-/// chat or a terminal. They and ADE's program are ADE's own, so they run
-/// without asking, and they are loaded at the start rather than left for
-/// the agent to find by searching, which it seldom does for tools it has not
-/// heard of.
-fn with_tools() -> Vec<String> {
+/// What gives Claude Code ADE's tools and `listed`, the servers of Settings,
+/// beside those of its own settings, in a chat or a terminal. ADE's tools and
+/// program are ADE's own, so they run without asking, and they are loaded at
+/// the start rather than left for the agent to find by searching, which it
+/// seldom does for tools it has not heard of. The listed servers' tools ask
+/// as its own servers' do.
+fn with_tools(listed: &[Server]) -> Vec<String> {
     let Some((command, args)) = control::server() else { return Vec::new() };
     let server = json!({ "type": "stdio", "command": command, "args": args, "alwaysLoad": true });
-    let servers = json!({ "mcpServers": { control::SERVER: server } });
+    let mut servers = serde_json::Map::from_iter([(control::SERVER.to_owned(), server)]);
+    servers.extend(mcp::on(listed).map(|server| (server.name.clone(), server.for_claude())));
+    let servers = json!({ "mcpServers": servers });
     // Each by its name, as the server's own would allow those that ask too.
     let allowed: Vec<_> = control::COMMANDS
         .iter()
@@ -150,7 +154,7 @@ fn with_tools() -> Vec<String> {
 }
 
 /// Claude Code's own folder: `$CLAUDE_CONFIG_DIR`, else `~/.claude`.
-fn config_dir() -> Result<PathBuf> {
+pub(crate) fn config_dir() -> Result<PathBuf> {
     folder::from_env("CLAUDE_CONFIG_DIR", ".claude")
 }
 
@@ -264,14 +268,11 @@ pub fn on_host(args: Vec<String>) -> Vec<String> {
 
 /// The command that runs Claude Code with `args` as a chat on a host: its
 /// structured mode, after what its environment is to hold, as `env` takes it.
+/// The servers of Settings stay on this Mac.
 #[must_use]
 pub fn chat_on_host(args: Vec<String>) -> Vec<String> {
-    let launch = Claude.as_chat(Launch {
-        folder: PathBuf::new(),
-        program: program(),
-        args,
-        env: Vec::new(),
-    });
+    let launch = Launch { folder: PathBuf::new(), program: program(), args, env: Vec::new() };
+    let launch = Claude.as_chat(launch, &[]);
     let mut command = vec!["env".to_owned()];
     command.extend(launch.env.into_iter().map(|(name, value)| format!("{name}={value}")));
     command.push(launch.program);
@@ -453,10 +454,15 @@ mod tests {
             folder: "/work".into(),
             env: Vec::new(),
         };
-        let args = Claude.for_pane(launch, true).args;
+        let server = |name: &str, on| Server { name: name.into(), run: "docs-mcp".into(), on };
+        let args =
+            Claude.for_pane(launch, true, &[server("docs", true), server("off", false)]).args;
         assert_eq!(&args[..2], ["--resume", FIRST]);
         let config = args.iter().position(|arg| arg == "--mcp-config").map(|at| &args[at + 1]);
         assert!(config.is_some_and(|config| config.contains(r#""alwaysLoad":true"#)));
+        // The servers of Settings that are on come beside ADE's own, and are not approved.
+        let listed = r#""docs":{"args":["-c","docs-mcp"],"command":"/bin/sh","type":"stdio"}"#;
+        assert!(config.is_some_and(|config| config.contains(listed) && !config.contains("off")));
         // Only the tools' commands, never all of `noema-ade`.
         let allowed = args.iter().find_map(|arg| arg.strip_prefix("--allowedTools="));
         assert!(allowed.is_some_and(|allowed| {
@@ -464,6 +470,7 @@ mod tests {
                 && allowed.contains(",mcp__ade__pane_send,Bash(noema-ade pane send:*),")
                 // What acts in another session is the person's to allow.
                 && !allowed.contains("mcp__ade,")
+                && !allowed.contains("docs")
                 && !allowed.contains("session_send")
                 && !allowed.contains("session start")
                 && allowed.contains(",Bash(noema-ade domain list:*),")
