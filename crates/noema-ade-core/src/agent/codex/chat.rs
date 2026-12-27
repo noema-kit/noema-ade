@@ -98,6 +98,17 @@ impl Chat for Codex {
             }
         })
     }
+
+    /// Where each `CommandExecution` item ran, and went.
+    fn worked(&self, record: &Path) -> Vec<PathBuf> {
+        written::read(record, &["CommandExecution".into()], |record, found| {
+            let item = &record["payload"]["item"];
+            if item["type"] == "CommandExecution" {
+                let from = path_of(&item["cwd"]).unwrap_or_default();
+                written::went(&inner(&item["command"]), Path::new(&from), found);
+            }
+        })
+    }
 }
 
 /// The modes ADE offers, each a policy for asking, a sandbox and who

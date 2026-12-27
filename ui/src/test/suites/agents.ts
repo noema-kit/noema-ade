@@ -2,8 +2,10 @@
 
 import { panes, screenText, state, type TermPane, timing } from "../../main";
 import { $ } from "../../shared/dom";
+import { closeMenu } from "../../shared/menu";
+import { shared } from "../../side/panel";
 import { before, expect, sleep, test, until } from "../harness";
-import { all, answer, answers, asked, clickDomain, files, key, leaf, leaves, newest, one, row, runsWith, seed, slow, snapshot, split, tell, terminal, titles, typeIn, usageOf } from "../page";
+import { all, answer, answers, asked, clickDomain, files, key, leaf, leaves, newest, one, row, runsWith, seed, sign, slow, snapshot, split, tell, terminal, titles, typeIn, usageOf } from "../page";
 
 before(seed);
 
@@ -80,6 +82,13 @@ test("a Codex session reads as a chat from its rollout and runs through Codex's 
   const cited = one<HTMLAnchorElement>(".reply a.file", chat);
   expect(cited.title.endsWith("/repo/notes.md") && one(".reply p.directive .what", chat).textContent === "Browser", "the citation or the browser note did not show");
   expect(box.placeholder === "Message Codex", "a Codex chat did not name Codex");
+  // It only ran a command in the repository, which is enough for the side panel to offer it, beside a chat whose own folder is none.
+  sign("files").click();
+  await until("its folder's list", () => $("files-pick").offsetParent !== null && shared.panel.context?.session?.agent === "codex");
+  $("files-pick").click();
+  await until("the repository it worked in", () => all(".side-menu .item .label").some((label) => label.textContent!.endsWith("/repo")));
+  closeMenu();
+  sign("sessions").click();
   // Codex heads each part of a thought in bold: the heading is its title, its other parts lie under it, and a thought that is only its heading has nothing to unfold.
   one(".sum", chat).click();
   const thoughts = await until("its thoughts", () => (all(".step .line", chat).length === 3 ? all(".step .line", chat).slice(0, 2) : null));

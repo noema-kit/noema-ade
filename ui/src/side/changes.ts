@@ -7,10 +7,10 @@
 
 import { button, el, hold } from "../shared/dom";
 import type { Editor } from "./editor";
-import { counts, describe, empty, fileMenu, files, icon, makeView, note, type Panel, rowKeys, same, setChanges, shared, type View } from "./panel";
+import { counts, describe, empty, fileMenu, files, icon, makeView, note, type Panel, reposOf, rowKeys, same, setChanges, shared, type View } from "./panel";
 import { menu, menuHeading, menuItem } from "../shared/menu";
 import { nameOf, shortPath } from "../shared/path";
-import type { Base, Branch, Change, Changes, Commit, Repo, Stamp } from "../shared/types";
+import type { Base, Branch, Change, Changes, Commit, Stamp } from "../shared/types";
 
 /** What the tab asks of its panel. */
 export interface ChangesHost {
@@ -268,9 +268,7 @@ export function makeChanges(home: Panel, host: ChangesHost): ChangesView {
 
   /** Offers the repositories and worktrees to compare in, and what to compare against. */
   async function openPicker() {
-    const context = home.context;
-    const reply = context && !context.quiet ? await files("repos", { folder: context.root, session: context.session }).catch(() => null) : null;
-    const repos: Repo[] = reply?.repos ?? [];
+    const repos = await reposOf(home.context);
     const current = state.changes?.root ?? null;
     const choices = repos.map((repo) =>
       menuItem(repo.worktree ? `${repo.name} · ${nameOf(repo.root)}` : repo.name, () => choose(repo.root === state.own ? null : repo.root, state.base, state.against), {

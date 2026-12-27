@@ -1,5 +1,6 @@
-//! The files a session's agent wrote, as its own records tell of them. Each
-//! agent finds them in its records through its [`Chat`](crate::chat::Chat).
+//! The files a session's agent wrote and the folders its commands ran in, as
+//! its own records tell of them. Each agent finds them in its records through
+//! its [`Chat`](crate::chat::Chat).
 //!
 //! | Agent | Writes recorded as |
 //! | --- | --- |
@@ -8,10 +9,12 @@
 //! | Antigravity | Steps calling `write_file`, `edit_file` or the editor's file tools, with the path in their arguments |
 //!
 //! What a shell command wrote, such as a `sed -i`, leaves no such record and
-//! is not found.
+//! is not found. The command does tell where it worked: the folder it is
+//! recorded as run in, for Claude Code and Codex, and those it went to with
+//! `cd` or named with `-C`.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
 };
 
@@ -20,19 +23,20 @@ use serde_json::Value;
 
 use crate::{
     agent::records::{self, Kept, lines},
-    model::SessionKey,
+    model::{SessionKey, folder::from_label},
 };
 
 /// The headers of a patch that name a file it writes.
 const PATCH_HEADERS: [&str; 4] =
     ["*** Add File: ", "*** Update File: ", "*** Delete File: ", "*** Move to: "];
 
-/// The files each session's records say its agent wrote, as last read, so
-/// moving between sessions reads nothing again. A record is read again only
-/// when it changes.
+/// The files each session's records say its agent wrote, and the folders it
+/// worked in, as last read, so moving between sessions reads nothing again. A
+/// record is read again only when it changes.
 #[derive(Default)]
 pub(crate) struct Written {
-    read: HashMap<SessionKey, Kept<Vec<PathBuf>>>,
+    files: HashMap<SessionKey, Kept<Vec<PathBuf>>>,
+    folders: HashMap<SessionKey, Kept<Vec<PathBuf>>>,
 }
 
 impl Written {
@@ -45,7 +49,7 @@ impl Written {
         folder: Option<&Path>,
     ) -> Result<Vec<PathBuf>> {
         let listed: Vec<_> = records.iter().map(|path| (session.agent, path.clone())).collect();
-        let kept = self.read.entry(session.clone()).or_default();
+        let kept = self.files.entry(session.clone()).or_default();
         kept.refresh(&listed, |agent, path| agent.behaviour().written(path))?;
         let mut found: Vec<PathBuf> = records
             .iter()
@@ -59,6 +63,28 @@ impl Written {
         found.sort();
         found.dedup();
         Ok(found)
+    }
+
+    /// The folders the commands in `records` ran in or went to, those of the
+    /// latest first. One given from where the agent worked is taken from
+    /// `folder`.
+    pub(crate) fn folders(
+        &mut self,
+        session: &SessionKey,
+        records: &[PathBuf],
+        folder: Option<&Path>,
+    ) -> Result<Vec<PathBuf>> {
+        let listed: Vec<_> = records.iter().map(|path| (session.agent, path.clone())).collect();
+        let kept = self.folders.entry(session.clone()).or_default();
+        kept.refresh(&listed, |agent, path| {
+            let mut found = agent.behaviour().worked(path);
+            found.reverse();
+            let mut met = HashSet::new();
+            found.retain(|folder| met.insert(folder.clone()));
+            found
+        })?;
+        let found = records.iter().filter_map(|record| kept.get(record)).flatten();
+        Ok(found.map(|path| folder.unwrap_or(Path::new("")).join(path)).collect())
     }
 }
 
@@ -142,6 +168,44 @@ pub(crate) fn patched(text: &str) -> Vec<PathBuf> {
     found
 }
 
+/// The folders a shell `command` works in: `from`, where it starts, and each
+/// it goes to with `cd` or names with `-C`, as `git -C` does. What is no
+/// folder, as the number after `grep -C`, is left for the caller to find
+/// missing.
+pub(crate) fn went(command: &str, from: &Path, found: &mut Vec<PathBuf>) {
+    let between = |letter: char| letter.is_whitespace() || ";&|()".contains(letter);
+    let cut = |text: &str| text.find(between).unwrap_or(text.len());
+    let mut at = from.to_owned();
+    if !at.as_os_str().is_empty() {
+        found.push(at.clone());
+    }
+    let mut rest = command.trim_start_matches(between);
+    while !rest.is_empty() {
+        let (word, after) = rest.split_at(cut(rest));
+        rest = after.trim_start_matches(between);
+        // A `cd` alone goes home, and what follows it is another command.
+        let alone = !after.starts_with([' ', '\t']);
+        if !matches!(word, "cd" | "-C") || alone {
+            continue;
+        }
+        let quoted = rest
+            .chars()
+            .next()
+            .filter(|quote| matches!(quote, '"' | '\''))
+            .and_then(|quote| rest[1..].split_once(quote));
+        let path = quoted.map_or_else(|| &rest[..cut(rest)], |(path, _)| path);
+        // One the shell makes up as it runs cannot be told from here.
+        if path.is_empty() || path.starts_with('-') || path.contains(['$', '`']) {
+            continue;
+        }
+        let to = at.join(from_label(path));
+        found.push(to.clone());
+        if word == "cd" {
+            at = to;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -197,5 +261,64 @@ mod tests {
         );
         assert_eq!(files(Agent::Antigravity, &[antigravity], None)?, ["/repo/g.md"]);
         Ok(())
+    }
+
+    #[test]
+    fn each_agents_records_name_the_folders_it_worked_in() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let base = folder.path();
+        let claude = base.join("claude.jsonl");
+        fs::write(
+            &claude,
+            concat!(
+                r#"{"type":"assistant","cwd":"/work","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"cd /work/a && make"}}]}}"#,
+                "\n",
+                r#"{"type":"assistant","cwd":"/work/b","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"ls"}}]}}"#,
+                "\n",
+                r#"{"type":"user","cwd":"/work/c","message":{"content":"The \"Bash\" tool: cd /work/d"}}"#,
+                "\n",
+            ),
+        )?;
+        let codex = base.join("codex.jsonl");
+        fs::write(
+            &codex,
+            concat!(
+                r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","git -C ../e status"],"cwd":"file:///work"}}}"#,
+                "\n",
+            ),
+        )?;
+        let antigravity = base.join("transcript_full.jsonl");
+        fs::write(
+            &antigravity,
+            concat!(
+                r#"{"tool_calls":[{"name":"run_command","args":{"CommandLine":"cd f && git status"}},{"name":"read_file","args":{"Path":"/work/g/h.md"}}]}"#,
+                "\n"
+            ),
+        )?;
+
+        let mut written = Written::default();
+        let mut folders = |agent, record: PathBuf| -> Result<Vec<String>> {
+            let session = SessionKey { agent, id: "a".into() };
+            let found = written.folders(&session, &[record], Some(Path::new("/work")))?;
+            Ok(found.iter().map(|path| path.display().to_string()).collect())
+        };
+        assert_eq!(folders(Agent::Claude, claude)?, ["/work/b", "/work/a", "/work"]);
+        assert_eq!(folders(Agent::Codex, codex)?, ["/work/../e", "/work"]);
+        assert_eq!(folders(Agent::Antigravity, antigravity)?, ["/work/f"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_command_tells_the_folders_it_goes_to() {
+        let told = |command: &str| {
+            let mut found = Vec::new();
+            went(command, Path::new("/work"), &mut found);
+            found.iter().map(|path| path.display().to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(told("ls"), ["/work"]);
+        assert_eq!(told("cd a && (cd b; git -C /c log)"), ["/work", "/work/a", "/work/a/b", "/c"]);
+        assert_eq!(told("cd '/my repo' && make"), ["/work", "/my repo"]);
+        assert_eq!(told("cd\ncd - && cd \"$HERE\" && echo don't abcd /x"), ["/work"]);
+        assert_eq!(told("cd \"é"), ["/work", "/work/\"é"]);
     }
 }

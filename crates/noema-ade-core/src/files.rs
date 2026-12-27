@@ -101,7 +101,7 @@ pub enum Request {
     /// The links of the note at `path` both ways, among the files under `folder`.
     Links { folder: String, path: String },
     /// The repositories and worktrees to compare in: the one holding
-    /// `folder`, and those a session's agent wrote in.
+    /// `folder`, and those a session's agent worked in, the latest first.
     Repos { folder: String, session: Option<SessionKey> },
     /// Every file's name under `folder`, from there.
     Names { folder: String },
@@ -227,11 +227,13 @@ pub struct Diff {
     pub file: Option<File>,
 }
 
-/// Answers a request. `written` finds the files a session wrote, and is asked
-/// only for [`Request::Changes`] with a session.
+/// Answers a request. `written` finds the files a session wrote, and `worked`
+/// the folders it worked in, the latest first. Each reads the session's
+/// records, so is asked only where the request names a session.
 pub fn handle(
     request: Request,
     written: impl FnOnce(&SessionKey) -> Result<Vec<PathBuf>>,
+    worked: impl FnOnce(&SessionKey) -> Result<Vec<PathBuf>>,
 ) -> Result<Reply> {
     let mut reply = Reply::default();
     match request {
@@ -292,8 +294,13 @@ pub fn handle(
             reply.links = Some(links::links(&from_label(&folder), Path::new(&path))?);
         }
         Request::Repos { folder, session } => {
-            let wrote = session.map(|session| written(&session)).transpose()?.unwrap_or_default();
-            reply.repos = Some(git::repos(&from_label(&folder), &wrote));
+            let mut folders = Vec::new();
+            if let Some(session) = session {
+                folders = worked(&session)?;
+                let wrote = written(&session)?;
+                folders.extend(wrote.iter().filter_map(|path| path.parent()).map(Path::to_owned));
+            }
+            reply.repos = Some(git::repos(&from_label(&folder), &folders));
         }
         Request::Names { folder } => {
             let (names, more) = git::names(&from_label(&folder));
@@ -502,7 +509,11 @@ mod tests {
         std::os::unix::fs::symlink(&real, folder.path().join("link"))?;
         let paths = [folder.path().join("link"), real.clone(), folder.path().join("gone")]
             .map(|path| path.display().to_string());
-        let reply = handle(Request::Real { paths: paths.to_vec() }, |_| Ok(Vec::new()))?;
+        let reply = handle(
+            Request::Real { paths: paths.to_vec() },
+            |_| Ok(Vec::new()),
+            |_| Ok(Vec::new()),
+        )?;
         let real = real.display().to_string();
         assert_eq!(reply.paths, Some(vec![real.clone(), real, paths[2].clone()]));
         Ok(())
@@ -543,7 +554,7 @@ mod tests {
                 opened,
                 force,
             };
-            handle(request, |_| Ok(Vec::new())).map(|reply| reply.conflict)
+            handle(request, |_| Ok(Vec::new()), |_| Ok(Vec::new())).map(|reply| reply.conflict)
         };
         assert_eq!(save("second", false)?, Some(false));
         // That save changed its length, as another program's change would.

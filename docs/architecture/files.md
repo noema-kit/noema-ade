@@ -13,7 +13,7 @@ The `files` route lists folders, reads, stats and writes files, asks Git about a
 | `changes` | Against a base, a branch's since any branch named, or a commit's against the commit before, one `git diff --raw --numstat -M`, with the files Git does not track yet where the work tree counts: the repository's name, its branch, and each change, its kind and lines added and removed, up to 1,000. With a session, the files its agent wrote |
 | `diff` | The file before, against the base and under its old name if it was renamed, and after: in the work tree, in the index when what is staged is compared, or in the commit when one is |
 | `log` | One `git log`: the folder's last 200 commits, each with its ID, subject, author, time and the branches and tags on it, and whether there are more |
-| `repos` | The repository holding a folder, those holding the files a session wrote, and each one's linked worktrees |
+| `repos` | The repository holding a folder, those a session worked in, the latest first, and each one's linked worktrees |
 | `status` | One `git status --porcelain=v2 --branch`: the branch, its upstream and how far apart they are, and what is staged, unstaged, untracked or unmerged, up to 1,000 |
 | `branches` | One `git for-each-ref`: local and remote branches, the latest first, each with the worktree it is checked out in |
 | `git` | One action: stage, unstage, discard, commit, switch or add a worktree, below |
@@ -48,6 +48,8 @@ What a session wrote comes from its agent's records:
 - Antigravity's `write_file` and `edit_file` steps.
 
 Each session's records are kept apart, and each read again only when it changes, past the lines that name no such tool. A path given from where the agent worked is taken from the session's folder.
+
+An agent that works through its shell writes nothing its records name, so `repos` also asks which folders its commands ran in: the folder Claude Code and Codex record each command as run in, and for all three, those a command goes to with `cd` or names with `-C`. A folder since removed counts as the nearest one left above it. Only `repos` asks, as a menu opens, not the look every few seconds.
 
 ## Web
 

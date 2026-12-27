@@ -206,6 +206,11 @@ pub(crate) trait Chat {
     fn written(&self, _record: &Path) -> Vec<PathBuf> {
         Vec::new()
     }
+    /// The folders `record` says the agent's commands ran in or went to, in
+    /// the order it did.
+    fn worked(&self, _record: &Path) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }
 
 /// Reads one agent's lines in order, remembering what a later line completes.

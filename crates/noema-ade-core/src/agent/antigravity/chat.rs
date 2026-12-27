@@ -48,6 +48,19 @@ impl Chat for Antigravity {
             written::calls(record, &EDITS, "args", &PATHS, found);
         })
     }
+
+    /// Where the commands it ran went, as its transcript does not say where
+    /// they began.
+    fn worked(&self, record: &Path) -> Vec<PathBuf> {
+        const RUN: [&str; 1] = ["run_command"];
+        written::read(record, &written::quoted(&RUN), |record, found| {
+            let mut commands = Vec::new();
+            written::calls(record, &RUN, "args", &["CommandLine"], &mut commands);
+            for command in commands {
+                written::went(&command.to_string_lossy(), Path::new(""), found);
+            }
+        })
+    }
 }
 
 /// The tools that write a file, by name, and the keys their arguments name it by.

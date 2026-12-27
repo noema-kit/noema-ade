@@ -22,7 +22,7 @@ import { display, keyOf } from "../shared/keys";
 import { filesChanged, type FileView, makeFile, openFile, saveFile, toggleReading } from "./file";
 import { drawBar, listing, refreshBar, setupBar } from "./folders";
 import { menu, menuItem, menuRule } from "../shared/menu";
-import { type Context, files, type KeptView, onChanges, type Panel, rootOf, setChanges, shared, type SideLent, signOf, type View } from "./panel";
+import { type Context, files, type KeptView, onChanges, type Panel, reposOf, rootOf, setChanges, shared, type SideLent, signOf, type View } from "./panel";
 import { inside, nameOf, parentOf, relative, shortPath } from "../shared/path";
 import { look, watch } from "../settings/theme";
 import { timing } from "../shared/timing";
@@ -468,13 +468,15 @@ export function sideMiddle(root: string | null): Where | null {
 }
 
 /**
- * Offers the folders to show, under `anchor`: those shown before, those the
- * open panes work in, and any other. A folder chosen is the person's own
- * choice, not a session's, so it shows in the Folders view.
+ * Offers the folders to show, under `anchor`: those shown before, the
+ * repositories the pane's session works in, the folders the open panes work
+ * in, and any other. A folder chosen is the person's own choice, not a
+ * session's, so it shows in the Folders view.
  */
-function folderMenu(anchor: HTMLElement) {
+async function folderMenu(anchor: HTMLElement) {
   const on = rootOf(shared.panel);
-  const others = [...new Set([...folders.recent, ...shared.lent.paneFolders().map((folder) => expanded.get(folder) ?? folder)])].filter((root) => root !== on);
+  const repos = shared.panel.context?.session ? await reposOf(shared.panel.context) : [];
+  const others = [...new Set([...folders.recent, ...repos.map((repo) => repo.root), ...shared.lent.paneFolders().map((folder) => expanded.get(folder) ?? folder)])].filter((root) => root !== on);
   const pick = async (root: string) => {
     const context = await whole({ root, session: null });
     if (!context) return;

@@ -269,10 +269,18 @@ impl Ade {
     /// save, a repository's changes and a changed file's text before. The map
     /// is held only to learn where a session's records are.
     pub fn files(&self, request: files::Request) -> Result<files::Reply> {
-        files::handle(request, |session| {
-            let (records, folder) = self.map.lock().records(session)?;
-            self.written.lock().files(session, &records, folder.as_deref())
-        })
+        let records = |session: &SessionKey| self.map.lock().records(session);
+        files::handle(
+            request,
+            |session| {
+                let (records, folder) = records(session)?;
+                self.written.lock().files(session, &records, folder.as_deref())
+            },
+            |session| {
+                let (records, folder) = records(session)?;
+                self.written.lock().folders(session, &records, folder.as_deref())
+            },
+        )
     }
 
     /// Answers a request about a pane. The map is held only for a moment

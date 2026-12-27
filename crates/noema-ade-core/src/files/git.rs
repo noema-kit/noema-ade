@@ -9,7 +9,7 @@
 
 use std::{
     borrow::Cow,
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{HashMap, HashSet},
     io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
@@ -552,18 +552,21 @@ fn parse_commit(line: &str) -> Option<Commit> {
 }
 
 /// The repositories a view can compare in: the one holding `folder`, those
-/// holding `more` files, as a session's agent wrote, and each one's linked
-/// worktrees.
+/// holding `more` folders, as a session's agent worked in, in their order, and
+/// each one's linked worktrees.
 pub(super) fn repos(folder: &Path, more: &[PathBuf]) -> Vec<Repo> {
     let mut tops: Vec<PathBuf> = root(folder).into_iter().collect();
-    let folders: BTreeSet<&Path> = more.iter().filter_map(|path| path.parent()).collect();
-    for top in folders.into_iter().filter_map(top_of) {
+    for top in more.iter().filter_map(|folder| top_of(folder)) {
         if !tops.iter().any(|known| known == top) {
             tops.push(top.to_owned());
         }
     }
     let mut repos: Vec<Repo> = Vec::new();
     for top in tops {
+        // One listed as another's worktree brings nothing more.
+        if repos.iter().any(|known| Path::new(&known.root) == top) {
+            continue;
+        }
         let Some(listed) = said(&top, &["worktree", "list", "--porcelain"]) else { continue };
         let worktrees = parse_worktrees(&listed);
         // Named from the repository's own folder, which a worktree's may not be.

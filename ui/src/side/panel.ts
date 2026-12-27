@@ -8,7 +8,7 @@ import type { Sheet } from "../app/state";
 import { button, el } from "../shared/dom";
 import { menu, menuItem } from "../shared/menu";
 import { nameOf, parentOf, relative } from "../shared/path";
-import type { Change, ChangeKind, Changes, Commit, FilesReply, SessionKey } from "../shared/types";
+import type { Change, ChangeKind, Changes, Commit, FilesReply, Repo, SessionKey } from "../shared/types";
 
 /** What the page lends the panel. A pane is named by its own number, and null names none. */
 export interface SideLent {
@@ -173,6 +173,16 @@ export function makeView(home: Panel, kind: View["kind"], name: string, tip = na
 
 export const files = (command: string, args: object) => shared.lent.files(command, args);
 export const icon = (name: string) => shared.lent.icon(name);
+
+/**
+ * The repositories and worktrees to offer beside `context`: its folder's, and
+ * those its session worked in, the latest first. A folder that runs no Git
+ * until asked has none.
+ */
+export async function reposOf(context: Context | null): Promise<Repo[]> {
+  if (!context || context.quiet) return [];
+  return (await files("repos", { folder: context.root, session: context.session }).catch(() => null))?.repos ?? [];
+}
 
 // What a file holds, told by its name, which its sign draws and the theme tints.
 const HOLDS: [string, RegExp][] = [

@@ -96,6 +96,18 @@ impl Chat for Claude {
             }
         })
     }
+
+    /// Where each `Bash` call began, which its line names, and went.
+    fn worked(&self, record: &Path) -> Vec<PathBuf> {
+        written::read(record, &written::quoted(&["Bash"]), |record, found| {
+            let from = Path::new(record["cwd"].as_str().unwrap_or_default());
+            let blocks = record.pointer("/message/content").and_then(Value::as_array);
+            for block in blocks.into_iter().flatten().filter(|block| block["name"] == "Bash") {
+                let command = block["input"]["command"].as_str().unwrap_or_default();
+                written::went(command, from, found);
+            }
+        })
+    }
 }
 
 /// The tools that write a file, by name, and the keys their input names it by.
