@@ -5,7 +5,7 @@ import { $ } from "../../shared/dom";
 import { fileKind } from "../../shared/file-icons";
 import { shared } from "../../side/panel";
 import { before, expect, test, until } from "../harness";
-import { all, choose, clickLink, files, goTo, inView, key, linksOn, listed, newest, newShell, offeredTabs, onDisk, one, pointer, press, row, seed, side, sideAdd, sideClear, sideEditor, sideFront, sideFrontName, sideNames, sideTabs, sign, take, typeIn, VIEW } from "../page";
+import { all, choose, clickLink, files, goTo, inView, key, linksOn, listed, newest, newShell, offered, offeredTabs, onDisk, one, pointer, press, rightClick, row, seed, side, sideAdd, sideClear, sideEditor, sideFront, sideFrontName, sideNames, sideTabs, sign, take, toast, typeIn, VIEW } from "../page";
 
 before(seed);
 
@@ -452,6 +452,130 @@ test("Folders shows the folder the active pane works in: its tree, changes, link
   }
   await until("the Sessions view", () => !foldered());
   one(".close", pane.tab).click();
+  await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+});
+
+test("a right click in the tree makes, renames, copies, moves and trashes files, and their tabs follow", async () => {
+  const desk = `${state.snapshot.sessions.find((session) => session.folder)?.folder}/desk`;
+  await files("create", { path: `${desk}/a.md` });
+  newShell();
+  await until("a shell", () => panes.at(-1)?.id != null);
+  typeIn(newest().term.textarea!, `cd '${desk}' && clear\r`);
+  sign("files").click();
+  const tree = $("files-tree");
+  const names = () => all(".side-row .name", tree).map((node) => node.textContent).join();
+  const shows = (wanted: string) => until(() => `the tree ${wanted}, not ${names()}`, () => names() === wanted && !tree.querySelector("input"));
+  const on = (name: string) => rightClick(all(".side-row", tree).find((node) => one(".name", node).textContent === name)!);
+  const box = () => until("the box for a name", () => tree.querySelector<HTMLInputElement>("input.rename"));
+  const give = async (name: string, end = "Enter") => {
+    const input = await box();
+    expect(document.activeElement === input, "the box for a name did not take the keys");
+    input.value = name;
+    key(end);
+  };
+  await until("the folder", () => $("files-pick").title.endsWith("/desk") && names() === "a.md");
+
+  // Beside the rows, the click is on the folder shown.
+  rightClick(tree);
+  expect(offered() === "New file…,New folder…,Open in Terminal,Show in Finder,Copy path", `beside the rows the menu offered ${offered()}`);
+  choose("New folder…");
+  await give("Notes");
+  await shows("Notes,a.md");
+  on("Notes");
+  expect(offered() === "New file…,New folder…,Open in Terminal,Show in Finder,Cut,Copy,Duplicate,Copy path,Copy relative path,Rename…,Move to Trash", `a folder's menu offered ${offered()}`);
+  // It shows whole, its last item in sight.
+  const menu = one(".side-menu");
+  expect(menu.scrollHeight <= menu.clientHeight + 1, `the menu cut ${menu.scrollHeight - menu.clientHeight} px off`);
+  choose("New file…");
+  await give("today.md");
+  // It shows unfolded in its folder, and opens to write in.
+  await shows("Notes,today.md,a.md");
+  await until("the new note's editor", () => sideFrontName() === "today.md" && document.activeElement?.closest(".cm-editor"));
+  sideEditor().dispatch({ changes: { from: 0, insert: "Typed" } });
+
+  // A name taken is refused, and stays to be changed; Escape lets it go.
+  $("files-add").click();
+  expect(offered() === "New file…,New folder…", `the button offered ${offered()}`);
+  choose("New file…");
+  await give("a.md");
+  await until("the refusal", () => toast() === "a.md is already there");
+  expect((await box()).value === "a.md", "the name refused was thrown away");
+  key("Escape");
+  await shows("Notes,today.md,a.md");
+
+  // A folder renamed takes its open file along, with what was typed and not saved.
+  on("Notes");
+  choose("Rename…");
+  await give("Days");
+  await shows("Days,today.md,a.md");
+  expect(sideNames() === "today.md" && sideFront()!.title.endsWith("/desk/Days/today.md"), `the tab stayed at ${sideFront()?.title}`);
+  expect(sideEditor().state.doc.toString() === "Typed", "what was typed was lost");
+  sideEditor().focus();
+  key("s", { metaKey: true });
+  await until("the note saved where it is now", async () => (await onDisk(`${desk}/Days/today.md`).catch(() => "")) === "Typed");
+
+  // Only the name before the ending is picked, and leaving the box takes it.
+  on("a.md");
+  choose("Rename…");
+  const input = await box();
+  expect(input.value.slice(input.selectionStart!, input.selectionEnd!) === "a", "the ending was picked too");
+  input.value = "b.md";
+  input.blur();
+  await shows("Days,today.md,b.md");
+
+  // A copy takes a free name; cut and pasted, it moves.
+  on("b.md");
+  choose("Duplicate");
+  await shows("Days,today.md,b copy.md,b.md");
+  on("b copy.md");
+  choose("Cut");
+  expect(all(".side-row.cut .name", tree).map((node) => node.textContent).join() === "b copy.md", "what was cut is not marked");
+  on("Days");
+  choose("Paste");
+  await shows("Days,b copy.md,today.md,b.md");
+  on("Days");
+  expect(!offered().includes("Paste"), "what was cut was offered again");
+
+  // The Trash takes a folder's tabs too, and Undo puts it back.
+  choose("Move to Trash");
+  await shows("b.md");
+  await until("the note's tab closed", () => sideNames() === "");
+  expect(toast() === "Moved Days to the Trash", `the message was ${toast()}`);
+  all("button", $("toast"))[0].click();
+  await until("the folder back", () => names().startsWith("Days"));
+  expect((await onDisk(`${desk}/Days/today.md`)) === "Typed", "the note did not come back whole");
+});
+
+test("a right click on a file's tab, or on its row in Open, closes it, the others, those after it, or all", async () => {
+  const desk = `${state.snapshot.sessions.find((session) => session.folder)?.folder}/desk`;
+  const four = ["1.txt", "2.txt", "3.txt", "4.txt"];
+  const open = async () => {
+    for (const name of four) if (!sideNames().includes(name)) (rowIn(name).click(), await until(`${name} open`, () => sideFrontName() === name && document.activeElement?.closest(`${VIEW} .cm-editor`)));
+  };
+  const rowIn = (name: string) => all(".side-row", $("files-tree")).find((node) => one(".name", node).textContent === name)!;
+  const tab = (name: string) => sideTabs().find((node) => one(".title", node).textContent === name)!;
+  for (const name of four) await files("create", { path: `${desk}/${name}` });
+  await until("the files", () => all(".side-row .name", $("files-tree")).some((node) => node.textContent === "4.txt"));
+  await open();
+  rightClick(tab("2.txt"));
+  expect(offered() === "Close,Close others,Close to the right,Close all,Open in Folders,Show in Files,Open in Terminal,Open in its app,Show in Finder,Copy path,Copy relative path", `the tab offered ${offered()}`);
+  choose("Close to the right");
+  expect(sideNames() === "1.txt,2.txt" && sideFrontName() === "2.txt", `to the right of 2.txt stayed ${sideNames()}, ${sideFrontName()} in front`);
+  await open();
+  rightClick(all(".side-row", $("files-open")).find((node) => one(".name", node).textContent === "3.txt")!);
+  choose("Close others");
+  expect(sideNames() === "3.txt" && sideFrontName() === "3.txt", `beside 3.txt stayed ${sideNames()}`);
+  rightClick(tab("3.txt"));
+  expect(offered().startsWith("Close,Open in Folders"), `the only tab offered ${offered()}`);
+  choose("Show in Files");
+  await until("its row in the tree", () => document.activeElement === rowIn("3.txt"));
+  await open();
+  rightClick(tab("1.txt"));
+  choose("Close all");
+  expect(sideNames() === "", `after Close all stayed ${sideNames()}`);
+  sideClear();
+  sign("sessions").click();
+  one(".close", newest().tab).click();
   await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
 });
 

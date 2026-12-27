@@ -22,6 +22,7 @@ import { display, keyOf } from "../shared/keys";
 import { filesChanged, type FileView, makeFile, openFile, saveFile, toggleReading } from "./file";
 import { drawBar, listing, refreshBar, setupBar } from "./folders";
 import { menu, menuItem, menuRule } from "../shared/menu";
+import { viewMenu } from "./menus";
 import { type Context, files, type KeptView, onChanges, type Panel, reposOf, rootOf, setChanges, shared, type SideLent, signOf, type View } from "./panel";
 import { inside, nameOf, parentOf, relative, shortPath } from "../shared/path";
 import { look, watch } from "../settings/theme";
@@ -685,6 +686,7 @@ export function setupSide(given: SideLent) {
   shared.lent = given;
   shared.front = front;
   shared.close = close;
+  shared.menu = viewMenu;
   shared.refresh = refresh;
   shared.reveal = open;
   shared.compare = (commit) => openChanges().compare(commit);

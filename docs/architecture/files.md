@@ -20,10 +20,14 @@ The `files` route lists folders, reads, stats and writes files, asks Git about a
 | `links` | A note's links both ways, below |
 | `names` | Every file under a folder that Git tracks or would, or every file outside hidden folders outside a repository, up to 50,000 |
 | `grep` | Where text occurs, in either case, through `git grep`, the first 500 places |
-| `outside` | Opens a file or folder in its own app, as a link does |
+| `create` | Makes an empty file or a folder, and the folders above it |
+| `move` | Moves a file or folder, which also renames it |
+| `copy` | Copies a file or folder into a folder, under its name or the first free `name copy`, and answers where; a link is copied as a link |
+| `trash` | Moves a file or folder to the Trash through `NSFileManager`, or `gio trash` elsewhere than macOS, and answers where it lies there, from where `move` puts it back; `NOEMA_ADE_TRASH` names a folder that stands in for it in tests |
+| `outside` | Opens a file or folder in its own app, as a link does, or with `reveal` shows it in its folder |
 | `choose` | Shows the system's panel to choose a folder or a file, starting in the nearest folder there of the one given: the desktop window's own, a sheet on the window, or for a browser one `osascript` shows, which takes a moment to start; `NOEMA_ADE_CHOOSE` stands in for both in tests. A folder answers as it is typed, from `~`; a file by its whole path; a cancel answers nothing |
 
-Paths may start with `~`, as a session's folder is listed.
+Folders may start with `~`, as a session's folder is listed. `create`, `move`, `copy` and `trash` take whole paths, never write over what is there, and refuse a folder put into itself.
 
 ## Git
 

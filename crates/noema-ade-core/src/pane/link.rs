@@ -77,13 +77,15 @@ pub(crate) fn open(link: &str, base: &Path) -> Result<()> {
         return run(&[link.as_ref()]);
     }
     let path = locate(link, base).with_context(|| format!("Nothing is at {link}"))?;
-    if !runs(&path) {
-        return run(&[path.as_os_str()]);
-    }
+    if runs(&path) { reveal(&path) } else { run(&[path.as_os_str()]) }
+}
+
+/// Shows the file or folder at `path` in its folder.
+pub(crate) fn reveal(path: &Path) -> Result<()> {
     if cfg!(target_os = "macos") {
         run(&["-R".as_ref(), path.as_os_str()])
     } else {
-        run(&[path.parent().unwrap_or(&path).as_os_str()])
+        run(&[path.parent().unwrap_or(path).as_os_str()])
     }
 }
 

@@ -7,7 +7,7 @@
 import type { Sheet } from "../app/state";
 import { button, el } from "../shared/dom";
 import { fileIcon } from "../shared/file-icons";
-import { menu, menuItem } from "../shared/menu";
+import { menu, menuGroups, menuItem } from "../shared/menu";
 import { nameOf, parentOf, relative } from "../shared/path";
 import type { Change, ChangeKind, Changes, Commit, FilesReply, Repo, SessionKey } from "../shared/types";
 
@@ -24,6 +24,8 @@ export interface SideLent {
   focusPane(): void;
   /** Opens a file, folder or web address in its own app, as the Finder would. */
   outside(path: string): Promise<unknown>;
+  /** Shows a file or folder in its folder, in the Finder. */
+  reveal(path: string): Promise<unknown>;
   /** What a pane works in now: a shell's folder moves as it changes folder. */
   context(pane: number | null): Promise<Context | null>;
   /** The active pane's own number, or null with none, or with one on a host, whose files are not this Mac's. */
@@ -122,6 +124,8 @@ export const shared = {
   /** Brings a tab to the front of its panel, and closes one: the panel's to do, as `side.ts` does. */
   front: (_view: View) => {},
   close: (_view: View) => {},
+  /** Offers what a right click on a tab does, as `menus.ts` has it. */
+  menu: (_tab: HTMLElement, _event: MouseEvent, _view: View) => {},
   /** Tells that a panel holds other tabs now, or that one shows something else. */
   changed: (_panel: Panel) => {},
   /** Opens a pane's file in the Folders view, or a folder as the one it shows. */
@@ -163,13 +167,7 @@ export function makeView(home: Panel, kind: View["kind"], name: string, tip = na
   tab.append(button("close", icon("close"), "Close", () => shared.close(view)));
   tab.addEventListener("pointerdown", (event) => event.button === 0 && !(event.target as Element).closest("button") && shared.front(view));
   tab.addEventListener("auxclick", (event) => event.button === 1 && shared.close(view));
-  // A file of a pane's panel can move to the Folders view, where it stays whichever pane is active.
-  tab.addEventListener("contextmenu", (event) => {
-    const path = (view as View & { path?: string }).path;
-    if (kind !== "file" || !path || home.root !== undefined) return;
-    event.preventDefault();
-    menu(tab, [menuItem("Open in Folders", () => shared.inFolders(path)), menuItem("Close", () => shared.close(view))], { x: event.clientX, y: event.clientY });
-  });
+  tab.addEventListener("contextmenu", (event) => shared.menu(tab, event, view));
   return view;
 }
 
@@ -246,18 +244,23 @@ export function rowKeys(list: HTMLElement, rows = ".side-row") {
 /** Copies `text`, and says so. */
 export const copy = (text: string) => navigator.clipboard?.writeText(text).then(() => shared.lent.toast(`Copied ${text}`));
 
-/** What a right click on a file, or on the folder `path` given as `folder`, offers: opening it, a terminal there, finding it, and copying where it is. */
-export function fileMenu(row: HTMLElement, path: string, event: MouseEvent, root: string | undefined, open?: () => unknown, folder = open && parentOf(path)) {
-  event.preventDefault();
+/** A menu's items that open what is at `path` elsewhere: a shell in it or beside it, a file's own app, and the Finder. */
+export const outsideItems = (path: string, dir = false) => [
+  menuItem("Open in Terminal", () => shared.lent.shell(dir ? path : parentOf(path))),
+  dir ? null : menuItem("Open in its app", () => shared.lent.outside(path)),
+  menuItem("Show in Finder", () => shared.lent.reveal(path)),
+];
+
+/** A menu's items that copy where `path` is, whole and from `root`. */
+export function copyItems(path: string, root?: string) {
   const within = relative(path, root);
-  menu(row, [
-    open ? menuItem("Open", open) : null,
-    folder ? menuItem("Open in Terminal", () => shared.lent.shell(folder)) : null,
-    menuItem("Open in its app", () => shared.lent.outside(path)),
-    menuItem("Show in Finder", () => shared.lent.outside(parentOf(path))),
-    menuItem("Copy path", () => copy(path)),
-    within ? menuItem("Copy relative path", () => copy(within)) : null,
-  ], { x: event.clientX, y: event.clientY });
+  return [menuItem("Copy path", () => copy(path)), within ? menuItem("Copy relative path", () => copy(within)) : null];
+}
+
+/** What a right click on a changed file offers: opening it, there and elsewhere, unless it was deleted, and copying where it is. */
+export function fileMenu(row: HTMLElement, path: string, event: MouseEvent, root: string | undefined, open?: () => unknown) {
+  event.preventDefault();
+  menu(row, menuGroups(open ? [menuItem("Open", open)] : [], open ? outsideItems(path) : [], copyItems(path, root)), { x: event.clientX, y: event.clientY });
 }
 
 /**

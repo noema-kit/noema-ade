@@ -1533,6 +1533,9 @@ body.foldered #side-wide, body.foldered #side-scope { display: none; }
 .session-chip:hover { color: var(--ink); }
 .session-chip.on { border-color: var(--accent-line); background: var(--accent-wash); color: var(--accent); }
 .side-menu { min-width: 240px; max-height: 420px; overflow-y: auto; }
+/* What a right click offers shows whole, as nothing in it may be missed. */
+.side-menu.whole { max-height: calc(100vh - 16px); }
+.side-menu.whole .item { min-height: 28px; font-size: 13px; }
 .side-menu .heading { padding: 8px 10px 4px; color: var(--muted); font: 500 11.5px var(--font-ui); }
 .side-menu .item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 10px 0 6px; border: 0; border-radius: 6px; background: none; color: var(--ink); font-size: 13.5px; text-align: left; }
 .side-menu .item:hover { background: var(--field); }
@@ -1613,7 +1616,9 @@ body.foldered #side-wide, body.foldered #side-scope { display: none; }
 .side-row[data-kind] .name { color: var(--kind); }
 .side-row[data-kind="deleted"] .name { text-decoration: line-through; }
 .side-row .folder { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; }
-.side-row.ignored { opacity: 0.5; }
+.side-row.ignored, .side-row.cut { opacity: 0.5; }
+.side-row.naming { padding-right: 2px; background: none; cursor: default; }
+.side-row.naming input { flex: 1; min-width: 0; }
 .side-row.unsaved .name::after { content: " ●"; color: var(--accent); font-size: 9px; vertical-align: 2px; }
 .side-row .letter, .side-row .dot { margin-left: auto; }
 .side-row .dot { flex: none; width: 6px; height: 6px; margin-right: 4px; border-radius: 50%; background: var(--kind); }

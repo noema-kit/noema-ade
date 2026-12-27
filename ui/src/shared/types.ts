@@ -413,7 +413,7 @@ export interface FilesReply {
   branches?: Branch[];
   commits?: Commit[];
   links?: NoteLinks;
-  /** Where a new worktree was made. */
+  /** Where a new worktree or a copy was made, or where in the Trash a file went, if the system tells. */
   place?: string;
   names?: string[];
   matches?: Match[];

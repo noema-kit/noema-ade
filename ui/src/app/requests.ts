@@ -40,6 +40,9 @@ export const realPaths = async (paths: string[]) => (await send<FilesReply>("fil
 /** Shows a file or a folder in the Finder, or opens an address in the browser. */
 export const showOutside = (path: string) => send("files", { command: "outside", args: { path } }).catch(complain);
 
+/** Shows a file or a folder in its folder, in the Finder. */
+export const revealOutside = (path: string) => send("files", { command: "outside", args: { path, reveal: true } }).catch(complain);
+
 /**
  * Asks the person for a folder, or a file, in the system's own panel,
  * starting from `start`. Answers a folder as it is typed, from `~`, a file by

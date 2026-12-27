@@ -6,6 +6,7 @@ import { button, el, hold, keep, kept } from "../shared/dom";
 import type { Editor } from "./editor";
 import type { Links } from "../markdown/markdown";
 import { files, icon, makeView, type Mode, note, type Panel, same, shared, type View } from "./panel";
+import { fileIcon } from "../shared/file-icons";
 import { menu, menuItem } from "../shared/menu";
 import { inside, nameOf, parentOf, relative, shortPath } from "../shared/path";
 import { watch } from "../settings/theme";
@@ -327,8 +328,10 @@ async function save(doc: FileView, force: boolean) {
 /** Notices a change made on disk to the open file: an unchanged view takes it, one with typing in it says so. */
 async function checkDoc(doc: FileView) {
   await doc.loading;
-  const now = (await files("stat", { paths: [doc.path] }).catch(() => null))?.stamps?.[0] ?? null;
-  if (doc.home.front !== doc || same(now, doc.stamp)) return;
+  const { path } = doc;
+  const now = (await files("stat", { paths: [path] }).catch(() => null))?.stamps?.[0] ?? null;
+  // One moved meanwhile is asked about at its new place at the next look.
+  if (doc.home.front !== doc || doc.path !== path || same(now, doc.stamp)) return;
   if (unsaved(doc.path)) {
     if (doc.clash) return;
     doc.clash = "changed";
@@ -356,6 +359,36 @@ async function reload(doc: FileView, discard: boolean) {
   doc.stamp = file.stamp;
   doc.editor.replace(file.text);
   drawHead(doc);
+}
+
+/** Follows a file, or the files of a folder, moved from `from` to `to`: each open one keeps its tab, with what was typed in it. */
+export function filesMoved(from: string, to: string) {
+  const moved = (path: string) => (inside(path, from) ? to + path.slice(from.length) : path);
+  for (const [path, draft] of [...drafts]) if (inside(path, from)) (drafts.delete(path), drafts.set(moved(path), draft));
+  for (const doc of opened) {
+    if (!inside(doc.path, from)) continue;
+    const was = doc.path;
+    doc.path = moved(was);
+    const name = nameOf(doc.path);
+    doc.title.textContent = name;
+    doc.tab.title = shortPath(doc.path);
+    doc.tab.querySelector(".kind")!.replaceChildren(fileIcon(name));
+    // Another ending is another language, and another folder leads a note's links elsewhere.
+    const ending = (path: string) => /\.[^./]*$/.exec(path)?.[0].toLowerCase();
+    const drawn = doc.mode === "preview" || doc.mode === "live";
+    const mode = drawn && !MARKDOWN.test(name) ? "file" : doc.mode;
+    if (!doc.loading) doc.mode = mode;
+    else if (ending(was) !== ending(name) || (drawn && parentOf(was) !== parentOf(doc.path))) {
+      doc.previewed = undefined;
+      load(doc, mode);
+    }
+    shared.changed(doc.home);
+  }
+}
+
+/** Closes the tabs, in every panel, of the file at `path` or the files under it, which are gone. */
+export function filesGone(path: string) {
+  for (const doc of [...opened]) if (inside(doc.path, path)) shared.close(doc);
 }
 
 /** The changes say which files can be compared, on each one's bar. */

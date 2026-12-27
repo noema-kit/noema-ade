@@ -88,6 +88,8 @@ export const paneTitled = (title: string) => panes.findLast((pane) => pane.title
 /** The pane in front of its group, the first if several show. */
 export const onTop = () => panes.find((pane) => !pane.node.hidden);
 
+/** Opens what a right click on `node` offers. */
+export const rightClick = (node: Element) => node.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 90, clientY: 200 }));
 /** Clicks the item of the open menu that says `label`. */
 export const choose = (label: string) => all(".side-menu .item").find((node) => node.querySelector(".label")!.textContent === label)!.click();
 /** Opens a shell from the sessions' own +, which offers a session or a shell. */

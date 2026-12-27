@@ -2127,6 +2127,7 @@ dependencies = [
  "chrono",
  "fontdb",
  "libproc",
+ "objc2-foundation",
  "parking_lot",
  "portable-pty",
  "rusqlite",

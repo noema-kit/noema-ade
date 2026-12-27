@@ -15,7 +15,7 @@ const lines = (records) => records.map((record) => `${JSON.stringify(record)}\n`
  * and one Antigravity conversation, each agent with a reply's tokens and its
  * plan's limits, a small folder tree, a small Git repository, a host in an
  * `ssh` config, and `scripts/stand-ins` for the agents, `ssh`, the Keychain,
- * the program that opens links and the system's panel.
+ * the program that opens links, the system's panel and the Trash.
  */
 export function small(work) {
   const write = (path, text) => {
@@ -132,6 +132,7 @@ export function small(work) {
     NOEMA_ADE_ANTIGRAVITY: at("agy-agent"),
     NOEMA_ADE_OPEN: at("opener"),
     NOEMA_ADE_CHOOSE: at("chooser"),
+    NOEMA_ADE_TRASH: at("trash"),
     NOEMA_ADE_SSH: at("ssh"),
     NOEMA_ADE_SSH_CONFIG: at("ssh_config"),
     NOEMA_ADE_SECURITY: at("security"),

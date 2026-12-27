@@ -14,7 +14,7 @@ import { tick } from "./app/moods";
 import { answerCalls } from "./app/control";
 import { inside, slash } from "./shared/path";
 import { closePane, contextOf, openSession, openShell, runAway, serverIn, showPane } from "./app/panes";
-import { choose, paneCall, realPaths, send, showOutside, tauri } from "./app/requests";
+import { choose, paneCall, realPaths, revealOutside, send, showOutside, tauri } from "./app/requests";
 import { findStrays, rememberSoon, reopen } from "./app/restore";
 import { paneName, readable } from "./app/sessions";
 import { run } from "./app/snapshot";
@@ -215,6 +215,7 @@ setupSide({
   shell: (folder) => void openShell(folder),
   focusPane: () => state.active?.face.focus(),
   outside: showOutside,
+  reveal: revealOutside,
   context: (pane) => contextOf(numbered(pane)),
   // A pane on a host works in no folder of this Mac, so it has no panel of its own.
   activePane: () => (state.active?.host ? null : (state.active?.serial ?? null)),

@@ -8,11 +8,13 @@
 //!
 //! ADE keeps none of it. A file is read when asked for and written only when
 //! the person saves it, and only if nothing else changed it since it was read;
-//! Git changes a repository only when the person asks.
+//! files are made, moved, copied and put in the Trash, and Git changes a
+//! repository, only when the person asks.
 
 mod choose;
 mod git;
 mod links;
+mod manage;
 mod scm;
 mod target;
 pub(crate) mod written;
@@ -111,9 +113,26 @@ pub enum Request {
     /// that two spellings of one folder compare equal; as given where
     /// nothing is there.
     Real { paths: Vec<String> },
+    /// Makes an empty file at `path`, or a folder with `dir`.
+    Create {
+        path: String,
+        #[serde(default)]
+        dir: bool,
+    },
+    /// Moves a file or folder, which renames it within its folder.
+    Move { from: String, to: String },
+    /// Copies a file or folder into `folder`, under a free name.
+    Copy { from: String, folder: String },
+    /// Moves a file or folder to the Trash.
+    Trash { path: String },
     /// Opens a file or folder in its own app, as the Finder would. An app or
-    /// a program is shown in its folder rather than run.
-    Outside { path: String },
+    /// a program is shown in its folder rather than run, as anything is with
+    /// `reveal`.
+    Outside {
+        path: String,
+        #[serde(default)]
+        reveal: bool,
+    },
     /// Asks the person to choose a folder, or a file, in the system's panel,
     /// starting in `start`. The desktop window shows its own; see [`choose`].
     Choose {
@@ -150,7 +169,8 @@ pub struct Reply {
     pub commits: Option<Vec<Commit>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub links: Option<Links>,
-    /// Where a new worktree was made.
+    /// Where a new worktree or a copy was made, or where in the Trash a file
+    /// went, if the system tells.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -317,7 +337,17 @@ pub fn handle(
             let (matches, more) = git::grep(&from_label(&folder), &text)?;
             (reply.matches, reply.more) = (Some(matches), Some(usize::from(more)));
         }
-        Request::Outside { path } => crate::pane::link::open(&path, &from_label("~"))?,
+        Request::Create { path, dir } => manage::create(Path::new(&path), dir)?,
+        Request::Move { from, to } => manage::relocate(Path::new(&from), Path::new(&to))?,
+        Request::Copy { from, folder } => {
+            let copied = manage::copy(Path::new(&from), Path::new(&folder))?;
+            reply.place = Some(copied.display().to_string());
+        }
+        Request::Trash { path } => {
+            reply.place = manage::trash(Path::new(&path))?.map(|path| path.display().to_string());
+        }
+        Request::Outside { path, reveal: true } => crate::pane::link::reveal(Path::new(&path))?,
+        Request::Outside { path, .. } => crate::pane::link::open(&path, &from_label("~"))?,
         Request::Choose { folder, start } => reply.chosen = choose(folder, &start, None)?,
     }
     Ok(reply)

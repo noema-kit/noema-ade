@@ -16,7 +16,7 @@ export const closeMenu = () => shut?.();
 export function menu(anchor: HTMLElement, items: (HTMLElement | null)[], point?: { x: number; y: number }) {
   shut?.();
   const before = document.activeElement as HTMLElement | null;
-  const box = el("div", { className: "side-menu menu", role: "menu" }, ...items.filter((item): item is HTMLElement => item !== null));
+  const box = el("div", { className: `side-menu menu${point ? " whole" : ""}`, role: "menu" }, ...items.filter((item): item is HTMLElement => item !== null));
   document.body.append(box);
   const at = anchor.getBoundingClientRect();
   const [left, top] = point ? [point.x, point.y] : [at.left, at.bottom + 4];
@@ -69,6 +69,12 @@ export function menuItem(label: string, act: () => unknown, options: { on?: bool
 export const menuHeading = (text: string) => el("div", { className: "heading", textContent: text });
 /** A line between two groups of a menu's items. */
 export const menuRule = () => el("hr");
+
+/** The items of a menu's `groups`, with a line between two that have any. */
+export function menuGroups(...groups: (HTMLElement | null | undefined | false | "")[][]) {
+  const kept = groups.map((group) => group.filter((item): item is HTMLElement => Boolean(item))).filter((group) => group.length);
+  return kept.flatMap((group, at) => (at ? [menuRule(), ...group] : group));
+}
 
 /** A field in a menu to name something new, as a branch: Return takes what was typed and closes the menu. */
 export function menuField(placeholder: string, act: (text: string) => unknown) {
