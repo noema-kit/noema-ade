@@ -140,7 +140,13 @@ const jobs = flags.window || perf ? 1 : Number(flags.jobs ?? Math.max(1, Math.mi
 const waiting = [...names];
 const cases = (await Promise.all(Array.from({ length: jobs }, async () => {
   const mine = [];
-  for (let suite; (suite = waiting.shift()); ) mine.push(...(await run(suite)));
+  for (let suite; (suite = waiting.shift()); ) {
+    const first = await run(suite);
+    // A measure over its budget is taken again, and fails when it is over twice: a stall of the machine does not come again, one of the page does.
+    const again = perf && first.some((item) => item.error);
+    if (again) console.log(`      ${suite}: measured again`);
+    mine.push(...(again ? await run(suite) : first));
+  }
   return mine;
 }))).flat();
 

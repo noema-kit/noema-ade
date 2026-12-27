@@ -122,14 +122,17 @@ const report = (event: object) =>
 
 /**
  * What the page showed as a case failed, which usually says why: its message
- * to the person, and the last line of each open tab.
+ * to the person, the last line of each open tab, and the start of the side
+ * panel's view.
  */
 function showed() {
   const said = $("toast").hidden ? "" : `, and the page said "${$("toast").firstChild!.textContent}"`;
   const last = (text = "") => text.trimEnd().split("\n").at(-1)!.trim().slice(-100);
   // A chat's last row, or a terminal's last line.
   const tabs = (panes as TermPane[]).map((pane) => `${pane.title.textContent} "${last(pane.reads ? pane.chat?.node.querySelector<HTMLElement>(".column")?.innerText : screenText(pane))}"`);
-  return `${said}${tabs.length ? `, with the tabs ${tabs.join(", ")}` : ""}`;
+  const view = document.querySelector<HTMLElement>("#side-boards .side-board:not([hidden]) .view:not([hidden])");
+  const beside = view ? `, beside them "${view.innerText.trim().replace(/\s+/g, " ").slice(0, 160)}"` : "";
+  return `${said}${tabs.length ? `, with the tabs ${tabs.join(", ")}` : ""}${beside}`;
 }
 
 /** Readies the page for cases: nothing of the person's disturbs them, and nothing they do outlasts them. */
