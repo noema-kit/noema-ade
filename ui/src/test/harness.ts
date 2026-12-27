@@ -120,10 +120,41 @@ export function measure(name: string, operation: (round: number) => unknown, { r
 const report = (event: object) =>
   tauri ? tauri.core.invoke("tested", { event }) : fetch("/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(event) }).catch(() => {});
 
+/** The requests the page sent the core that are not answered yet, each with when it was sent. */
+const asking = new Map<number, [to: RequestInfo | URL, request: RequestInit | undefined, since: number]>();
+/** The requests of the running case that the core refused or that never reached it, each with why. */
+const refused: string[] = [];
+
+/** A request to the core in a few words: its route, its command and the pane it is about. */
+function named(to: RequestInfo | URL, request?: RequestInit) {
+  const { command = "", args } = typeof request?.body === "string" ? JSON.parse(request.body) : {};
+  return `${String(to).slice(1)} ${command} ${args?.pane ?? ""}`.trim();
+}
+
+/** Follows the page's requests to the core, which a browser sends with `fetch`, so that a case that fails tells which it still waited on. */
+function follow() {
+  const { fetch } = window;
+  let sent = 0;
+  window.fetch = async (to, request) => {
+    const id = sent++;
+    asking.set(id, [to, request, performance.now()]);
+    try {
+      const reply = await fetch(to, request);
+      if (!reply.ok) void reply.clone().json().then((body) => refused.push(`${named(to, request)}: ${body.error}`), () => refused.push(named(to, request)));
+      return reply;
+    } catch (error) {
+      refused.push(`${named(to, request)}: ${(error as Error).message}`);
+      throw error;
+    } finally {
+      asking.delete(id);
+    }
+  };
+}
+
 /**
  * What the page showed as a case failed, which usually says why: its message
- * to the person, the last line of each open tab, and the start of the side
- * panel's view.
+ * to the person, the last line of each open tab, the start of the side
+ * panel's view, and the requests the core refused or has not answered.
  */
 function showed() {
   const said = $("toast").hidden ? "" : `, and the page said "${$("toast").firstChild!.textContent}"`;
@@ -132,7 +163,9 @@ function showed() {
   const tabs = (panes as TermPane[]).map((pane) => `${pane.title.textContent} "${last(pane.reads ? pane.chat?.node.querySelector<HTMLElement>(".column")?.innerText : screenText(pane))}"`);
   const view = document.querySelector<HTMLElement>("#side-boards .side-board:not([hidden]) .view:not([hidden])");
   const beside = view ? `, beside them "${view.innerText.trim().replace(/\s+/g, " ").slice(0, 160)}"` : "";
-  return `${said}${tabs.length ? `, with the tabs ${tabs.join(", ")}` : ""}${beside}`;
+  const unanswered = [...asking.values()].map(([to, request, since]) => `${named(to, request)} for ${Math.round(performance.now() - since)} ms`);
+  const core = `${refused.length ? `, the core refused ${refused.slice(-3).join("; ")}` : ""}${unanswered.length ? `, and has not answered ${unanswered.join(", ")}` : ""}`;
+  return `${said}${tabs.length ? `, with the tabs ${tabs.join(", ")}` : ""}${beside}${core}`;
 }
 
 /** Readies the page for cases: nothing of the person's disturbs them, and nothing they do outlasts them. */
@@ -158,6 +191,7 @@ function prepare() {
   // The cases move the map and hide the list, which must not replace what the
   // person left. They start from the list showing, whatever was left.
   Storage.prototype.setItem = () => {};
+  follow();
   showList(true);
   setWidth("list");
   setWidth("panel");
@@ -191,7 +225,7 @@ export async function run(name: string) {
   await report({ cases: cases.length });
   for (const [at, { name, run }] of cases.entries()) {
     if (document.hidden) await until("the window in sight", () => !document.hidden).catch(() => {});
-    [figures, waits] = [[], []];
+    [figures, waits, refused.length] = [[], [], 0];
     const began = performance.now();
     let [error, late]: [string | undefined, number] = [undefined, 0];
     try {
