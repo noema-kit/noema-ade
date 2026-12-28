@@ -31,10 +31,15 @@ export async function showChat(pane: TermPane, on: boolean) {
   if (on && !pane.chat) {
     const { makeChat } = await import("../chat/chat");
     if (pane.chat) return showChat(pane, on);
-    // A tab closed while the chat loaded has no use for one.
-    if (!panes.includes(pane)) return;
-    // A new session is known by the agent's own ID once the agent chose it.
-    const session = () => ({ agent: pane.key!.split("/")[0], id: pane.key!.split("/")[1] });
+    // A tab closed or given back to its shell while the chat loaded has no use for one.
+    if (!pane.key || !panes.includes(pane)) return;
+    // A new session is known by the agent's own ID once the agent chose it. A tab given back to its shell
+    // names none, and its chat, which may still be reading, stays with the last it had.
+    let key = pane.key;
+    const session = () => {
+      const [agent, id] = (key = pane.key ?? key).split("/");
+      return { agent, id };
+    };
     // A session started in a folder as it was typed is told its full path once it is listed.
     const folder = sessionByKey(pane.key)?.folder ?? pane.folder;
     // This Mac's files are no host's: a chat on a host lists, opens and compares none.
