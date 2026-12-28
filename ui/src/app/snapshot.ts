@@ -56,6 +56,11 @@ export async function run(command: string, args?: object) {
     [drawn, state.snapshot] = [text, snapshot];
     render();
   } else state.snapshot.panes = snapshot.panes;
+  // A tab is named by its session, which may be new to it when the snapshot is not: one begun as this was on its way.
+  for (const pane of panes) {
+    const name = paneName(pane);
+    if (pane.title.textContent !== name && !pane.title.querySelector("input")) pane.title.textContent = name;
+  }
   if (JSON.stringify(snapshot.appearance) !== JSON.stringify(look.wanted)) await apply(snapshot.appearance);
   return true;
 }
@@ -73,7 +78,4 @@ function render() {
   if (!$("picker").hidden) renderPicker();
   if (!$("routine").hidden) renderRoutine();
   $("empty").hidden = domains.length > 0;
-  for (const pane of panes) {
-    if (!pane.title.querySelector("input")) pane.title.textContent = paneName(pane);
-  }
 }
