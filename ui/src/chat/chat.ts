@@ -100,6 +100,8 @@ export interface Chat {
   hold(): () => void;
   /** Sends `text` to the agent, once it is free. Answers whether it went now. */
   say(text: string): boolean;
+  /** What the person and the agent said in it, in order. */
+  spoken(): { by: "you" | "agent"; text: string }[];
   /** Starts its agent again once in sight, with what the person chose in it, as the agent ended at rest for a newer build of itself. */
   renew(): void;
 }
@@ -1976,6 +1978,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       }
       return now;
     },
+    spoken: () => order.flatMap((id) => { const item = items.get(id)!; return item.row === "said" && !item.within ? [{ by: item.by, text: item.text }] : []; }),
     renew() {
       Object.assign(wanted, composer.chosen());
       renewing = true;

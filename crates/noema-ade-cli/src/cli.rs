@@ -11,7 +11,7 @@ use crate::tools::{Page, PaneCommand, Plan, PreviewCommand, Recap, SessionComman
 #[command(
     name = "noema-ade",
     version,
-    about = "The agent-centric development environment: Claude Code, Codex and Antigravity sessions by domain"
+    about = "The agent-centric development environment: the sessions of Claude Code, Codex, Antigravity and other agents by domain"
 )]
 pub struct Cli {
     /// Store file. Defaults to the per-user application data directory.
@@ -41,7 +41,7 @@ pub enum Command {
     /// List ADE's panes, read their terminals, type into a shell, and wait on one.
     #[command(subcommand)]
     Pane(PaneCommand),
-    /// List, search, read and wait on the sessions of Claude Code, Codex and Antigravity.
+    /// List, search, read, start, tell and wait on the sessions of every agent.
     #[command(subcommand)]
     Session(SessionCommand),
     /// How an agent uses these tools with the person: the guide to read

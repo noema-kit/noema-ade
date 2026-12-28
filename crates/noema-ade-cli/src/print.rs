@@ -28,7 +28,7 @@ pub fn sessions<'a>(
             let title: String = session.title.chars().take(80).collect();
             let row = [
                 updated,
-                session.key.agent.to_string(),
+                session.acp.clone().unwrap_or_else(|| session.key.agent.to_string()),
                 session.key.id.clone(),
                 domains,
                 folder,

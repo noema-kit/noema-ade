@@ -14,7 +14,7 @@ use std::{env, path::Path};
 use anyhow::{Context, Result, bail};
 use clap::{Args, Subcommand};
 use noema_ade_core::{
-    Map, SessionKey,
+    Agent, Map, SessionKey,
     chat::{self, By, Event, Row},
     control::{self, Call},
     files::Target,
@@ -228,7 +228,7 @@ pub struct Wait {
 
 #[derive(Subcommand)]
 pub enum SessionCommand {
-    /// List the sessions of Claude Code, Codex and Antigravity, newest first, each with its agent, ID, domain, folder and title.
+    /// List the sessions of every agent, newest first, each with its agent, ID, domain, folder and title.
     List {
         /// Only sessions whose title or folder holds this text, as a project's folder name.
         #[arg(long, value_name = "TEXT")]
@@ -276,7 +276,7 @@ pub struct Told {
 pub struct Started {
     /// What the new session is told first: the whole task.
     pub prompt: String,
-    /// The agent: `claude`, `codex` or `antigravity`. Without one, your own.
+    /// The agent: `claude`, `codex`, `antigravity` or the name of one in ADE's Settings. Without one, your own.
     #[arg(long)]
     pub agent: Option<String>,
     /// The folder it works in, relative to the working directory or absolute. Without one, yours.
@@ -322,9 +322,9 @@ pub fn answer(store: Option<&Path>, pane: Option<&str>, command: Command) -> Res
         Command::Pane(PaneCommand::Open(Open { folder, name })) => {
             window("pane_open", json!({ "folder": folder_at(folder.as_deref())?, "name": name }))
         }
-        Command::Session(SessionCommand::Send(Told { session, text })) => {
-            window("session_send", json!({ "session": named(store, &session)?, "text": text }))
-        }
+        // The window finds the session among those it has open, as an agent
+        // may list a new one only once its first turn is under way.
+        Command::Session(SessionCommand::Send(told)) => window("session_send", json!(told)),
         Command::Session(SessionCommand::Start(Started { prompt, agent, folder, name })) => window(
             "session_start",
             json!({ "prompt": prompt, "agent": agent, "folder": folder_at(folder.as_deref())?, "name": name }),
@@ -366,12 +366,14 @@ pub fn answer(store: Option<&Path>, pane: Option<&str>, command: Command) -> Res
             let text = if found.is_empty() { format!("No session says `{text}`.") } else { listed };
             Ok(json!({ "text": text, "sessions": found }))
         }
-        Command::Session(SessionCommand::Read { session, turns }) => read(store, &session, turns),
-        Command::Session(SessionCommand::Wait(Awaited { session, timeout })) => {
-            let key = named(store, &session)?;
-            let mut stands = window("session_wait", json!({ "session": key, "timeout": timeout }))?;
+        Command::Session(SessionCommand::Read { session, turns }) => {
+            read(store, &session, turns, window)
+        }
+        Command::Session(SessionCommand::Wait(awaited)) => {
+            let mut stands = window("session_wait", json!(awaited))?;
             // What it said last tells more than how it stands.
-            if let Ok(said) = read(store, &key.id, 1) {
+            let id = stands["session"].as_str().and_then(|key| key.split('/').nth(1));
+            if let Some(said) = id.and_then(|id| read(store, id, 1, window).ok()) {
                 stands["text"] = json!(format!("{}\n\n{}", text(&stands), text(&said)));
             }
             Ok(stands)
@@ -412,45 +414,32 @@ fn planned(Plan { steps, now }: &Plan) -> Result<Value> {
     Ok(json!({ "text": format!("Shown. Step {now} of {} in hand: {step}", steps.len()) }))
 }
 
-/// The session whose ID starts with `session`, among those listed.
-fn named(store: Option<&Path>, session: &str) -> Result<SessionKey> {
-    let snapshot = Map::at(store)?.snapshot()?;
-    find::session(snapshot.sessions.iter().map(|session| &session.key), session)
-}
-
-/// What the person and the agent said in a session's last `turns` turns.
-fn read(store: Option<&Path>, session: &str, turns: usize) -> Result<Value> {
+/// What the person and the agent said in a session's last `turns` turns, as
+/// its record has it, or else, as for an agent named in Settings, the chat
+/// that ADE's `window` has open.
+fn read(
+    store: Option<&Path>,
+    session: &str,
+    turns: usize,
+    window: impl Fn(&str, Value) -> Result<Value>,
+) -> Result<Value> {
     let map = Map::at(store)?;
     let snapshot = map.snapshot()?;
     let key: SessionKey =
         find::session(snapshot.sessions.iter().map(|session| &session.key), session)?;
     let listed = snapshot.sessions.iter().find(|session| session.key == key);
     let (records, _) = map.records(&key)?;
-    let record = records.first().context("That session keeps no record ADE can read")?;
-    let record = record.as_path().into();
-    let mut reply = chat::read(key.agent, &record, None, None, 0)?;
-    let mut events = std::mem::take(&mut reply.events);
-    // A reading starts near the record's end, so the stretches before it are
-    // read until the turns asked for are there.
-    let (said, starts) = loop {
-        let said = said_in(&events);
-        let starts: Vec<_> = said
-            .iter()
-            .enumerate()
-            .filter(|(_, (_, by, _))| *by == By::You)
-            .map(|(at, _)| at)
-            .collect();
-        if starts.len() >= turns.max(1) || reply.from == 0 {
-            break (said, starts);
-        }
-        reply = chat::read(key.agent, &record, None, Some(reply.from), 0)?;
-        events.splice(0..0, std::mem::take(&mut reply.events));
+    let said = match records.first() {
+        Some(record) => recorded(key.agent, record, turns)?,
+        None => shown_in(&window("session_read", json!({ "session": key.id }))?),
     };
+    let starts: Vec<_> = (0..said.len()).filter(|at| said[*at].0 == By::You).collect();
     let from = starts.len().checked_sub(turns.max(1)).map_or(0, |at| starts[at]);
-    let name = key.agent.to_string();
+    let name = listed.and_then(|session| session.acp.clone());
+    let name = name.unwrap_or_else(|| key.agent.to_string());
     let lines: Vec<_> = said[from..]
         .iter()
-        .map(|(_, by, text)| {
+        .map(|(by, text)| {
             let who = if *by == By::You { "You" } else { name.as_str() };
             let text = text.trim();
             let mut kept: String = text.chars().take(SAID).collect();
@@ -461,8 +450,36 @@ fn read(store: Option<&Path>, session: &str, turns: usize) -> Result<Value> {
         })
         .collect();
     let title = listed.map_or("", |session| session.title.as_str());
-    let text = format!("{} {} · {title}\n\n{}", key.agent, key.id, lines.join("\n\n"));
+    let text = format!("{name} {} · {title}\n\n{}", key.id, lines.join("\n\n"));
     Ok(json!({ "text": text, "session": key }))
+}
+
+/// What was said in the last `turns` turns of `agent`'s `record`, or somewhat more.
+fn recorded(agent: Agent, record: &Path, turns: usize) -> Result<Vec<(By, String)>> {
+    let record = record.into();
+    let mut reply = chat::read(agent, &record, None, None, 0)?;
+    let mut events = std::mem::take(&mut reply.events);
+    // A reading starts near the record's end, so the stretches before it are
+    // read until the turns asked for are there.
+    loop {
+        let said = said_in(&events);
+        let begun = said.iter().filter(|(_, by, _)| *by == By::You).count();
+        if begun >= turns.max(1) || reply.from == 0 {
+            return Ok(said.into_iter().map(|(_, by, text)| (by, text)).collect());
+        }
+        reply = chat::read(agent, &record, None, Some(reply.from), 0)?;
+        events.splice(0..0, std::mem::take(&mut reply.events));
+    }
+}
+
+/// What was said in an open chat, as the window's `answer` tells it.
+fn shown_in(answer: &Value) -> Vec<(By, String)> {
+    let said = answer["said"].as_array().into_iter().flatten();
+    said.map(|row| {
+        let by = if row["by"] == "you" { By::You } else { By::Agent };
+        (by, row["text"].as_str().unwrap_or_default().to_owned())
+    })
+    .collect()
 }
 
 /// What was said in `events`, in order, by whom, under each row's ID: a row

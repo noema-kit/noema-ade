@@ -110,11 +110,11 @@ answer. Don't use it for a plain report that asks nothing.
 The answer says why and usually what to do next. Do that, once. Don't call
 again unchanged.
 
-- Noema ADE isn't running, or no window is open to take the call: the window
-  tools can't work until the person opens ADE. Tell them. `guide`, `page` and
-  the session tools other than `session_wait` still work, because they need
-  no window.
+- Noema ADE isn't running, or no window is open to take the call: the tools
+  that act on the window can't work until the person opens ADE. Tell them.
+  `guide`, `page`, `session_list`, `session_search` and `session_read` still
+  work, because they need no window.
 - A sandbox kept the command from ADE: run it again outside the sandbox.
 - Your pane isn't open: it was closed and nothing was done. Tell the person.
-- A name was not found: the answer lists the names there are. Take one of
-  those, or ask the person which they meant.
+- A name was not found: take one the answer gives, or list them with
+  `pane_list` or `session_list`, or ask the person which they meant.

@@ -10,14 +10,15 @@ import { shortPath } from "../shared/path";
 import { closeShown, openChanges, openPage, openTarget, sideMiddle, type Where } from "../side/side";
 import { isLocal, type Preset, presetsIn, startServer, whole } from "../side/web";
 import { showChat } from "./chats";
-import { AGENTS } from "./icons";
+import { AGENTS, agentName } from "./icons";
 import { waits } from "../terminal/status";
 import { moodOf } from "./moods";
 import { closePane, contextOf, openShell, serverIn, showPane, startSession } from "./panes";
 import { paneCall, realPaths, send } from "./requests";
 import { paneName } from "./sessions";
-import { keyOf, type Pane, paned, panes, sessionByKey, state, type TermPane } from "./state";
+import { type Pane, paned, panes, sessionByKey, state, type TermPane } from "./state";
 import { screenText } from "./terminal";
+import type { Agent, SessionKey } from "../shared/types";
 
 /** A call waiting for the page: the tool, what it was given, and the pane of the agent that made it, by its keeper's name. */
 interface Waiting {
@@ -28,6 +29,8 @@ interface Waiting {
 }
 
 type Reply = { text: string } & Record<string, unknown>;
+
+const OPENING = 30000; // The longest an agent told its task may take to open its session, in milliseconds.
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -131,7 +134,7 @@ const TOOLS: Record<string, (args: any, caller: Pane | null) => Promise<Reply>> 
 
   pane_read: async ({ pane: named, lines }) => {
     const pane = paneNamed(named);
-    if ((pane as TermPane).runs === "chat") return { text: `${nameOf(pane)} runs ${AGENTS[pane.agent!] ?? "an agent"} as a chat. Read it with \`session read ${pane.key?.split("/")[1]}\`.` };
+    if ((pane as TermPane).runs === "chat") return { text: `${nameOf(pane)} runs ${agentOf(pane)} as a chat. Read it with \`session read ${pane.key?.split("/")[1]}\`.` };
     return { text: tail(pane, lines) || "(Nothing printed yet.)" };
   },
 
@@ -167,34 +170,38 @@ const TOOLS: Record<string, (args: any, caller: Pane | null) => Promise<Reply>> 
   },
 
   session_send: async ({ session, text }, caller) => {
-    const pane = panes.find((open) => open.key === keyOf(session)) as TermPane | undefined;
+    const pane = runs(session) as TermPane | undefined;
     if (!pane) throw new Error("That session is open in no pane of ADE's window. The person opens it; `session start` starts a new one");
     if (pane === caller) throw new Error("That is your own session");
     if (pane.runs !== "chat" || !pane.chat || pane.elsewhere) throw new Error(`${nameOf(pane)} does not run as a chat here; only a chat takes what is told`);
     const queued = !pane.chat.say(String(text));
-    return { text: `${nameOf(pane)} · ${paneName(pane)}: ${queued ? "at work, so it takes this when its turn ends" : "told"}. \`session wait ${session.id}\` tells when it is done.`, queued };
+    return { text: `${nameOf(pane)} · ${paneName(pane)}: ${queued ? "at work, so it takes this when its turn ends" : "told"}. \`session wait ${pane.key!.split("/")[1]}\` tells when it is done.`, queued };
   },
 
-  session_start: async ({ prompt, agent, folder, name }, caller) => {
-    const kind = agent ?? caller?.agent ?? "claude";
-    if (!(kind in AGENTS) || kind === "acp") throw new Error(`No agent \`${kind}\`; there are claude, codex and antigravity`);
+  session_start: async ({ prompt, agent: named, folder, name }, caller) => {
     const mine = sessionByKey(caller?.key);
+    const { agent, acp } = agentNamed(named ?? mine?.acp ?? caller?.agent ?? "claude");
+    const called = agentName({ agent, acp });
     const where = folder ?? mine?.folder ?? caller?.folder;
     const domain = mine?.domains[0] ?? state.focus ?? state.snapshot.domains[0]?.id;
     if (!where || domain === undefined) throw new Error("Give `--folder`: nothing tells where the new session works");
     const before = new Set(panes);
-    await behind(() => startSession(domain, where, name ?? null, kind, { chat: true }));
+    await behind(() => startSession(domain, where, name ?? null, agent, { acp, chat: true }));
     const pane = panes.find((open) => !before.has(open)) as TermPane | undefined;
     // Its chat may still be on its way.
     if (pane) await showChat(pane, true);
-    if (!pane?.key || !pane.chat) throw new Error(`${AGENTS[kind as keyof typeof AGENTS]} did not start`);
+    if (!pane?.key || !pane.chat) throw new Error(`${called} did not start`);
     pane.chat.say(String(prompt));
-    const id = pane.key.split("/")[1];
-    return { text: `Started ${AGENTS[kind as keyof typeof AGENTS]} in ${shortPath(where)} as the session ${id}. It runs on its own: \`session wait ${id}\` tells when its turn ends, and \`session read ${id}\` what it said.`, session: pane.key, pane: nameOf(pane) };
+    // Only Claude Code takes the ID ADE chose. Another agent chooses its own as it opens the session, which goes by a stand-in till then.
+    const id = () => pane.key!.split("/")[1];
+    const chosen = () => !id().startsWith("new-");
+    for (const until = Date.now() + OPENING; !chosen() && pane.id !== null && Date.now() < until; ) await sleep(100);
+    if (!chosen()) throw new Error(`${called} opened no session. Its tab, ${nameOf(pane)}, shows what it said`);
+    return { text: `Started ${called} in ${shortPath(where)} as the session ${id()}. It runs on its own: \`session wait ${id()}\` tells when its turn ends, and what it said last.`, session: pane.key, pane: nameOf(pane) };
   },
 
   session_wait: async ({ session, timeout }, caller) => {
-    const pane = panes.find((open) => open.key === keyOf(session));
+    const pane = runs(session);
     if (!pane) throw new Error("That session is open in no pane of ADE's window, so nothing tells when its agent is done. `session read` gives what it said");
     if (pane === caller) throw new Error("That is your own session");
     const until = Date.now() + timeout * 1000;
@@ -212,7 +219,14 @@ const TOOLS: Record<string, (args: any, caller: Pane | null) => Promise<Reply>> 
       : told?.state === "error" ? "Its turn failed"
       : told?.state === "done" ? "Its turn has ended"
       : "It is not at work";
-    return { text: `${nameOf(pane)} · ${paneName(pane)}: ${stands}.`, done: mood !== "active", state: mood };
+    return { text: `${nameOf(pane)} · ${paneName(pane)}: ${stands}.`, done: mood !== "active", state: mood, session: pane.key };
+  },
+
+  /** What was said in a chat, asked where ADE can read no record of its session, as of an agent named in Settings. */
+  session_read: async ({ session }) => {
+    const pane = runs(session) as TermPane | undefined;
+    if (!pane?.chat) throw new Error("ADE can read no record of that session, and has no chat open that holds it");
+    return { text: `${nameOf(pane)} · ${paneName(pane)}`, said: pane.chat.spoken() };
   },
 };
 
@@ -222,6 +236,24 @@ async function behind<Opened>(open: () => Promise<Opened>) {
   const opened = await open();
   if (front && panes.includes(front)) showPane(front);
   return opened;
+}
+
+/** The pane that runs the session whose ID starts with `typed`. A server an earlier ADE started for an agent still gives the session's whole key. */
+function runs(typed: string | SessionKey) {
+  const id = typeof typed === "string" ? typed : typed.id;
+  const found = panes.filter((pane) => pane.key?.split("/")[1].startsWith(id));
+  if (found.length > 1) throw new Error(`More than one session open in ADE starts with \`${id}\`; give more of its ID`);
+  return found[0];
+}
+
+/** The agent called `name`: one ADE knows, or one named in Settings. */
+function agentNamed(name: string): { agent: Agent; acp?: string } {
+  const known = (Object.keys(AGENTS) as Agent[]).filter((agent) => agent !== "acp");
+  const agent = known.find((agent) => agent === name);
+  if (agent) return { agent };
+  const named = state.snapshot.agents.map((agent) => agent.name);
+  if (named.includes(name)) return { agent: "acp", acp: name };
+  throw new Error(`No agent \`${name}\`; there are ${[...known, ...named].join(", ")}`);
 }
 
 /** Whether the person is looking at `pane`. */
@@ -260,9 +292,11 @@ const nameOf = (pane: Pane) => pane.keeper ?? `#${pane.serial}`;
 
 function kindOf(pane: Pane) {
   if (pane.shell && !pane.key) return "shell";
-  const agent = AGENTS[pane.agent!] ?? "agent";
-  return (pane as TermPane).runs === "chat" ? `${agent} chat` : `${agent} terminal`;
+  return `${agentOf(pane)} ${(pane as TermPane).runs === "chat" ? "chat" : "terminal"}`;
 }
+
+/** What the agent of `pane` is called: one named in Settings goes by its name there. */
+const agentOf = (pane: Pane) => agentName(sessionByKey(pane.key) ?? pane) ?? "agent";
 
 function stateOf(pane: Pane) {
   if (pane.ended) return "ended";
