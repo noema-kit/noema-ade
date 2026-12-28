@@ -4,7 +4,8 @@
 answer: a sketch of an interface, an architecture, a flow, a comparison, a
 chart. Use it when the person asks to design or compare something with a
 layout or a structure, rather than an ASCII drawing. Then explain it in
-words: the visual shows, your answer says what it means.
+words: the visual shows, your answer says what it means. A terminal shows no
+visual, so there your answer says it all.
 
 ## Rules
 

@@ -22,7 +22,6 @@ noema-ade pane open [--folder DIR] [--name NAME]
   rarely need a `pane_read` after it. A wait lasts at most 240 seconds. If it
   answers "Still waiting", wait again rather than sleeping. As a command, an
   unmet wait exits 1, so `noema-ade pane wait PANE && …` stops there.
-
 - `pane_open` opens a shell in a new tab behind the pane the person looks
   at, in your folder unless `folder` names another, and answers its name.
   ADE does not approve it by itself, so the person may be asked. Open one
@@ -37,8 +36,9 @@ A typical run in a shell the person opened: `pane_list` → `pane_send` →
   question, is not idle.
 - The person watches that shell. Send what they asked for, one command at a
   time, and never something destructive they didn't ask for.
-- Never type to another agent, and never answer its question or its request
-  for permission. Tell the person that it waits.
+- An agent's pane takes no typing: tell its session something with
+  `session_send`. Never answer its question or its request for permission;
+  tell the person that it waits.
 - A line that was typed has not yet run to its end: wait for the prompt
   before you report, and don't send it again because nothing showed.
 - Use your own shell for short commands whose output you need now. Use a

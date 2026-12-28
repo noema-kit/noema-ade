@@ -34,13 +34,19 @@ const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-
 const ACTING: [&str; 6] =
     ["preview_start", "preview_stop", "pane_send", "pane_open", "session_send", "session_start"];
 
+/// The marks that have an agent list a tool to its model from the start, each
+/// in the words of an agent that else leaves a server's tools to be looked
+/// up, which a model seldom does for tools it has not heard of. Codex reads
+/// no mark: its settings tell it.
+const FROM_THE_START: [&str; 2] = ["anthropic/alwaysLoad", "antigravity/alwaysLoad"];
+
 type Out = Arc<Mutex<io::Stdout>>;
 
 /// Serves the tools until the agent closes standard input. Calls come from
-/// the pane `pane`, if the agent runs in one. `plan` is offered only if
-/// asked: Codex and Antigravity have a task list of their own, which their
-/// chats draw, and so has Claude Code in a terminal.
-pub fn run(store: Option<&Path>, pane: Option<&str>, plan: bool) -> Result<()> {
+/// the pane `pane`, if the agent runs in one. The tools are the same for
+/// every agent, but `plan` is offered only to one that runs as a `chat`: a
+/// terminal shows the task list its agent draws there itself.
+pub fn run(store: Option<&Path>, pane: Option<&str>, chat: bool) -> Result<()> {
     let out: Out = Arc::new(Mutex::new(io::stdout()));
     let (store, pane) = (store.map(Path::to_path_buf), pane.map(str::to_owned));
     for line in io::stdin().lock().lines() {
@@ -58,11 +64,11 @@ pub fn run(store: Option<&Path>, pane: Option<&str>, plan: bool) -> Result<()> {
         match message["method"].as_str().unwrap_or_default() {
             "initialize" => answer(&out, &id, &initialize(store.as_deref(), &params)),
             "ping" => answer(&out, &id, &json!({})),
-            "tools/list" => answer(&out, &id, &json!({ "tools": list(plan) })),
+            "tools/list" => answer(&out, &id, &json!({ "tools": list(chat) })),
             "tools/call" => {
                 let (out, store, pane) = (Arc::clone(&out), store.clone(), pane.clone());
                 thread::spawn(move || {
-                    answer(&out, &id, &called(store.as_deref(), pane.as_deref(), &params));
+                    answer(&out, &id, &called(store.as_deref(), pane.as_deref(), chat, &params));
                 });
             }
             method => fail(&out, &id, -32601, &format!("No method `{method}`")),
@@ -103,9 +109,10 @@ fn initialize(store: Option<&Path>, params: &Value) -> Value {
 
 fn instructions(store: Option<&Path>) -> String {
     match control::skill(store) {
-        // The skill's path first: an agent may be shown only the start.
+        // On one line, what to do first: Codex may show its model the start of the first alone.
+        // `guide` comes before the file, as an agent may ask to read one outside its folder.
         Ok((path, about)) => {
-            format!("Read the skill {} before first use.\n\n{about}", path.display())
+            format!("Call `guide` before first use, or read the skill {}. {about}", path.display())
         }
         Err(error) => format!("{error:#}"),
     }
@@ -150,11 +157,11 @@ fn many(arg: &clap::Arg) -> bool {
     matches!(arg.get_action(), clap::ArgAction::Append)
 }
 
-/// Every tool, described by its command, `plan` among them if it is offered.
-fn list(plan: bool) -> Vec<Value> {
+/// Every tool, described by its command, `plan` among them in a `chat`.
+fn list(chat: bool) -> Vec<Value> {
     TOOLS
         .iter()
-        .filter(|words| plan || words[..] != ["plan"])
+        .filter(|words| chat || words[..] != ["plan"])
         .filter_map(|words| {
             let command = command(words).ok()?;
             let (mut properties, mut required) = (Map::new(), Vec::new());
@@ -173,6 +180,7 @@ fn list(plan: bool) -> Vec<Value> {
                 "description": about.unwrap_or_default(),
                 "inputSchema": { "type": "object", "properties": properties, "required": required },
                 "annotations": { "readOnlyHint": !acts, "destructiveHint": name == "preview_stop", "openWorldHint": false },
+                "_meta": FROM_THE_START.iter().map(|key| ((*key).to_owned(), json!(true))).collect::<Map<_, _>>(),
             }))
         })
         .collect()
@@ -204,8 +212,8 @@ fn property(arg: &clap::Arg) -> Value {
 }
 
 /// Answers a call of a tool: what it gives, or why it could not.
-fn called(store: Option<&Path>, pane: Option<&str>, params: &Value) -> Value {
-    let result = run_tool(store, pane, params);
+fn called(store: Option<&Path>, pane: Option<&str>, chat: bool, params: &Value) -> Value {
+    let result = run_tool(store, pane, chat, params);
     let (text, failed) = match &result {
         Ok(answer) => (tools::text(answer), false),
         Err(error) => (format!("{error:#}"), true),
@@ -221,7 +229,7 @@ fn called(store: Option<&Path>, pane: Option<&str>, params: &Value) -> Value {
     json!({ "content": content, "isError": failed })
 }
 
-fn run_tool(store: Option<&Path>, pane: Option<&str>, params: &Value) -> Result<Value> {
+fn run_tool(store: Option<&Path>, pane: Option<&str>, chat: bool, params: &Value) -> Result<Value> {
     let asked = params["name"].as_str().unwrap_or_default();
     let words = TOOLS
         .iter()
@@ -236,7 +244,7 @@ fn run_tool(store: Option<&Path>, pane: Option<&str>, params: &Value) -> Result<
     let cli =
         Cli::try_parse_from(line).map_err(|error| anyhow::anyhow!(error.render().to_string()))?;
     let command = cli.command.context("No command")?;
-    tools::answer(store, pane, command)
+    tools::drawn(&command, chat).unwrap_or_else(|| tools::answer(store, pane, command))
 }
 
 /// The command line that runs the tool `words` with the arguments given:
@@ -300,7 +308,7 @@ mod tests {
     #[test]
     fn every_tool_is_described_by_its_command() {
         assert_eq!(list(true).len(), TOOLS.len());
-        // Only a chat that keeps its task list by it is offered `plan`.
+        // Only a chat draws a task list, whichever agent it runs.
         assert!(!list(false).iter().any(|tool| tool["name"] == "plan"));
         assert_eq!(list(false).len(), TOOLS.len() - 1);
         let plan = &tool("plan")["inputSchema"];
@@ -337,6 +345,41 @@ mod tests {
         assert_eq!(tool("session_wait")["inputSchema"]["required"], json!(["session"]));
         assert_eq!(tool("session_start")["inputSchema"]["required"], json!(["prompt"]));
         assert_eq!(tool("session_send")["annotations"]["readOnlyHint"], false);
+        // Each agent that would leave a tool to be looked up is told, in its own word, not to.
+        for tool in list(false) {
+            assert!(FROM_THE_START.iter().all(|mark| tool["_meta"][*mark] == true), "{tool}");
+        }
+    }
+
+    #[test]
+    fn what_a_chat_draws_is_said_to_show_only_where_it_does() {
+        let call = |chat: bool, name: &str, given: Value| {
+            let answer = called(None, None, chat, &json!({ "name": name, "arguments": given }));
+            let text = answer["content"][0]["text"].as_str().unwrap_or_default().to_owned();
+            (answer["isError"] == true, text)
+        };
+        // A plan is answered with the step in hand, which must be one of its own.
+        let plan = |now: usize| {
+            call(true, "plan", json!({ "steps": ["Look around", "- Fix it"], "now": now }))
+        };
+        assert_eq!(plan(2), (false, "Shown. Step 2 of 2 in hand: - Fix it".into()));
+        assert!([0, 3].map(plan).iter().all(|(refused, _)| *refused));
+        let drawn =
+            [("visual", json!({ "code": "<svg/>" })), ("recap", json!({ "recap": "Done" }))];
+        for (name, given) in drawn {
+            let (refused, chat) = call(true, name, given.clone());
+            assert!(!refused && chat.contains("in the chat"), "{chat}");
+            let (refused, terminal) = call(false, name, given);
+            assert!(!refused && terminal.contains("say it in your answer too"), "{terminal}");
+        }
+        // None is a command a person or a script gets anything of.
+        for line in [&["plan", "--step=Look"][..], &["recap", "Done"], &["visual", "<svg/>"]] {
+            let parsed = Cli::try_parse_from([&["noema-ade"], line].concat());
+            let command = parsed.ok().and_then(|cli| cli.command);
+            let Some(command) = command else { panic!("{line:?}") };
+            let Err(why) = tools::answer(None, None, command) else { panic!("{line:?}") };
+            assert!(why.to_string().contains("say it in your answer instead"), "{why}");
+        }
     }
 
     #[test]
@@ -387,12 +430,14 @@ mod tests {
         let store = dir.path().join("deck.db");
         let known = initialize(Some(&store), &json!({ "protocolVersion": "2025-06-18" }));
         assert_eq!(known["protocolVersion"], "2025-06-18");
-        // The instructions are where the skill is, then its description.
+        // The instructions are how to read the skill, then its description, on one line.
         let skill = dir.path().join("skills/noema-ade/SKILL.md");
         let told = known["instructions"].as_str().unwrap_or_default();
         assert!(
-            told.starts_with(&format!("Read the skill {} before first use.", skill.display()))
-                && told.contains("\n\nWork inside Noema ADE"),
+            told.starts_with("Call `guide` before first use")
+                && told.contains(&format!("read the skill {}. ", skill.display()))
+                && told.contains(" Work inside Noema ADE")
+                && !told.contains('\n'),
             "{told}"
         );
         assert!(std::fs::read_to_string(&skill)?.starts_with("---\nname: noema-ade"));
@@ -401,22 +446,15 @@ mod tests {
             VERSIONS[0]
         );
         // The guide and each of its pages are a call away, for an agent that cannot read the file.
-        let page =
-            called(None, None, &json!({ "name": "guide", "arguments": { "page": "panes" } }));
+        let call = |asked: Value| called(None, None, true, &asked);
+        let page = call(json!({ "name": "guide", "arguments": { "page": "panes" } }));
         assert_eq!(page["isError"], false);
         assert!(
             page["content"][0]["text"].as_str().is_some_and(|text| text.starts_with("# Panes"))
         );
-        // A plan is answered with the step in hand, which must be one of its own.
-        let plan = |now: usize| {
-            let given = json!({ "steps": ["Look around", "- Fix it"], "now": now });
-            called(None, None, &json!({ "name": "plan", "arguments": given }))
-        };
-        assert_eq!(plan(2)["content"][0]["text"], "Shown. Step 2 of 2 in hand: - Fix it");
-        assert!([0, 3].map(plan).iter().all(|refused| refused["isError"] == true));
-        let whole = called(None, None, &json!({ "name": "guide" }));
+        let whole = call(json!({ "name": "guide" }));
         assert!(whole["content"][0]["text"].as_str().is_some_and(|text| text.contains("## Pages")));
-        let failed = called(None, None, &json!({ "name": "launch_rockets", "arguments": {} }));
+        let failed = call(json!({ "name": "launch_rockets", "arguments": {} }));
         assert_eq!(failed["isError"], true);
         assert_eq!(failed["content"][0]["text"], "No tool `launch_rockets`");
         Ok(())

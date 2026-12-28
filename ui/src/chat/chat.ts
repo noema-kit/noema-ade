@@ -227,9 +227,9 @@ const ACTIONS: Record<string, string> = { commit: "Commit", create_pr: "Create a
 type Called = { tool: string; given: Record<string, unknown> };
 const called = new WeakMap<ChatItem, Called | null>();
 /**
- * The call a step makes of ADE's own `recap` or `visual`, whichever agent made
- * it: Claude Code and Codex name it `mcp__ade__…`, Antigravity calls it through
- * `call_mcp_tool`. Claude's desktop app has its own of each, read the same way.
+ * The call a step makes of ADE's own `recap` or `visual`, which the core names
+ * `mcp__ade__…` whichever agent made it. Claude's desktop app has its own of
+ * each, read the same way.
  */
 function callOf(item: ChatItem): Called | null {
   if (item.row !== "step") return null;
@@ -239,7 +239,6 @@ function callOf(item: ChatItem): Called | null {
     const input = JSON.parse(item.input || "null") as Record<string, unknown> | null;
     const own = /^mcp__ade__(\w+)$/.exec(item.tool)?.[1];
     if (input && own) found = { tool: own, given: input };
-    else if (input?.ServerName === "ade" && typeof input.ToolName === "string") found = { tool: input.ToolName, given: (input.Arguments ?? {}) as Record<string, unknown> };
     else if (input && item.tool === "mcp__ccd_turn__wrap_up") {
       const actions = Array.isArray(input.actions) ? (input.actions as { label?: string; action?: string }[]) : [];
       found = { tool: "recap", given: { ...input, replies: actions.flatMap((act) => act.label || ACTIONS[act.action ?? ""] || []) } };

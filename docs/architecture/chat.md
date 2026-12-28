@@ -24,13 +24,15 @@ Those four come only from an agent as it runs.
 
 The agents' decoders read their records into these events, and `chat::decode` holds what they and the drivers share. `chat::record` reads a record a stretch at a time and finds its pictures and fork points.
 
+The task list is what the last call of ADE's [`plan`](tools.md#what-a-chat-draws) gives, whole, whichever agent made it, and a call of ADE's other tools is told alike for each. What follows for each agent is what it keeps of its own.
+
 ### Claude Code
 
 Claude Code's record and the frames of its structured mode hold the same blocks under the same IDs, so `agent::claude::chat` reads both, and a test holds one real turn kept both ways to the same rows. A command typed is kept as tags that name it, `<command-name>` or a skill's `<command-message>`, with its arguments, and reads as typed. A line's kind is read before the rest of it, since a record holds megabytes that are no message.
 
 A call of `AskUserQuestion` keeps its questions, and its result the answers under each question's text.
 
-The task list is what the last call of ADE's `plan` gives, whole. A sub-agent's list is not the turn's, and is left out. Sessions from a terminal, a host or before ADE had `plan` build theirs from the calls of `TaskCreate`, `TaskUpdate` and `TaskList`, which Claude Code 2.1.337 offers in place of `TodoWrite`. Those keep every task of the session, so each message the person sends starts the list afresh: the tasks done by then are no longer listed, unless the agent takes one up again. A list also comes from the plan Claude's desktop app keeps with its own tool, `mcp__ccd_turn__update_plan`, whose next-step box, `mcp__ccd_turn__wrap_up`, checks off the task in hand and stays a step the page draws as the box; a created task takes the ID its result gives, and a listing replaces the list.
+A sub-agent's task list is not the turn's, and is left out. Sessions from a terminal, a host or before ADE had `plan` build theirs from the calls of `TaskCreate`, `TaskUpdate` and `TaskList`, which Claude Code 2.1.337 offers in place of `TodoWrite`. Those keep every task of the session, so each message the person sends starts the list afresh: the tasks done by then are no longer listed, unless the agent takes one up again. A list also comes from the plan Claude's desktop app keeps with its own tool, `mcp__ccd_turn__update_plan`, whose next-step box, `mcp__ccd_turn__wrap_up`, checks off the task in hand and stays a step the page draws as the box; a created task takes the ID its result gives, and a listing replaces the list.
 
 ### Codex
 
@@ -46,7 +48,7 @@ A command that only reads a file is a reading of it and one that only searches a
 - a `PLANNER_RESPONSE` holds the agent's thought, its words and its tool calls;
 - each `GENERIC` step answers the oldest call unanswered, as none names its call, headed with when it began and ended, which give its length, and a command's exit code;
 - an `ERROR_MESSAGE` is a note, and a `CHECKPOINT` the note of a compaction, which holds its summary;
-- `update_steps` is the task list.
+- a call of its own `update_steps` is a task list.
 
 A call of `ask_question` is named by its first question and keeps them all, answered by the next step a line each, `A1: …`; `invoke_subagent` and `send_message` hand work to a sub-agent; and a tool of `agy`'s own or of an MCP server is named by the `toolSummary` the agent writes for the call. A test holds the transcript of the turn kept over ACP. As it runs, `agy acp` tells rows under IDs of its own, so the page reads the transcript only while the agent does not run, and a keeper found again tells the agent's state without its rows, which the transcript has.
 

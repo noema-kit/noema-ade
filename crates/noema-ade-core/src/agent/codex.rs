@@ -108,13 +108,13 @@ impl Sessions for Codex {
     /// once it runs.
     fn as_chat(&self, launch: Launch, servers: &[Server]) -> Launch {
         let mut args = vec!["app-server".to_owned()];
-        args.extend(with_tools(servers));
+        args.extend(with_tools(servers, true));
         Launch { args, ..launch }
     }
 
     /// Its own interface, with ADE's tools as a chat has them.
     fn for_pane(&self, mut launch: Launch, _light: bool, servers: &[Server]) -> Launch {
-        launch.args.splice(0..0, with_tools(servers));
+        launch.args.splice(0..0, with_tools(servers, false));
         launch
     }
 }
@@ -122,10 +122,12 @@ impl Sessions for Codex {
 /// The settings that give Codex ADE's tools, which it starts with only the
 /// variables it is told to hand down, and `listed`, the servers of Settings.
 /// ADE's tools are its own, so they run without asking, but for those of
-/// [`control::ASKING`]. A listed server Codex's own settings name is left to
-/// them: a command over an address there, or the other way, would be neither.
-fn with_tools(listed: &[Server]) -> Vec<String> {
-    let Some((command, server)) = control::server() else { return Vec::new() };
+/// [`control::ASKING`], and are listed to the model from the start rather than
+/// left for it to search for, which an older Codex, as 0.140.0, does not know
+/// and passes over. A listed server Codex's own settings name is left to them:
+/// a command over an address there, or the other way, would be neither.
+fn with_tools(listed: &[Server], chat: bool) -> Vec<String> {
+    let Some((command, server)) = control::server(chat) else { return Vec::new() };
     let own = home().ok().and_then(|home| std::fs::read_to_string(home.join("config.toml")).ok());
     let own = own.unwrap_or_default();
     let listed = mcp::on(listed).filter(|server| !serves(&own, &server.name)).flat_map(|server| {
@@ -143,6 +145,7 @@ fn with_tools(listed: &[Server]) -> Vec<String> {
         ("env_vars", json!([control::PANE, control::SOCKET, control::STORE])),
         ("tool_timeout_sec", json!(300)),
         ("default_tools_approval_mode", json!("approve")),
+        ("omit_tools_from", json!(["deferred"])),
     ];
     // Those that ask follow how the person set Codex to approve.
     let asking = control::ASKING
@@ -478,6 +481,8 @@ mod tests {
         assert!(
             args.contains(&r#"mcp_servers.ade.tools.session_send.approval_mode="auto""#.to_owned())
         );
+        // Its model is told of each from the start.
+        assert!(args.contains(&r#"mcp_servers.ade.omit_tools_from=["deferred"]"#.to_owned()));
     }
 
     fn meta(id: &str, source: &Value) -> Value {

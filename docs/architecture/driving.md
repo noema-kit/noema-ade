@@ -10,7 +10,7 @@ A chat that runs its agent speaks to it through the agent's `Driver` in the core
 
 `start` with `chat` starts a new session so, and with `fork` as a fork of another, resumed with `--fork-session` up to the agent's last message before the row.
 
-Claude Code keeps its task list with ADE's own [`plan`](tools.md#the-tools), as it keeps one with a tool of the app's in Claude's desktop app. `--append-system-prompt` tells it to send the whole list beside the first tool call of a request, and again as each step ends. A resumed session keeps the system prompt it began with until it is compacted, so the tool's description says as much. Its own task tools stay out, as 2.1.358 leaves them out of its structured mode: they take a search and then a call for each task, and in a live turn of four steps it made no list with them, while with `plan` the list came first, about four seconds in. On a host, where no ADE offers `plan`, it is started with `CLAUDE_CODE_ENABLE_TODO_TOOLS`, which brings them back.
+Claude Code keeps its task list with ADE's [`plan`](tools.md#what-a-chat-draws), as every chat's agent does. Its own task tools stay out, as 2.1.358 leaves them out of its structured mode: they take a search and then a call for each task, and in a live turn of four steps it made no list with them, while with `plan` the list came first, about four seconds in. On a host, where no ADE offers `plan`, it is started with `CLAUDE_CODE_ENABLE_TODO_TOOLS`, which brings them back.
 
 Claude Code is started with `CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING`, so it keeps each file as it was before each message, as its own interface does: `restore` asks `rewind_files` first as a dry run, which alone names the files, then for real, and tells how that went as a note. It is asked `get_context_usage` after its greeting and each turn. `background_tasks_changed` tells its background work whole, and `halt` is `stop_task`. A `rate_limit_event` whose status changed from allowed makes a note.
 
@@ -45,7 +45,7 @@ A thread is opened in auto, as every session ADE opens runs in Auto mode.
 
 Plan is a fifth mode, a collaboration mode beside the policy, kept with the mode before it: Codex talks the plan through and asks its questions, `request_user_input`, only there. `turn/start` takes it as `collaborationMode` with the model and effort, which needs `experimentalApi` declared in `initialize`, and the first turn after another mode is chosen takes `default`. A thread resumed in Plan opens in it. A question's answer is sent by each question's ID, and its step told at once, as the server tells no item for it.
 
-A step still running when its turn ends was cut short, as Codex does not end an item it was stopped in. `thread/tokenUsage/updated` tells how full the context is, `turn/plan/updated` the task list, and an `error` it gives up on a note in its words. A fork is `thread/fork` with the last turn it keeps, and runs its first turn with the parent's model and effort.
+A step still running when its turn ends was cut short, as Codex does not end an item it was stopped in. `thread/tokenUsage/updated` tells how full the context is, a call of ADE's [`plan`](tools.md#what-a-chat-draws) the task list, as does `turn/plan/updated` where Codex's own tool for it is turned on, and an `error` it gives up on a note in its words. A fork is `thread/fork` with the last turn it keeps, and runs its first turn with the parent's model and effort.
 
 ## Over ACP
 
@@ -55,7 +55,7 @@ Antigravity, as `agy acp`, and the [agents named in Settings](agents.md#agents-n
 
 - message and thought chunks begin a row and add to it until something else is told, or until the agent names another message by `messageId`;
 - `tool_call` and `tool_call_update` make a step whole, its kind from ACP's, its edit's hunks from the text before and after, which agy gives whole; the tool's name and input stand until an update tells others, as an agent may tell them only once;
-- `plan` is the task list, `usage_update` how full the context is, `available_commands_update` the commands.
+- a call of ADE's [`plan`](tools.md#what-a-chat-draws) is the task list, as is ACP's own `plan`; `usage_update` is how full the context is, `available_commands_update` the commands.
 
 The person's own message is told by the driver, as an agent does not repeat it.
 

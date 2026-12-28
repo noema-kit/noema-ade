@@ -32,8 +32,11 @@ pub enum Command {
     Context,
     Show(Show),
     Page(Page),
+    #[command(hide = true)]
     Visual(Visual),
+    #[command(hide = true)]
     Plan(Plan),
+    #[command(hide = true)]
     Recap(Recap),
     /// Run, stop and read the servers a folder's `.claude/launch.json` names.
     #[command(subcommand)]
@@ -56,9 +59,9 @@ pub enum Command {
         /// The pane the agent runs in, by its keeper's name. Defaults to `$NOEMA_ADE_PANE`.
         #[arg(long)]
         pane: Option<String>,
-        /// Offer `plan` too, to an agent whose chat keeps its task list by it.
+        /// The agent runs as a chat, which draws the task list `plan` keeps, so offer that too.
         #[arg(long)]
-        plan: bool,
+        chat: bool,
     },
     /// List sessions, most recent first. `session list` does as much.
     #[command(hide = true)]

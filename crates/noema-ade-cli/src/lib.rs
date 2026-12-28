@@ -68,8 +68,8 @@ pub fn run(store: Option<&Path>, command: Command, json: bool) -> Result<()> {
         Command::Domain(command) => domains::run(&mut map()?, command),
         Command::Routine(command) => routines::run(&mut map()?, command),
         Command::Serve { port, ui } => serve::run(Ade::open(store)?, &ui, port),
-        Command::Mcp { pane, plan } => {
-            mcp::run(store, pane.or_else(control::pane).as_deref(), plan)
+        Command::Mcp { pane, chat } => {
+            mcp::run(store, pane.or_else(control::pane).as_deref(), chat)
         }
     }
 }

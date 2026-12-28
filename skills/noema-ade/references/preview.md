@@ -19,8 +19,9 @@ person; `page` is for you.
 
 ## Run a server
 
-The servers a project can run are named in `.claude/launch.json`. `preview_list`
-lists them with their ports and whether each runs.
+The servers a project can run are named in `.claude/launch.json`, which ADE
+reads for every agent. `preview_list` lists them with their ports and whether
+each runs.
 
 1. `preview_start NAME` runs the server in a background pane and waits up to a
    minute for its port. The answer gives the page's full URL and shows the

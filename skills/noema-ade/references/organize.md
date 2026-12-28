@@ -2,11 +2,12 @@
 
 A domain groups sessions by what they are about, and may hold subdomains. A
 routine gives an agent a prompt on a schedule, each time in the same
-session. These are `noema-ade` commands, not MCP tools.
+session. These are `noema-ade` commands, not MCP tools, the same for every
+agent.
 
 ## Look
 
-These only read, and run without asking the person:
+These only read, so ADE approves them as it does the tools:
 
 ```text
 noema-ade domain list                   the tree of domains, each with its ID and its count of sessions
@@ -17,14 +18,17 @@ noema-ade usage [--days N]              the tokens each agent used, by model
 noema-ade usage --limits                how much of each agent's plan is used
 ```
 
+Usage is that of Claude Code, Codex and Antigravity: an agent named in ADE's
+Settings keeps none ADE can read.
+
 A domain is named by its ID, or by a name only one domain has. Check
 `usage --limits` before work that spends much, such as many subagents or a
 long run, and tell the person when a plan is nearly used.
 
 ## Change
 
-These change what ADE keeps, so each asks the person first. Run one only when
-the person asked for that change:
+These change what ADE keeps, so ADE approves none of them, and your agent may
+ask the person. Run one only when the person asked for that change:
 
 ```text
 noema-ade rename SESSION TITLE
@@ -52,4 +56,4 @@ noema-ade routine run|pause|resume|remove ROUTINE
   `session_read`.
 
 `noema-ade monitor` tells what the machine is doing and its busiest
-processes. It asks too, as it can reach a host over SSH.
+processes. ADE does not approve it either, as it can reach a host over SSH.

@@ -328,11 +328,13 @@ fn write_skill(folder: &Path) -> Result<PathBuf> {
 }
 
 /// ADE's tools as an MCP server an agent starts: this very program, run as
-/// `noema-ade mcp`. It learns its pane from [`PANE`], which the agent hands
-/// down from the pane's keeper.
-pub(crate) fn server() -> Option<(String, [&'static str; 1])> {
+/// `noema-ade mcp`, the same for every agent. It learns its pane from
+/// [`PANE`], which the agent hands down from the pane's keeper, and that the
+/// agent runs as a `chat`, which draws its task list, from its command line.
+pub(crate) fn server(chat: bool) -> Option<(String, &'static [&'static str])> {
     let program = env::current_exe().ok()?;
-    Some((program.to_str()?.to_owned(), ["mcp"]))
+    let args: &[_] = if chat { &["mcp", "--chat"] } else { &["mcp"] };
+    Some((program.to_str()?.to_owned(), args))
 }
 
 /// The tool of Antigravity's own through which it calls one of a server's it
@@ -432,7 +434,10 @@ mod tests {
 
     #[test]
     fn the_skill_tells_what_it_is_for() {
-        assert!(described(SKILL).starts_with("Work inside Noema ADE"));
+        let about = described(SKILL);
+        assert!(about.starts_with("Work inside Noema ADE"));
+        // The longest a skill's description may be, by the open format every agent reads.
+        assert!(about.chars().count() <= 1024, "{}", about.chars().count());
         let folded = "---\nname: x\ndescription: >-\n  One\n  two.\nmore: y\n---\nBody";
         assert_eq!(described(folded), "One two.");
     }

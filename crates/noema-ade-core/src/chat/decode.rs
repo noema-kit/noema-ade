@@ -1,14 +1,18 @@
 //! What the agents' decoders and drivers share: lines of JSON read into the
 //! chat's terms, and the few rules every agent's rows follow.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    cmp::Ordering,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use chrono::DateTime;
 use serde_json::Value;
 
-use super::{Asked, Choice, Hunk, Question};
+use super::{Asked, Choice, Hunk, Question, Row, State, Step, Task};
 #[cfg(test)]
-use super::{Event, Item, Row};
+use super::{Event, Item};
+use crate::control;
 #[cfg(test)]
 use anyhow::Result;
 
@@ -81,6 +85,36 @@ pub(crate) fn question(asked: &Value, many: bool, other: bool) -> Question {
 pub(crate) fn asked(questions: &Value) -> Vec<Asked> {
     let questions = questions.as_array().into_iter().flatten();
     questions.map(|asked| Asked { question: word(asked, "question"), answer: Vec::new() }).collect()
+}
+
+/// The task list a call of ADE's `plan` gives, whichever agent made it: the
+/// steps above the one in hand are done, and those below are to come.
+pub(crate) fn planned(name: &str, input: &Value) -> Option<Row> {
+    let (_, given) = control::called(name, input).filter(|(tool, _)| *tool == "plan")?;
+    let now = given["now"].as_u64().unwrap_or(1);
+    let steps = given["steps"].as_array()?.iter().filter_map(Value::as_str);
+    let task = |(nth, step): (u64, &str)| Task {
+        text: step.to_owned(),
+        state: match nth.cmp(&now) {
+            Ordering::Less => State::Done,
+            Ordering::Equal => State::Running,
+            Ordering::Greater => State::Pending,
+        },
+    };
+    Some(Row::Tasks { tasks: (1..).zip(steps).map(task).collect() })
+}
+
+/// A call of one of ADE's tools as a step, told alike whichever agent made
+/// it, as the page draws some of them: under the name `mcp__ade__show`, with
+/// what the tool itself was given, and the agent's own words for it if any.
+pub(crate) fn own(name: &str, input: &Value) -> Option<Step> {
+    let (tool, given) = control::called(name, input)?;
+    let title = input["toolSummary"].as_str().map(str::to_owned);
+    Some(Step {
+        title: title.unwrap_or_else(|| format!("{} · {tool}", control::SERVER)),
+        input: given.to_string(),
+        ..Step::running(&format!("mcp__{}__{tool}", control::SERVER))
+    })
 }
 
 /// An answer as an agent keeps it: a choice or what was typed, or several.
@@ -201,5 +235,29 @@ mod tests {
         assert!(cut);
         assert_eq!(kept.chars().count(), OUTPUT);
         assert_eq!(clipped("short"), ("short".to_owned(), false));
+    }
+
+    #[test]
+    fn ades_plan_is_the_list_whole_and_its_other_tools_steps_whichever_agent_calls_them() {
+        let list = |now: Value| {
+            let given = serde_json::json!({ "steps": ["Look", "Fix", "Test"], "now": now });
+            let Some(Row::Tasks { tasks }) = planned("mcp_ade_plan", &given) else {
+                panic!("{now}")
+            };
+            tasks.into_iter().map(|task| task.state).collect::<Vec<_>>()
+        };
+        let (done, running, pending) = (State::Done, State::Running, State::Pending);
+        assert_eq!(list(Value::Null), [running, pending, pending]);
+        assert_eq!(list(3.into()), [done, done, running]);
+        // Until its steps are told it is a step like any other.
+        assert_eq!(planned("mcp_ade_plan", &serde_json::json!({})), None);
+        let given = serde_json::json!({ "path": "a.md", "toolSummary": "Show the notes" });
+        let Some(shown) = own("mcp_ade_show", &given) else { panic!("a step") };
+        assert_eq!(
+            (shown.tool.as_str(), shown.title.as_str(), shown.input),
+            ("mcp__ade__show", "Show the notes", given.to_string())
+        );
+        assert_eq!(planned("mcp_ade_show", &given), None);
+        assert_eq!(own("mcp_docs_show", &given), None);
     }
 }

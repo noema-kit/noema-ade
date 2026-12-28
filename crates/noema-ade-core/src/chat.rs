@@ -28,8 +28,8 @@ use serde::{Deserialize, Serialize};
 pub(crate) use self::decode::{kept, rows};
 pub(crate) use self::{
     decode::{
-        Said, answers, asked, clipped, diff, effort_label, line, lines, millis, now, question,
-        request_id, whole_lines, word,
+        Said, answers, asked, clipped, diff, effort_label, line, lines, millis, now, own, planned,
+        question, request_id, whole_lines, word,
     },
     record::compressed,
 };

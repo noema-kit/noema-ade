@@ -6,7 +6,8 @@
 //! command line would, so the two always agree. A tool that acts on the
 //! window goes to the ADE that opened the caller's pane, as [`control`]
 //! tells; one that reads sessions reads the store and the agents' records
-//! here, so it works with ADE closed. Each answers with what the tool gives,
+//! here, so it works with ADE closed; and those a chat draws, from the call
+//! itself, do nothing as a command. Each answers with what the tool gives,
 //! as JSON whose `text` is what a person or an agent reads.
 
 use std::{env, path::Path};
@@ -111,12 +112,13 @@ pub struct Visual {
 }
 
 /// Keep the task list the person follows your work on, which the chat shows
-/// under your latest message. Every request that changes a file or takes
-/// more than one command has one. Send it in the same message as another
-/// call, never alone: with the very first tool call of the turn, even one
-/// that only looks around, then, as each step ends, with the call that starts
-/// the next. Each call gives the list whole. It reads from top to bottom:
-/// the steps above the one in hand are done, and those below are to come.
+/// under your latest message, in place of any list of your own. Every request
+/// that changes a file or takes more than one command has one. Give it with
+/// the very first tool call of the turn, even one that only looks around,
+/// then, as each step ends, with the call that starts the next: in the same
+/// message, wherever you can make several calls at once. Each call gives the
+/// list whole. It reads from top to bottom: the steps above the one in hand
+/// are done, and those below are to come.
 #[derive(Args, Serialize)]
 pub struct Plan {
     /// Every step, in the order you take them, each a few words led by a verb, as `Run the tests`. To look around first, make that the first step, and give a better list once you know more. When the work or its order changes, as after a new instruction, give the new list.
@@ -308,9 +310,11 @@ pub fn answer(store: Option<&Path>, pane: Option<&str>, command: Command) -> Res
         Command::Context => window("context", json!({})),
         Command::Show(show) => window("show", shown(&show)?),
         Command::Page(asked) => page::look(&asked),
-        Command::Visual(_) => Ok(json!({ "text": "Drawn in the chat." })),
-        Command::Plan(plan) => planned(&plan),
-        Command::Recap(_) => Ok(json!({ "text": "Shown in the chat, under your answer." })),
+        Command::Visual(_) | Command::Plan(_) | Command::Recap(_) => {
+            bail!(
+                "Run as a command this shows the person nothing, as a chat draws it from a call of ADE's MCP tool: say it in your answer instead"
+            )
+        }
         Command::Preview(PreviewCommand::List) => window("preview_list", json!({})),
         Command::Preview(PreviewCommand::Start(named)) => window("preview_start", json!(named)),
         Command::Preview(PreviewCommand::Stop(named)) => window("preview_stop", json!(named)),
@@ -382,6 +386,23 @@ pub fn answer(store: Option<&Path>, pane: Option<&str>, command: Command) -> Res
     }
 }
 
+/// What a tool a chat draws, from the agent's call of it, is answered with,
+/// or none for another tool. A terminal shows its person none of what the
+/// session's `chat` would.
+#[must_use]
+pub fn drawn(command: &Command, chat: bool) -> Option<Result<Value>> {
+    let told = match command {
+        Command::Plan(plan) => return Some(planned(plan)),
+        Command::Visual(_) | Command::Recap(_) if !chat => {
+            "Only the session's chat shows this, and you run in its terminal: say it in your answer too."
+        }
+        Command::Visual(_) => "Drawn in the chat.",
+        Command::Recap(_) => "Shown in the chat, under your answer.",
+        _ => return None,
+    };
+    Some(Ok(json!({ "text": told })))
+}
+
 /// What `show` asks the window: a file with its line and column, found from
 /// the folder this runs in, so a shell's `cd` counts.
 fn shown(show: &Show) -> Result<Value> {
@@ -405,8 +426,7 @@ fn folder_at(typed: Option<&str>) -> Result<Option<String>> {
     Ok(Some(folder.to_string_lossy().into_owned()))
 }
 
-/// What a call of `plan` is answered with. The chat draws the list from the
-/// call itself.
+/// What a call of `plan` is answered with.
 fn planned(Plan { steps, now }: &Plan) -> Result<Value> {
     let Some(step) = now.checked_sub(1).and_then(|at| steps.get(at)) else {
         bail!("`now` is a step's number, from 1 to {}", steps.len());

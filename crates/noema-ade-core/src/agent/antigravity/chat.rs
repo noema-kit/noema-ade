@@ -10,9 +10,10 @@
 //! | `GENERIC` | What the oldest call still unanswered answered |
 //! | `ERROR_MESSAGE`, `CHECKPOINT` | A note |
 //!
-//! A call of `update_steps` is the agent's task list. No step names the call
-//! it answers, so the calls of a response are answered in order. Read from
-//! `agy` 1.5.21; the transcript is undocumented, so only these fields are read.
+//! A call of ADE's `plan`, or of its own `update_steps`, is the agent's task
+//! list. No step names the call it answers, so the calls of a response are
+//! answered in order. Read from `agy` 1.6.4; the transcript is undocumented,
+//! so only these fields are read.
 
 use std::{
     collections::VecDeque,
@@ -27,7 +28,7 @@ use crate::{
     agent::{Agent, acp},
     chat::{
         By, Chat, Decode, Does, Driver, Event, Hunk, Item, Noted, Row, State, Step, Task, asked,
-        clipped, diff, millis, word,
+        clipped, diff, millis, own, planned, word,
     },
     files::written,
 };
@@ -172,8 +173,11 @@ fn request(content: &str) -> String {
     inner.map_or(content, |(request, _)| request).trim().to_owned()
 }
 
-/// The task list a call of `update_steps` gives.
+/// The task list a call of ADE's `plan` or of its own `update_steps` gives.
 pub(crate) fn tasks(name: &str, args: &Value) -> Option<Row> {
+    if let Some(row) = planned(name, args) {
+        return Some(row);
+    }
     let steps = args["steps"].as_array().filter(|_| name == "update_steps")?;
     let task = |step: &Value| Task {
         text: word(step, "title"),
@@ -188,6 +192,9 @@ pub(crate) fn tasks(name: &str, args: &Value) -> Option<Row> {
 
 /// A call of `name` with `args` as a step: what kind of work it is, and what names it.
 pub(crate) fn step_of(name: &str, args: &Value) -> Step {
+    if let Some(step) = own(name, args) {
+        return step;
+    }
     let given = |key: &str| args[key].as_str().map(str::to_owned);
     let path = PATHS.iter().find_map(|key| given(key));
     // What it was given, in the agent's own words where it has them: a
@@ -393,6 +400,31 @@ mod tests {
                 note: Noted::Failed,
                 text: "The agent ended its turn without a word".into()
             }
+        );
+    }
+
+    #[test]
+    fn ades_plan_and_recap_read_as_every_agents_do() {
+        // As `agy` 1.6.4 keeps a call of a tool it was listed, and of one it looked up.
+        let lines = [
+            r#"{"step_index":0,"type":"PLANNER_RESPONSE","tool_calls":[{"name":"mcp_ade_plan","args":{"steps":["Look","Fix"],"now":2,"toolSummary":"Plan the fix"}},{"name":"read_file","args":{"Path":"/work/a.md"}}]}"#,
+            r#"{"step_index":1,"type":"GENERIC","status":"DONE","content":"Shown. Step 2 of 2 in hand: Fix"}"#,
+            r#"{"step_index":2,"type":"GENERIC","status":"DONE","content":"1: alpha"}"#,
+            r#"{"step_index":3,"type":"PLANNER_RESPONSE","tool_calls":[{"name":"call_mcp_tool","args":{"ServerName":"ade","ToolName":"recap","Arguments":{"recap":"Fixed"}}}]}"#,
+        ];
+        let mut decoder = Decoder::default();
+        let events: Vec<Event> = lines.iter().flat_map(|line| decoder.read(line)).collect();
+        let rows = rows(&events);
+        let Row::Tasks { tasks } = &rows[0].row else { panic!("{:?}", rows[0]) };
+        let states: Vec<_> = tasks.iter().map(|task| task.state).collect();
+        assert_eq!(states, [State::Done, State::Running]);
+        // The list's answer is not taken for the file's.
+        let Row::Step(read) = &rows[1].row else { panic!("{:?}", rows[1]) };
+        assert_eq!((read.does, read.output.as_str()), (Does::Read, "1: alpha"));
+        let Row::Step(recap) = &rows[2].row else { panic!("{:?}", rows[2]) };
+        assert_eq!(
+            (recap.tool.as_str(), recap.input.as_str()),
+            ("mcp__ade__recap", r#"{"recap":"Fixed"}"#)
         );
     }
 

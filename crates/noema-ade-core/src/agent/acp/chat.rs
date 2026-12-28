@@ -22,9 +22,9 @@
 //!
 //! Read from protocol version 1, `agy` 1.6.4 and `OpenCode`'s source. A call
 //! tells its tool's name and input, some agents once and for all as it
-//! begins. `agy` gives a call's input as its transcript keeps it, so
-//! Antigravity's own reading of its transcript reads its task list and its
-//! tools' output.
+//! begins; those of ADE's own tools are read as every agent's are. `agy`
+//! gives a call's input as its transcript keeps it, so Antigravity's own
+//! reading of its transcript reads its task list and its tools' output.
 
 use std::{
     collections::HashMap,
@@ -38,7 +38,7 @@ use crate::agent::{Agent, antigravity::chat as antigravity};
 use crate::chat::{
     About, Answer, Ask, By, Choice, Command, Does, Driver, Event, Facts, Fill, Item, Noted, Offer,
     Picture, Question, Row, Said, Setting, State, Step, Task, Turn, asked, clipped, diff, line,
-    now, request_id, word,
+    now, own, request_id, word,
 };
 use crate::{control, mcp, mcp::Server};
 
@@ -209,6 +209,10 @@ impl Decoder {
                 step.asked = asked(&raw["questions"]);
             }
         }
+        if let Some(own) = own(name, given) {
+            (step.does, step.tool, step.title, step.input) =
+                (own.does, own.tool, own.title, own.input);
+        }
         let status = update["status"].as_str();
         let ended = matches!(status, Some("completed" | "failed"));
         if let Some(content) = update["content"].as_array() {
@@ -259,7 +263,7 @@ impl Decoder {
 /// beside its own servers. It hands them its own variables, the pane's among
 /// them.
 fn servers(listed: &[Server]) -> Value {
-    let ours = control::server().map(|(command, args)| {
+    let ours = control::server(true).map(|(command, args)| {
         json!({ "name": control::SERVER, "command": command, "args": args, "env": [] })
     });
     ours.into_iter().chain(listed.iter().map(Server::for_acp)).collect()
@@ -1375,6 +1379,39 @@ mod tests {
             assert!(asked || frames(&back)?[0]["result"]["outcome"] == allowed, "{back}");
         }
         Ok(())
+    }
+
+    #[test]
+    fn a_call_of_ades_reads_alike_whichever_way_the_agent_tells_it() {
+        let told = |decoder: &mut Decoder, update: Value| {
+            let events = decoder.read(&update, Some(1));
+            rows(&events).into_iter().next().map(|item| item.row)
+        };
+        // An agent may name the tool as the call begins, and give its input as it goes on.
+        let mut decoder = Decoder::new(Agent::Acp);
+        let begun = json!({ "sessionUpdate": "tool_call", "toolCallId": "c1", "name": "ade_plan", "title": "ade_plan", "kind": "other", "status": "pending", "rawInput": {} });
+        assert!(matches!(told(&mut decoder, begun), Some(Row::Step(_))));
+        let given = json!({ "steps": ["Look", "Fix", "Test"], "now": 2 });
+        let list = json!({ "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "in_progress", "rawInput": given });
+        let Some(Row::Tasks { tasks }) = told(&mut decoder, list) else { panic!("the task list") };
+        let states: Vec<_> = tasks.iter().map(|task| task.state).collect();
+        assert_eq!(states, [State::Done, State::Running, State::Pending]);
+        // How the call went changes nothing of the list.
+        let ended = json!({ "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed", "content": [{ "type": "content", "content": { "type": "text", "text": "Shown." } }] });
+        assert_eq!(told(&mut decoder, ended), None);
+        // A recap is the same step by name or through the tool that looks tools up, and stays so.
+        let recap = json!({ "recap": "Done", "replies": ["Ship it"] });
+        let through = json!({ "ServerName": "ade", "ToolName": "recap", "Arguments": recap });
+        for (id, name, raw) in [("c2", "mcp_ade_recap", &recap), ("c3", "call_mcp_tool", &through)]
+        {
+            let begun = json!({ "sessionUpdate": "tool_call", "toolCallId": id, "name": name, "title": "Tool call", "kind": "other", "rawInput": raw });
+            let ended = json!({ "sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed" });
+            for update in [begun, ended] {
+                let Some(Row::Step(step)) = told(&mut decoder, update) else { panic!("{name}") };
+                let read = (step.tool.as_str(), step.title.as_str(), step.input);
+                assert_eq!(read, ("mcp__ade__recap", "ade · recap", recap.to_string()));
+            }
+        }
     }
 
     #[test]

@@ -10,7 +10,7 @@
 //! | `agentMessage`, `plan`, `reasoning` | What the agent said or thought |
 //! | `commandExecution`, `fileChange`, `mcpToolCall`, `webSearch`, `extension`, `imageView`, `subAgentActivity`, `collabAgentToolCall`, `dynamicToolCall` | A step |
 //! | `contextCompaction`; `error`, when Codex gives up | A note |
-//! | `turn/plan/updated`, and in the rollout an `update_plan` call | The task list |
+//! | A `mcpToolCall` of ADE's `plan`, `turn/plan/updated`, and in the rollout an `update_plan` call | The task list |
 //! | `item/agentMessage/delta`, `item/reasoning/summaryTextDelta` and the like | Text added to a row |
 //! | `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`, `item/tool/requestUserInput` | An ask |
 //! | In the rollout, a `request_user_input` call and its output | A step of questions, with their answers |
@@ -46,8 +46,8 @@ use crate::{
     chat::{
         About, Answer, Ask, By, Chat, Command, Decode, Does, Driver, Event, Facts, Fill, Hunk,
         Item, Noted, Offer, Picture, Point, Row, Said, Setting, State, Step, Task, Turn, answers,
-        asked, clipped, compressed, effort_label, line, lines, millis, now, question, request_id,
-        word,
+        asked, clipped, compressed, effort_label, line, lines, millis, now, planned, question,
+        request_id, word,
     },
     control,
     files::written,
@@ -459,6 +459,9 @@ impl Decoder {
                     })
                     .collect()
             }
+            "mcpToolCall" if let Some(list) = planned(&mcp_tool(item), &item["arguments"]) => {
+                row(list)
+            }
             _ => match step(&kind, item, ended) {
                 Some(mut step) => {
                     step.took = took;
@@ -606,6 +609,11 @@ fn state(ended: bool, failed: bool) -> State {
     }
 }
 
+/// The name of the MCP server's tool `item` calls, as Codex's model knows it.
+fn mcp_tool(item: &Value) -> String {
+    format!("mcp__{}__{}", word(item, "server"), word(item, "tool"))
+}
+
 /// A tool call as a step, for the items that are one.
 fn step(kind: &str, item: &Value, ended: bool) -> Option<Step> {
     let status = word(item, "status");
@@ -614,9 +622,8 @@ fn step(kind: &str, item: &Value, ended: bool) -> Option<Step> {
     match kind {
         "commandExecution" => failed |= command(&mut step, item),
         "mcpToolCall" => {
-            let (server, tool) = (word(item, "server"), word(item, "tool"));
-            step.tool = format!("mcp__{server}__{tool}");
-            step.title = format!("{server} · {tool}");
+            step.tool = mcp_tool(item);
+            step.title = format!("{} · {}", word(item, "server"), word(item, "tool"));
             step.input = item["arguments"].to_string();
             let error = item["error"]["message"].as_str();
             let result = item["result"]["content"].as_array().into_iter().flatten();
@@ -2075,6 +2082,22 @@ mod tests {
                 ("error:2026-12-01T18:57:01Z".into(), failed("Stream disconnected")),
             ]
         );
+    }
+
+    #[test]
+    fn ades_plan_is_the_task_list_live_and_from_the_rollout() {
+        let given = json!({ "steps": ["Look", "Fix"], "now": 2 });
+        let item = |kind: &str, status: &str| json!({ "type": kind, "id": "m1", "server": "ade", "tool": "plan", "status": status, "arguments": given });
+        let live = json!({ "method": "item/started", "params": { "item": item("mcpToolCall", "inProgress") } });
+        let kept = json!({ "type": "event_msg", "payload": { "type": "item_completed", "item": item("McpToolCall", "completed") } });
+        for told in [live, kept] {
+            let rows = rows(&read([told.to_string().as_str()].into_iter()));
+            let [Item { id, row: Row::Tasks { tasks }, .. }] = &rows[..] else {
+                panic!("one task list, not {rows:?}")
+            };
+            let states: Vec<_> = tasks.iter().map(|task| task.state).collect();
+            assert_eq!((id.as_str(), &states[..]), ("m1", &[State::Done, State::Running][..]));
+        }
     }
 
     #[test]

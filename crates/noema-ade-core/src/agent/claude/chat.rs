@@ -36,7 +36,6 @@
 //! refuses one leaves that setting as it was.
 
 use std::{
-    cmp::Ordering,
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
 };
@@ -52,8 +51,8 @@ use crate::{
     chat::{
         About, Answer, Ask, By, Chat, Command, Decode, Does, Driver, Event, Facts, Fill, Hunk,
         Item, Job, Loaded, Loads, Noted, Offer, Part, Picture, Point, Row, Said, Setting, State,
-        Step, Task, Turn, answers, asked, clipped, effort_label, line, lines, millis, question,
-        word,
+        Step, Task, Turn, answers, asked, clipped, effort_label, line, lines, millis, planned,
+        question, word,
     },
     files::written,
 };
@@ -270,6 +269,8 @@ impl Decoder {
         for (nth, block) in (0..).zip(message["content"].as_array().into_iter().flatten()) {
             let place = first + nth;
             self.counted = (id.to_owned(), place + 1);
+            let tool = block["name"].as_str().unwrap_or_default();
+            let plan = planned(tool, &block["input"]);
             let row = match block["type"].as_str() {
                 Some("text") => Row::Said { by: By::Agent, text: word(block, "text"), pictures: 0 },
                 Some("thinking") => Row::Thought {
@@ -281,17 +282,16 @@ impl Decoder {
                 // A sub-agent's list is its own, not the turn's.
                 Some("tool_use")
                     if line["parent_tool_use_id"].is_string()
-                        && lists(block["name"].as_str().unwrap_or_default()) =>
+                        && (plan.is_some() || lists(tool)) =>
                 {
                     continue;
                 }
                 // The task list is told whole each time it changes.
-                Some("tool_use") if block["name"] == PLAN => {
-                    let row = Row::Tasks { tasks: planned(&block["input"]) };
+                Some("tool_use") if let Some(row) = plan => {
                     events.extend(item(block["id"].as_str(), line, row).map(Event::Item));
                     continue;
                 }
-                Some("tool_use") if block["name"] == "TodoWrite" => {
+                Some("tool_use") if tool == "TodoWrite" => {
                     let todos = block["input"]["todos"].as_array().into_iter().flatten();
                     let tasks = todos.map(|todo| Task {
                         text: word(todo, "content"),
@@ -302,9 +302,7 @@ impl Decoder {
                     continue;
                 }
                 // The task tools and Claude's desktop app's plan change the list a task at a time.
-                Some("tool_use")
-                    if TASK_TOOLS.contains(&block["name"].as_str().unwrap_or_default()) =>
-                {
+                Some("tool_use") if TASK_TOOLS.contains(&tool) => {
                     let changed =
                         self.plan(&word(block, "name"), &block["input"], &word(block, "id"));
                     if changed {
@@ -671,27 +669,9 @@ fn task_state(status: &Value) -> State {
     }
 }
 
-/// ADE's own task list tool, which its chats keep their list with.
-const PLAN: &str = "mcp__ade__plan";
-
-/// The tasks a call of [`PLAN`] gives: those above the step in hand are done.
-fn planned(input: &Value) -> Vec<Task> {
-    let now = input["now"].as_u64().unwrap_or(1);
-    let steps = input["steps"].as_array().into_iter().flatten().filter_map(Value::as_str);
-    let task = |(nth, step): (u64, &str)| Task {
-        text: step.to_owned(),
-        state: match nth.cmp(&now) {
-            Ordering::Less => State::Done,
-            Ordering::Equal => State::Running,
-            Ordering::Greater => State::Pending,
-        },
-    };
-    (1..).zip(steps).map(task).collect()
-}
-
-/// Whether the tool `name` keeps a task list.
+/// Whether the tool `name` of Claude Code's keeps a task list.
 fn lists(name: &str) -> bool {
-    name == PLAN || name == "TodoWrite" || TASK_TOOLS.contains(&name)
+    name == "TodoWrite" || TASK_TOOLS.contains(&name)
 }
 
 /// The tools that build the agent's task list: Claude Code's own, and the
