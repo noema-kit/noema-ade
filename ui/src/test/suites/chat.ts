@@ -77,7 +77,13 @@ test("a session reads as a chat from its record and starts its agent with no ter
   pane.chat!.tell([{ event: "item", id: "next", row: "said", by: "you", text: "And then?" }]);
   await sleep(200);
   expect(diagram.isConnected, "the reply before the next turn lost its diagram");
-  pane.chat!.tell([{ event: "turn", failed: false }]);
+  // A dot parts how many steps failed from what was done, on the work's line alone and not above the step that failed.
+  pane.chat!.tell([{ event: "item", id: "broke", row: "step", tool: "Bash", does: "run", title: "false", state: "failed", took: null, path: null, line: null, input: "false", output: "", cut: false }, { event: "turn", failed: false }]);
+  const count = await until("the failed step counted", () => chat.querySelector(".sum .failed"));
+  count.closest<HTMLElement>(".sum")!.click();
+  const broke = await until("the failed step", () => chat.querySelector(".step.failed"));
+  const dot = (node: Element) => getComputedStyle(node, "::before").content;
+  expect(dot(one(".sum .failed", chat)) === '"·"' && dot(broke) === "none", `the dots were ${dot(one(".sum .failed", chat))} and ${dot(broke)}`);
   const kept = rows();
   // Word that another app runs the session takes the composer's place, not a row, and Retry gives it back.
   const foot = one(".foot", pane.chat!.node);
