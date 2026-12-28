@@ -623,11 +623,18 @@ fn step(kind: &str, item: &Value, ended: bool) -> Option<Step> {
             step.tool = "web_search".into();
             (step.does, step.title) = match action["type"].as_str() {
                 Some("openPage" | "open_page") => (Does::Fetch, word(action, "url")),
-                _ => {
-                    (Does::Search, item["query"].as_str().or(action["query"].as_str())?.to_owned())
-                }
+                _ => (Does::Search, word(item, "query")),
             };
             step.input.clone_from(&step.title);
+            // Codex names a search only once it is over, and never ends one
+            // its script gave up on, so it shows once it has a name. A look-up
+            // of another kind, as of the weather, ends with none.
+            if step.title.is_empty() {
+                if !ended {
+                    return None;
+                }
+                step.title = "Web lookup".into();
+            }
         }
         // The agent waited by the clock, which it asks an extension to do.
         "extension" if item["kind"] == "clock.sleep" => {
@@ -1953,6 +1960,30 @@ mod tests {
                 thought("Reading the file\n\nThen edit"),
             ]
         );
+    }
+
+    #[test]
+    fn a_web_search_shows_once_it_has_a_name_and_not_when_it_was_given_up() {
+        let item = |method: &str, id: &str, query: &str, action: Value| {
+            let item = json!({ "type": "extension", "kind": "web.search", "id": id, "query": query, "action": action });
+            json!({ "method": method, "params": { "item": item } }).to_string()
+        };
+        let search = json!({ "type": "search", "query": "far memory" });
+        let lines = [
+            item("item/started", "w1", "", Value::Null),
+            item("item/started", "w2", "", Value::Null),
+            item("item/started", "w3", "", Value::Null),
+            item("item/completed", "w2", "far memory", search),
+            item("item/completed", "w3", "", json!({ "type": "other" })),
+            json!({ "method": "turn/completed", "params": { "turn": { "id": "t1", "status": "completed" } } })
+                .to_string(),
+        ];
+        let events = read(lines.iter().map(String::as_str));
+        let rows = rows(&events);
+        let named: Vec<(&str, &str, State)> = (rows.iter().zip(steps(&rows)))
+            .map(|(row, step)| (row.id.as_str(), step.title.as_str(), step.state))
+            .collect();
+        assert_eq!(named, [("w2", "far memory", State::Done), ("w3", "Web lookup", State::Done)]);
     }
 
     #[test]
