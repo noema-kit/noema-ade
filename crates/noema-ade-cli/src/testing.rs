@@ -26,6 +26,18 @@ pub fn start(suite: &str) -> String {
     )
 }
 
+/// The page `html` with the script that runs `suite` in it. The suites type a
+/// Mac's keys, so elsewhere the page is told, before any of it runs, that it is
+/// on one.
+#[must_use]
+pub fn page(html: &[u8], suite: &str) -> Vec<u8> {
+    let html = String::from_utf8_lossy(html);
+    let mac = "<head><script>Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });</script>";
+    let html =
+        if cfg!(target_os = "macos") { html } else { html.replacen("<head>", mac, 1).into() };
+    format!("{html}<script type=\"module\">{}</script>\n", start(suite)).into_bytes()
+}
+
 /// Prints what the page reported, on a line of its own. Once the suite has
 /// ended, answers whether a case of it failed.
 #[must_use]

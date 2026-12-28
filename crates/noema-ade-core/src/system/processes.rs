@@ -9,7 +9,7 @@
 //! For memory `ps` knows only the part resident in memory now, which leaves
 //! out what the system has compressed or swapped out, often most of a large
 //! program. The kernel tells the whole footprint, as Activity Monitor shows
-//! it, but only of the reader's own processes.
+//! it, but only of the reader's own processes. Linux tells no such figure.
 
 use std::{
     collections::HashMap,
@@ -90,7 +90,9 @@ impl Row {
     /// The row with the process's whole footprint, where the kernel tells it.
     fn whole(mut self) -> Self {
         let usage = i32::try_from(self.pid).map_err(|_| String::new()).and_then(pidrusage);
-        if let Ok(RUsageInfoV0 { ri_phys_footprint, .. }) = usage {
+        if cfg!(target_os = "macos")
+            && let Ok(RUsageInfoV0 { ri_phys_footprint, .. }) = usage
+        {
             (self.memory, self.partial) = (ri_phys_footprint, false);
         }
         self

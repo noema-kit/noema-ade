@@ -20,7 +20,7 @@
 // a slower machine.
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -60,6 +60,13 @@ const page = "scripts/test/webkit.swift";
 if (webkit && !(existsSync(webkit) && statSync(webkit).mtimeMs > statSync(page).mtimeMs)) builds.push(["swiftc", "-O", page, "-o", webkit]);
 for (const [command, ...args] of builds) if (spawnSync(command, args, { stdio: "inherit" }).status !== 0) process.exit(1);
 
+/** The shell of a world's panes: `sh`, which on a Mac is Bash, whose editing of a line the suites type into. Elsewhere Bash is started under that name. */
+function shell(work) {
+  if (process.platform === "darwin") return "/bin/sh";
+  symlinkSync("/bin/bash", join(work, "sh"));
+  return join(work, "sh");
+}
+
 /** Shows the page at `url` where nobody sees it, and answers the program that does. */
 function show(url, work) {
   const [width, height] = perf ? [1440, 900] : [1280, 820];
@@ -90,7 +97,7 @@ async function run(suite) {
   running.add(held);
   // The shell's proxy would catch the page's requests to this machine.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(all|https?)_proxy$/i.test(name)));
-  Object.assign(env, perf ? large(work, Number(process.env.SCALE ?? 1)) : small(work), { SHELL: "/bin/sh", NOEMA_ADE_TEST: `${kind}/${suite}` });
+  Object.assign(env, perf ? large(work, Number(process.env.SCALE ?? 1)) : small(work), { SHELL: shell(work), NOEMA_ADE_TEST: `${kind}/${suite}` });
   const shown = spawn(program, flags.window ? [] : ["serve", "--port", "0"], { env, stdio: ["ignore", "pipe", "pipe"] });
   held.children.push(shown);
   // A page that goes away breaks the reads it was waiting on, which the server notes; those notes are shown only when the suite fails.

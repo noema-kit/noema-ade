@@ -17,4 +17,4 @@ The `monitor` route answers with a `Sample`: the machine as of one reading, or a
 - **Rows.** A reading changes figures, seldom what there is to show, so the tables keep their rows and take new text. Made again at every reading, the rows of two tables in one redraw sent a scrolled view back to its top in the desktop window's WebKit, though not in Chrome.
 - **Charts.** The interface keeps the last two minutes and draws them on canvases, a frame every fifty milliseconds, shifted one reading back so that a line's end is always between two readings. Readings more than three apart are not joined.
 
-Read on macOS 26 on Apple silicon. Linux's `ps` reports processor time only to the second, so shares there would be coarse.
+Read on macOS 26 on Apple silicon. The core builds on Linux too, where its tests run, but there `ps` reports processor time only to the second, so shares are coarse, a process keeps its resident figure, and the graphics are not read.

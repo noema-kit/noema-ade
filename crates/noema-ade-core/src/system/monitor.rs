@@ -12,7 +12,9 @@ use std::{
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use sysinfo::{DiskRefreshKind, Disks, Gpus, Networks, System};
+#[cfg(target_os = "macos")]
+use sysinfo::Gpus;
+use sysinfo::{DiskRefreshKind, Disks, Networks, System};
 
 pub use super::processes::Process;
 use super::processes::attribute;
@@ -131,6 +133,9 @@ pub struct Monitor {
     system: System,
     networks: Networks,
     disks: Disks,
+    /// Read on a Mac alone: on Linux they are held by a pointer that no other
+    /// thread may be given.
+    #[cfg(target_os = "macos")]
     gpus: Gpus,
     processes: Processes,
     /// When the last reading was taken.
@@ -147,6 +152,7 @@ impl Monitor {
             system: System::new()?,
             networks: Networks::new()?,
             disks: Disks::new()?,
+            #[cfg(target_os = "macos")]
             gpus: Gpus::new()?,
             processes: Processes::default(),
             read: None,
@@ -210,10 +216,13 @@ impl Monitor {
                 });
             }
         }
+        #[cfg(target_os = "macos")]
         let gpus = self.gpus.iter().filter_map(|gpu| {
             let name = gpu.model().or_else(|| gpu.vendor()).unwrap_or("Graphics");
             Some(Gpu { name: name.into(), usage: gpu.usage()? })
         });
+        #[cfg(not(target_os = "macos"))]
+        let gpus = std::iter::empty();
 
         Ok(Sample {
             host: Host {
@@ -252,6 +261,7 @@ impl Monitor {
         self.mounted = self.disks.iter().map(|volume| volume.mount_point().into()).collect();
         self.disks
             .refresh_specifics(true, DiskRefreshKind::nothing().with_storage().with_io_usage());
+        #[cfg(target_os = "macos")]
         self.gpus.refresh(true);
         Ok((elapsed, self.processes.read()?))
     }
@@ -294,8 +304,9 @@ mod tests {
         assert_eq!(own.and_then(|process| process.pane), Some(pane));
         let [load] = &sample.panes[..] else { panic!("the pane has no load: {:?}", sample.panes) };
         assert!(load.pane == pane && load.processes >= 1);
-        // The kernel tells the whole footprint of one's own process.
-        assert!(own.is_some_and(|process| !process.partial && process.memory > 0));
+        // The Mac's kernel tells the whole footprint of one's own process.
+        let partial = !cfg!(target_os = "macos");
+        assert!(own.is_some_and(|process| process.partial == partial && process.memory > 0));
         assert!(load.memory > 0);
         Ok(())
     }

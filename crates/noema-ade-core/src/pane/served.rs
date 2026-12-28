@@ -6,11 +6,14 @@ use std::{
     process::Command,
 };
 
+/// Where `lsof` is: named whole on a Mac, whose apps may have any `PATH`.
+const LSOF: &str = if cfg!(target_os = "macos") { "/usr/sbin/lsof" } else { "lsof" };
+
 /// The ports the processes under `root` listen on, lowest first.
 pub(crate) fn ports(root: u32) -> Vec<u16> {
     let parents = run("/bin/ps", &["-A", "-o", "pid=,ppid="]);
     let under = descendants(root, &parents);
-    let listening = run("/usr/sbin/lsof", &["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"]);
+    let listening = run(LSOF, &["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"]);
     let found = listeners(&listening).into_iter().filter(|(pid, _)| under.contains(pid));
     found.map(|(_, port)| port).collect::<BTreeSet<_>>().into_iter().collect()
 }

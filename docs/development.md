@@ -59,6 +59,8 @@ The scripts beside them stand in for each agent in the suites, playing the kept 
 
 The task list, background work, sub-agents, context use, file rewind and forks were seen on Claude Code 2.1.333 and Codex 0.172.0 and are tested from their shapes, not from kept turns.
 
+On GitHub the CI workflow runs these on Linux for each push to `main` and each pull request, with the measures allowed five times their budget, as GitHub is often short of Macs. ADE is made for macOS, so a page under test there is told it is on a Mac, and a pane's shell is Bash, as a Mac's `sh` is. CI cannot tell what only a Mac shows: the core's and the window's own code for it, and the interface in WebKit. Run all of these on a Mac before a release.
+
 ## Performance
 
 `scripts/test.mjs perf` runs the measures of `ui/src/test/perf` the same way, one suite at a time: what the core answers (`core`), panes and tabs (`panes`), a long chat (`chat`), and the map and lists (`list`). Their world holds about 500 Claude Code and 250 Codex sessions over 30 folders, chats of 400, 120 and 60 turns and a Codex one of 150, with prose, lists, code, tables, math, thinking and tool calls, and one whose last turn is two thousand steps long. `SCALE=2` doubles the counts.

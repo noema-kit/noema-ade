@@ -12,14 +12,16 @@ concurrency:
 
 jobs:
   check:
-    # The desktop window needs a system web view, which macOS always has, and
-    # the suites show the interface in it.
-    runs-on: macos-latest
-    timeout-minutes: 45
+    # On Linux, as GitHub is often short of Macs. The suites show the interface
+    # in Chrome there.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Install the pinned toolchain
         run: rustup show
+      - name: Install the web view the desktop window builds against
+        run: sudo apt-get update -q && sudo apt-get install -qy libwebkit2gtk-4.1-dev
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:

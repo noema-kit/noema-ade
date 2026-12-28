@@ -44,18 +44,19 @@ test("settings change the theme, mode and typeface, and the core keeps them", as
   const ground = getComputedStyle(document.body).backgroundColor;
   expect(ground === "rgb(244, 243, 239)", `the page's ground is ${ground}`);
   expect(terminals() === "solid #fafaf8" && !sky(), `in Noema the terminals were ${terminals()}`);
-  // Fonts are chosen from those installed, which macOS always has Menlo among.
+  // Fonts are chosen from those installed: Menlo, which macOS always has, or the first there is elsewhere.
   one('[data-page="terminal"]', $("settings-nav")).click();
   expect(page("appearance").hidden && !page("terminal").hidden, "the Terminal page did not show");
-  const option = async (name: string) => {
-    $("terminal-font").click();
-    return until(`${name} in the menu`, () => [...$("font-list").children].find((row) => row.textContent === name));
-  };
-  (await option("Menlo")).click();
-  await until("the typeface kept", () => kept().terminal_font === "Menlo");
-  expect(getComputedStyle(root).getPropertyValue("--font-mono").includes("Menlo"), "terminals kept their typeface");
-  expect($("terminal-font").textContent === "Menlo" && $("font-menu").hidden, "the menu did not show the choice");
-  (await option("Theme default")).click();
+  const offered = () => all("li > span", $("font-list"));
+  $("terminal-font").click();
+  const choice = await until("a typeface in the menu", () => offered().find((name) => name.textContent === "Menlo") ?? offered()[1]);
+  const font = choice.textContent!;
+  choice.click();
+  await until("the typeface kept", () => kept().terminal_font === font);
+  expect(getComputedStyle(root).getPropertyValue("--font-mono").includes(font), "terminals kept their typeface");
+  expect($("terminal-font").textContent === font && $("font-menu").hidden, "the menu did not show the choice");
+  $("terminal-font").click();
+  (await until("the default in the menu", () => offered().find((name) => name.textContent === "Theme default"))).click();
   one('[data-mode="system"]', $("mode-choice")).click();
   await until("the default look", () => kept().terminal_font === null && kept().mode === "system");
   one('[data-page="about"]', $("settings-nav")).click();

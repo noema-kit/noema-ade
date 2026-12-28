@@ -161,10 +161,8 @@ impl Server {
         match fs::read(self.ui.join(name)) {
             // The page runs its suite once it has loaded, as the desktop
             // window has it do.
-            Ok(mut body) if let (Some(suite), "index.html") = (&self.suite, name) => {
-                let start = format!("<script type=\"module\">{}</script>\n", testing::start(suite));
-                body.extend_from_slice(start.as_bytes());
-                Response { status: "200 OK", kind, body }
+            Ok(html) if let (Some(suite), "index.html") = (&self.suite, name) => {
+                Response { status: "200 OK", kind, body: testing::page(&html, suite) }
             }
             Ok(body) => Response { status: "200 OK", kind, body },
             Err(_) => Response::text("404 Not Found"),

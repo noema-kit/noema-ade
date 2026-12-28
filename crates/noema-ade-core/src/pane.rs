@@ -30,11 +30,9 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail, ensure};
-use libproc::{
-    bsd_info::BSDInfo,
-    proc_pid::pidinfo,
-    processes::{ProcFilter, pids_by_type},
-};
+use libproc::processes::{ProcFilter, pids_by_type};
+#[cfg(target_os = "macos")]
+use libproc::{bsd_info::BSDInfo, proc_pid::pidinfo};
 use parking_lot::Mutex;
 use portable_pty::{CommandBuilder, PtySize};
 use serde::{Deserialize, Serialize};
@@ -375,7 +373,7 @@ impl Panes {
         let file =
             if program.contains('/') { Some(program.into()) } else { found_on(program, path) };
         let (Some(started), Some(installed)) =
-            (process.and_then(started), file.as_deref().and_then(installed))
+            (process.and_then(told_of).map(|(at, _)| at), file.as_deref().and_then(installed))
         else {
             return false;
         };
@@ -553,11 +551,28 @@ fn installed(file: &Path) -> Option<SystemTime> {
     [target.created(), target.modified(), link.modified()].into_iter().flatten().max()
 }
 
-/// When `process` started, as the system tells.
-fn started(process: u32) -> Option<SystemTime> {
+/// When `process` started, and the process group in front on its terminal, 0
+/// for none, as the system tells.
+#[cfg(target_os = "macos")]
+fn told_of(process: u32) -> Option<(SystemTime, u32)> {
     let info = pidinfo::<BSDInfo>(i32::try_from(process).ok()?, 0).ok()?;
     let micros = u32::try_from(info.pbi_start_tvusec).ok()?;
-    Some(UNIX_EPOCH + Duration::new(info.pbi_start_tvsec, micros * 1000))
+    Some((UNIX_EPOCH + Duration::new(info.pbi_start_tvsec, micros * 1000), info.e_tpgid))
+}
+
+/// The same as Linux tells it, which counts a start in whole hundredths of a
+/// second from the machine's own: the end of that hundredth, as a program put
+/// in place just before is not newer.
+#[cfg(not(target_os = "macos"))]
+fn told_of(process: u32) -> Option<(SystemTime, u32)> {
+    let stat = fs::read_to_string(format!("/proc/{process}/stat")).ok()?;
+    // The program's name stands before these, in brackets, and may hold any character.
+    let fields: Vec<_> = stat.rsplit_once(')')?.1.split_whitespace().collect();
+    let uptime = fs::read_to_string("/proc/uptime").ok()?;
+    let running = uptime.split_whitespace().next()?.parse::<f64>().ok()?;
+    let age = running - (fields.get(19)?.parse::<f64>().ok()? + 1.0) / 100.0;
+    let started = SystemTime::now().checked_sub(Duration::try_from_secs_f64(age.max(0.0)).ok()?)?;
+    Some((started, fields.get(5)?.parse().unwrap_or(0)))
 }
 
 /// Whether a program put in place at `installed` is newer than a process
@@ -576,8 +591,7 @@ fn in_front(process: u32) -> bool {
 /// The process group in front on the terminal of `process`, by the number of
 /// the process that leads it.
 fn group_in_front(process: u32) -> Option<u32> {
-    let pid = i32::try_from(process).ok()?;
-    pidinfo::<BSDInfo>(pid, 0).ok().map(|info| info.e_tpgid).filter(|group| *group > 0)
+    told_of(process).map(|(_, group)| group).filter(|group| *group > 0)
 }
 
 /// What runs in front of a pane's process: the words its leader was started
@@ -1240,7 +1254,7 @@ mod tests {
         let (pane, _) = panes.open(&launch, Some(&environment), 24, 80, Kind::Chat)?;
         assert!(!panes.superseded(pane, "agent", Some(&path)), "the build it runs supersedes it");
         assert!(!panes.superseded(pane, "missing", Some(&path)), "a program not found does");
-        thread::sleep(Duration::from_millis(20));
+        thread::sleep(Duration::from_millis(50));
         fs::remove_file(bin.join("agent"))?;
         symlink(build("2")?, bin.join("agent"))?;
         assert!(panes.superseded(pane, "agent", Some(&path)), "the new build does not");
