@@ -185,10 +185,12 @@ test("a chat forks from a message, tells how full the context is, keeps the task
   pointer(shell.tab, "pointerdown", centre(shell.tab));
   pointer(document.body, "pointerup", centre(shell.tab));
   sideAdd("Changes");
-  await until("a line's number", () => all(`${VIEW} .cm-lineNumbers .cm-gutterElement`).some((line) => line.textContent === "2"));
+  // Each file's comparison comes as the core answers for it, so the line is looked for in the note's own.
+  const numbered = () => all(`${VIEW} .change-file[data-path$="/notes.md"] .cm-lineNumbers .cm-gutterElement`).find((line) => line.textContent === "2");
+  await until("a line's number", numbered);
   // The comparison takes its lines' real heights a moment after it is made.
   await sleep(400);
-  const number = all(`${VIEW} .cm-lineNumbers .cm-gutterElement`).find((line) => line.textContent === "2")!;
+  const number = numbered()!;
   const at = number.getBoundingClientRect();
   number.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: at.left + 2, clientY: at.top + at.height / 2 }));
   const field = await until("the note", () => document.querySelector<HTMLTextAreaElement>(`${VIEW} .change-notes .change-note textarea`));

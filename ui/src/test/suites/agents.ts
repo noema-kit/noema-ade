@@ -403,7 +403,8 @@ test("Settings lists MCP servers, each a command or an address, turned off and o
 
   one(".close", pane.tab).click();
   await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
-  const title = state.snapshot.sessions.find((session) => session.id === "ses_named1")!.title;
+  // The tab may know the ID before a snapshot lists the session.
+  const title = await until("its row", () => leaves().find((title) => title === state.snapshot.sessions.find((session) => session.id === "ses_named1")?.title));
   one('[aria-label="Remove from this domain"]', leaf(title)).click();
   await until("the session gone", async () => !(await snapshot()).sessions.some((session) => session.agent === "acp"));
   $("show-settings").click();
