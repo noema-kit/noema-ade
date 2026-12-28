@@ -13,7 +13,7 @@
 //     --window   in the desktop window, one suite after another: keep it in front, hands off
 //     --built    with the programs and the interface as last built
 //     --jobs N   how many suites run at once
-//     --waits    under each case, what it waited for longest
+//     --waits    under each case, what it waited for longest, as under one that failed
 //
 // `CHROME` names another Chromium browser. `SCALE` multiplies how many
 // sessions the measures run on, and `BUDGET` what each is allowed to take, for
@@ -124,7 +124,7 @@ async function run(suite) {
     cases.push({ suite, ...event });
     if (event.error) tell("FAIL", suite, event.name, `: ${event.error}`);
     else tell("ok", suite, event.name, event.figures ? `: ${event.figures.map(([name, value, allowed]) => `${value} ${name}${allowed === null ? "" : ` of ${allowed}`}`).join(", ")}` : ` (${event.ms} ms)`);
-    if (flags.waits) for (const [what, ms] of event.waits ?? []) console.log(`      ${String(ms).padStart(6)} ms  ${what}`);
+    if (flags.waits || event.error) for (const [what, ms] of event.waits ?? []) console.log(`      ${String(ms).padStart(6)} ms  ${what}`);
   }
   clearTimeout(quiet);
   if (!ended && !cases.at(-1)?.error) fail("the program that showed it ended before the suite did");
