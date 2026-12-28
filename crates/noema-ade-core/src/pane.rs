@@ -231,7 +231,10 @@ impl Panes {
                 Err(_) => return Ok(Attached::Gone),
             }
         };
-        wire::write(&mut *pane.keeper.lock(), wire::RESIZE, &sized(rows, cols))?;
+        // One that was stopping may also leave once it has said hello.
+        if wire::write(&mut *pane.keeper.lock(), wire::RESIZE, &sized(rows, cols)).is_err() {
+            return Ok(Attached::Gone);
+        }
         let id = self.next();
         self.open.lock().insert(id, pane);
         Ok(Attached::Here(id, String::from_utf8_lossy(&kept).into_owned()))
