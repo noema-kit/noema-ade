@@ -54,7 +54,7 @@ Antigravity, as `agy acp`, and the [agents named in Settings](agents.md#agents-n
 `session/update` is read into rows:
 
 - message and thought chunks begin a row and add to it until something else is told, or until the agent names another message by `messageId`;
-- `tool_call` and `tool_call_update` make a step whole, its kind from ACP's, its edit's hunks from the text before and after, which agy gives whole;
+- `tool_call` and `tool_call_update` make a step whole, its kind from ACP's, its edit's hunks from the text before and after, which agy gives whole; the tool's name and input stand until an update tells others, as an agent may tell them only once;
 - `plan` is the task list, `usage_update` how full the context is, `available_commands_update` the commands.
 
 The person's own message is told by the driver, as an agent does not repeat it.

@@ -335,6 +335,26 @@ pub(crate) fn server() -> Option<(String, [&'static str; 1])> {
     Some((program.to_str()?.to_owned(), ["mcp"]))
 }
 
+/// The tool of Antigravity's own through which it calls one of a server's it
+/// had to look up, with the server, the tool and its arguments as its input.
+pub(crate) const LOOKED_UP: &str = "call_mcp_tool";
+
+/// The tool of ADE's a call is of, and what it was given, by the call's
+/// `name` and `input` as its agent tells them. Agents join a server's name to
+/// a tool's each in a way of their own: `mcp__ade__show` for Claude Code and
+/// Codex, `mcp_ade_show` for Antigravity, `ade_show` for `OpenCode`.
+pub(crate) fn called<'a>(name: &'a str, input: &'a Value) -> Option<(&'a str, &'a Value)> {
+    let (tool, given) = if name == LOOKED_UP {
+        let tool = input["ToolName"].as_str().filter(|_| input["ServerName"] == SERVER)?;
+        (tool, &input["Arguments"])
+    } else {
+        let named = name.strip_prefix("mcp_").unwrap_or(name).trim_start_matches('_');
+        (named.strip_prefix(SERVER)?.strip_prefix('_')?.trim_start_matches('_'), input)
+    };
+    let known = COMMANDS.iter().chain(&ASKING).any(|words| words.replace(' ', "_") == tool);
+    known.then_some((tool, given))
+}
+
 /// Whether `command` only runs one of ADE's [`COMMANDS`], as `noema-ade show
 /// notes.md`, which a chat's agent runs without asking: by the name a pane's
 /// `PATH` finds, or by a path to this very program, never a program of
@@ -478,6 +498,31 @@ mod tests {
             assert!(!ours(other), "{other}");
         }
         Ok(())
+    }
+
+    #[test]
+    fn a_tool_of_ades_is_known_by_each_agents_name_for_it() {
+        let given = json!({ "pane": "site" });
+        for name in ["mcp__ade__pane_read", "mcp_ade_pane_read", "ade_pane_read"] {
+            assert_eq!(called(name, &given), Some(("pane_read", &given)), "{name}");
+        }
+        let through = json!({ "ServerName": SERVER, "ToolName": "pane_read", "Arguments": given });
+        assert_eq!(called(LOOKED_UP, &through), Some(("pane_read", &given)));
+        // The name tells it, not what a call of another tool was given.
+        let elsewhere = json!({ "ServerName": "docs", "ToolName": "pane_read" });
+        for (name, input) in [
+            (LOOKED_UP, &elsewhere),
+            (LOOKED_UP, &given),
+            ("run_command", &through),
+            ("mcp__docs__pane_read", &through),
+            ("mcp__ade__rockets", &given),
+            ("mcp__ade2__pane_read", &given),
+            ("adept_pane_read", &given),
+            ("pane_read", &given),
+            ("", &given),
+        ] {
+            assert_eq!(called(name, input), None, "{name}");
+        }
     }
 
     #[test]

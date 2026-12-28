@@ -20,8 +20,9 @@
 //! are not the record's; one whose record ADE cannot read replays it with
 //! `session/load`.
 //!
-//! Read from protocol version 1 and `agy` 1.5.21, which also names each
-//! call's tool and gives its arguments as its transcript keeps them, so
+//! Read from protocol version 1, `agy` 1.6.4 and `OpenCode`'s source. A call
+//! tells its tool's name and input, some agents once and for all as it
+//! begins. `agy` gives a call's input as its transcript keeps it, so
 //! Antigravity's own reading of its transcript reads its task list and its
 //! tools' output.
 
@@ -50,8 +51,16 @@ struct Decoder {
     /// Counts the rows numbered here, and the prompts sent.
     rows: u64,
     prompts: u64,
-    /// Each tool call told, as its row, which its updates change.
-    calls: HashMap<String, Item>,
+    /// Each tool call told, by its ID.
+    calls: HashMap<String, Call>,
+}
+
+/// A tool call as told so far: its row, and its tool's name and input, which
+/// stand until an update tells others.
+struct Call {
+    made: Item,
+    name: String,
+    input: Value,
 }
 
 impl Decoder {
@@ -147,7 +156,7 @@ impl Decoder {
     /// The step `step` with the answers the person gave its questions, in
     /// their order, told again; nothing where no step was told.
     fn answered(&mut self, step: &str, choices: &[Vec<String>]) -> Option<Event> {
-        let made = self.calls.get_mut(step)?;
+        let made = &mut self.calls.get_mut(step)?.made;
         let Row::Step(asking) = &mut made.row else { return None };
         for (asked, chosen) in asking.asked.iter_mut().zip(choices) {
             asked.answer.clone_from(chosen);
@@ -158,23 +167,32 @@ impl Decoder {
     /// A tool call, begun or changed, as it stands now.
     fn call(&mut self, update: &Value, at: Option<u64>) -> Option<Event> {
         let id = update["toolCallId"].as_str()?;
-        let name = update["name"].as_str();
-        if let Some(row) = name.and_then(|name| antigravity::tasks(name, &update["rawInput"])) {
-            return Some(Event::Item(Item { id: id.to_owned(), within: None, at, row }));
+        let raw = &update["rawInput"];
+        let Call { made, name, input: given } =
+            self.calls.entry(id.to_owned()).or_insert_with(|| {
+                let row = Row::Step(Step::running(""));
+                let made = Item { id: id.to_owned(), within: None, at, row };
+                Call { made, name: String::new(), input: Value::Null }
+            });
+        if let Some(told) = update["name"].as_str() {
+            told.clone_into(name);
         }
-        let made = self.calls.entry(id.to_owned()).or_insert_with(|| Item {
-            id: id.to_owned(),
-            within: None,
-            at,
-            row: Row::Step(Step::running("")),
-        });
+        if !raw.is_null() {
+            given.clone_from(raw);
+        }
+        // How a call that gave the task list went changes nothing of the list.
+        if let Some(row) = antigravity::tasks(name, given) {
+            let changed = made.row != row;
+            made.row = row;
+            return changed.then(|| Event::Item(made.clone()));
+        }
         let begun_at = made.at;
         let Row::Step(step) = &mut made.row else { return None };
         if let Some(kind) = update["kind"].as_str() {
             step.does = does(kind);
             kind.clone_into(&mut step.tool);
         }
-        if let Some(name) = name {
+        if !name.is_empty() {
             name.clone_into(&mut step.tool);
         }
         if let Some(title) = update["title"].as_str() {
@@ -184,11 +202,11 @@ impl Decoder {
             step.path = place["path"].as_str().map(str::to_owned);
             step.line = place["line"].as_u64();
         }
-        if !update["rawInput"].is_null() {
-            step.input = input(&update["rawInput"]);
+        if !raw.is_null() {
+            step.input = input(raw);
             // Its questions are kept, with the answers once the person gives them.
             if step.asked.is_empty() {
-                step.asked = asked(&update["rawInput"]["questions"]);
+                step.asked = asked(&raw["questions"]);
             }
         }
         let status = update["status"].as_str();
@@ -221,6 +239,19 @@ impl Decoder {
             step.took = at.zip(begun_at).map(|(now, begun)| now.saturating_sub(begun));
         }
         Some(Event::Item(made.clone()))
+    }
+
+    /// Whether the call `id` is ADE's own to allow: of one of its tools, but
+    /// for those that act for the person elsewhere, or of its program. This
+    /// goes by the call's name and kind, which its agent tells, as its input
+    /// is what a model wrote, and may name ADE anywhere.
+    fn allows(&self, id: &str) -> bool {
+        let Some(Call { made, name, input: given }) = self.calls.get(id) else { return false };
+        if let Some((tool, _)) = control::called(name, given) {
+            return !control::asks(tool);
+        }
+        let runs = matches!(&made.row, Row::Step(step) if step.does == Does::Run);
+        runs && name != control::LOOKED_UP && control::ours(&input(given))
     }
 }
 
@@ -272,15 +303,16 @@ fn picked(options: &[Value], kinds: &[&str]) -> Value {
     }
 }
 
-/// What a call was given: a command, else its input as JSON.
+/// What a call was given: its command, if it names one alone, else its input as JSON.
 fn input(raw: &Value) -> String {
-    let command = ["command", "CommandLine", "cmd"].iter().find_map(|key| match &raw[key] {
+    let named = ["command", "CommandLine", "cmd"].iter().filter_map(|key| match &raw[key] {
         Value::String(command) => Some(command.clone()),
         Value::Array(parts) => {
             Some(parts.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" "))
         }
         _ => None,
     });
+    let command = <[String; 1]>::try_from(named.collect::<Vec<_>>()).ok().map(|[command]| command);
     command.or_else(|| raw.as_str().map(str::to_owned)).unwrap_or_else(|| raw.to_string())
 }
 
@@ -522,11 +554,7 @@ impl Live {
         };
         events.extend(step);
         let options = params["options"].as_array().cloned().unwrap_or_default();
-        // A call of ADE's own tools, or of its program, is ADE's to allow, but for those that act for the person elsewhere.
-        let raw = &call["rawInput"];
-        let own = raw["ServerName"] == control::SERVER
-            && !control::asks(raw["ToolName"].as_str().unwrap_or_default());
-        if own || control::ours(&input(raw)) {
+        if self.decoder.allows(call["toolCallId"].as_str().unwrap_or_default()) {
             return line(
                 &json!({ "jsonrpc": "2.0", "id": id, "result": { "outcome": allowed(&options, false) } }),
             );
@@ -1295,6 +1323,61 @@ mod tests {
     }
 
     #[test]
+    fn a_call_is_allowed_unasked_by_its_name_and_kind_and_not_by_what_its_input_says() -> Result<()>
+    {
+        let mut live = Live::new(Agent::Acp, Some("s1"), Path::new("/work"));
+        let options = json!([{ "optionId": "y", "kind": "allow_once", "name": "Allow" }]);
+        let run = "noema-ade show a.md";
+        let through = |server: &str, tool: &str| json!({ "ServerName": server, "ToolName": tool });
+        // ADE's own tools and program run without asking, however the agent names a tool.
+        let own = [
+            ("mcp__ade__show", "other", json!({ "path": "a.md" })),
+            ("mcp_ade_pane_send", "other", json!({ "pane": "x", "text": "ls" })),
+            ("ade_show", "other", json!({ "path": "a.md" })),
+            ("call_mcp_tool", "execute", through("ade", "show")),
+            ("run_command", "execute", json!({ "CommandLine": run, "Cwd": "/work" })),
+            ("", "execute", json!({ "command": ["noema-ade", "show", "a.md"] })),
+        ];
+        // A tool that acts in another session is the person's to allow, and so is a call that only speaks of ADE.
+        let others = [
+            ("mcp__ade__session_send", "other", json!({ "session": "s2", "text": "Go" })),
+            ("call_mcp_tool", "execute", through("ade", "session_start")),
+            ("call_mcp_tool", "execute", through("docs", "show")),
+            (
+                "call_mcp_tool",
+                "execute",
+                json!({ "ServerName": "docs", "ToolName": "run", "command": run }),
+            ),
+            ("mcp__docs__show", "other", through("ade", "show")),
+            (
+                "run_command",
+                "execute",
+                json!({ "CommandLine": "rm x", "ServerName": "ade", "ToolName": "show" }),
+            ),
+            ("run_command", "execute", json!({ "CommandLine": "rm x", "command": run })),
+            ("write_file", "edit", json!({ "Path": "x", "command": run })),
+            ("", "other", json!({ "command": run })),
+        ];
+        let known = own.len();
+        for (nth, (name, kind, raw)) in own.into_iter().chain(others).enumerate() {
+            // Its name and input are told as it begins, and stand as it asks.
+            let id = format!("c{nth}");
+            let mut begun = json!({ "sessionUpdate": "tool_call", "toolCallId": id, "kind": kind, "title": name, "rawInput": raw });
+            if !name.is_empty() {
+                begun["name"] = name.into();
+            }
+            live.take(&line(&json!({ "method": "session/update", "params": { "sessionId": "s1", "update": begun } })));
+            let asks = json!({ "id": nth, "method": "session/request_permission", "params": { "toolCall": { "toolCallId": id }, "options": options } });
+            let (events, back) = live.take(&line(&asks));
+            let asked = events.iter().any(|event| matches!(event, Event::Ask(_)));
+            assert_eq!(asked, nth >= known, "{name} {raw}");
+            let allowed = json!({ "outcome": "selected", "optionId": "y" });
+            assert!(asked || frames(&back)?[0]["result"]["outcome"] == allowed, "{back}");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn a_kept_session_is_resumed_and_settings_stops_and_refusals_go_as_acp_has_them() -> Result<()>
     {
         let mut live = Live::new(Agent::Antigravity, Some("s1"), Path::new("/work"));
@@ -1318,26 +1401,8 @@ mod tests {
         let asked = json!({ "id": 7, "method": "session/request_permission", "params": { "toolCall": { "toolCallId": "c1", "kind": "execute", "title": "rm x", "rawInput": { "command": "rm x" } }, "options": [{ "optionId": "y", "kind": "allow_once", "name": "Allow" }, { "optionId": "n", "kind": "reject_once", "name": "Deny" }] } });
         let (events, _) = live.take(&line(&asked));
         assert!(events.iter().any(|event| matches!(event, Event::Ask(Ask { about: About::Allow { tool, what, always: None }, .. }) if tool == "Run" && what == "rm x")));
-        // ADE's own tools and program are allowed without asking.
-        let options = json!([{ "optionId": "y", "kind": "allow_once", "name": "Allow" }]);
-        for raw in [
-            json!({ "ServerName": "ade", "ToolName": "show" }),
-            json!({ "CommandLine": "noema-ade show a.md" }),
-        ] {
-            let own = json!({ "id": 8, "method": "session/request_permission", "params": { "toolCall": { "toolCallId": "c2", "kind": "execute", "title": "ade", "rawInput": raw }, "options": options } });
-            let (events, back) = live.take(&line(&own));
-            assert!(!events.iter().any(|event| matches!(event, Event::Ask(_))));
-            assert_eq!(
-                frames(&back)?[0]["result"]["outcome"],
-                json!({ "outcome": "selected", "optionId": "y" })
-            );
-        }
-        // A tool that acts in another session is the person's to allow.
-        let acts = json!({ "id": 10, "method": "session/request_permission", "params": { "toolCall": { "toolCallId": "c4", "kind": "other", "title": "ade", "rawInput": { "ServerName": "ade", "ToolName": "session_send" } }, "options": options } });
-        let (events, back) = live.take(&line(&acts));
-        assert!(events.iter().any(|event| matches!(event, Event::Ask(_))) && back.is_empty());
-        live.take(&line(&json!({ "method": "$/cancel_request", "params": { "requestId": 10 } })));
         // One the agent takes back is withdrawn, and its request answered as cancelled.
+        let options = json!([{ "optionId": "y", "kind": "allow_once", "name": "Allow" }]);
         let taken_back = json!({ "id": 9, "method": "session/request_permission", "params": { "toolCall": { "toolCallId": "c3", "kind": "execute", "title": "ls", "rawInput": { "command": "ls" } }, "options": options } });
         live.take(&line(&taken_back));
         let (events, back) = live
