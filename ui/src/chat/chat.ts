@@ -1453,8 +1453,10 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
         elsewhere = true;
         continue;
       }
-      if (!working) began = Date.now();
-      working = true;
+      // A note tells what was done, as files put back with no turn under way, and sets nothing to work.
+      const noted = "row" in event && event.row === "note";
+      if (!working && !noted) began = Date.now();
+      working ||= !noted;
       if (event.event === "ask") {
         asks.push(event);
       } else if (event.event === "settled") {

@@ -224,6 +224,8 @@ test("a chat forks from a message, tells how full the context is, keeps the task
   expect(asked(chat)!.textContent!.startsWith("Put back the files the agent changed since this message?"), "putting back was not asked first");
   answer(chat, "Put back");
   await until("the files put back", () => all(".notice.restored", chat).some((note) => note.textContent === "Put back notes.txt"));
+  // The note is no work of the agent's: the chat and its tab stay at rest.
+  expect(one(".go", chat).title === "Send" && pane.status.now?.state !== "working", `with the files put back the composer read "${one(".go", chat).title}" and the tab "${pane.status.now?.state}"`);
   one(".close", pane.tab).click();
   await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
 });

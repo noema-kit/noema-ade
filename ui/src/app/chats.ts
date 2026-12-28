@@ -274,7 +274,7 @@ function hear(pane: TermPane, events: NonNullable<PaneReply["events"]>) {
     else if (event.event === "turn") {
       pane.status.take(`state=${event.failed ? "error" : "done"}`);
       pane.fresh = !seen(pane);
-    } else if (pane.status.now?.state !== "blocked") pane.status.take("state=working");
+    } else if (!("row" in event && event.row === "note") && pane.status.now?.state !== "blocked") pane.status.take("state=working");
   }
   if (events.length) pane.heard = Date.now();
   tick();
