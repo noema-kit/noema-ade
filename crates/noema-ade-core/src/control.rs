@@ -59,11 +59,12 @@ pub(crate) const PROGRAM: &str = "noema-ade";
 pub const SERVER: &str = "ade";
 /// The commands of `noema-ade` a chat's agent runs without asking, each by
 /// its words: ADE's tools, and the commands that only read what ADE keeps.
-pub const COMMANDS: [&str; 23] = [
+pub const COMMANDS: [&str; 24] = [
     "context",
     "show",
     "page",
     "visual",
+    "plan",
     "recap",
     "guide",
     "preview list",

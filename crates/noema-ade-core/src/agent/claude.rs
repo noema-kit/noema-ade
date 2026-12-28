@@ -105,21 +105,19 @@ impl Sessions for Claude {
         Runs::Session(option(args, &["-r", "--resume", "--session-id"]))
     }
 
-    /// With no terminal, keeping the files it edits as they were before each
-    /// message, as its own interface does, so that they can be put back.
-    fn as_chat(&self, mut launch: Launch, servers: &[Server]) -> Launch {
-        launch.args.splice(0..0, CHAT.map(String::from));
-        launch.args.splice(CHAT.len()..CHAT.len(), with_tools(servers));
-        launch.env.push(("CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING".into(), "true".into()));
-        // Its task tools, which its structured mode leaves out, keep the task list.
-        launch.env.push(("CLAUDE_CODE_ENABLE_TODO_TOOLS".into(), "1".into()));
-        launch
+    /// With no terminal, keeping its task list with ADE's `plan`. Its own task
+    /// tools stay out, as its structured mode leaves them: they take a call
+    /// for each task, once it has searched for them, and it seldom does.
+    fn as_chat(&self, launch: Launch, servers: &[Server]) -> Launch {
+        let mut given = with_tools(servers, &["--plan"]);
+        given.extend(["--append-system-prompt".into(), PLANNING.into()]);
+        structured(launch, given)
     }
 
     /// A person whose Claude Code theme is of the other kind gets its
     /// counterpart, for this run only. Their own settings are left alone.
     fn for_pane(&self, mut launch: Launch, light: bool, servers: &[Server]) -> Launch {
-        launch.args.extend(with_tools(servers));
+        launch.args.extend(with_tools(servers, &[]));
         let files = config_dir().ok().zip(state_file().ok());
         if let Some(theme) = files.and_then(|(config, state)| counterpart(&config, &state, light)) {
             let settings = serde_json::json!({ "theme": theme });
@@ -134,9 +132,10 @@ impl Sessions for Claude {
 /// program are ADE's own, so they run without asking, and they are loaded at
 /// the start rather than left for the agent to find by searching, which it
 /// seldom does for tools it has not heard of. The listed servers' tools ask
-/// as its own servers' do.
-fn with_tools(listed: &[Server]) -> Vec<String> {
+/// as its own servers' do. ADE's server is started with `options` besides.
+fn with_tools(listed: &[Server], options: &[&str]) -> Vec<String> {
     let Some((command, args)) = control::server() else { return Vec::new() };
+    let args = [&args[..], options].concat();
     let server = json!({ "type": "stdio", "command": command, "args": args, "alwaysLoad": true });
     let mut servers = serde_json::Map::from_iter([(control::SERVER.to_owned(), server)]);
     servers.extend(mcp::on(listed).map(|server| (server.name.clone(), server.for_claude())));
@@ -260,6 +259,27 @@ const CHAT: [&str; 10] = [
     "stdio",
 ];
 
+/// What a chat's agent is told besides its own system prompt. Claude Code
+/// keeps the prompt a session began with until the session is compacted, so
+/// `plan` says as much of itself to a session from before.
+const PLANNING: &str = "# Task list
+
+The person follows your work in Noema ADE on the task list it keeps under your latest message, more than by reading your messages. `mcp__ade__plan` is that list, and the only one shown.
+
+- For every request that changes a file or takes more than one command, your very first tool call of the turn, even one that only looks around, goes out in the same message as `mcp__ade__plan` with every step.
+- As each step ends, call it again in the same message as the call that starts the next step.
+- Take the steps in the order listed. To take another first, give the list in its new order, so that nothing unfinished stands above the step in hand.
+- Don't write the list in your text as well.";
+
+/// `launch` in Claude Code's structured mode, with what else it is `given`,
+/// keeping the files it edits as they were before each message, as its own
+/// interface does, so that they can be put back.
+fn structured(mut launch: Launch, given: Vec<String>) -> Launch {
+    launch.args.splice(0..0, CHAT.map(String::from).into_iter().chain(given));
+    launch.env.push(("CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING".into(), "true".into()));
+    launch
+}
+
 /// The command that runs Claude Code with `args` in a pane on a host.
 #[must_use]
 pub fn on_host(args: Vec<String>) -> Vec<String> {
@@ -268,11 +288,13 @@ pub fn on_host(args: Vec<String>) -> Vec<String> {
 
 /// The command that runs Claude Code with `args` as a chat on a host: its
 /// structured mode, after what its environment is to hold, as `env` takes it.
+/// No ADE runs there to give it `plan`, so its own task tools keep its list.
 /// The servers of Settings stay on this Mac.
 #[must_use]
 pub fn chat_on_host(args: Vec<String>) -> Vec<String> {
     let launch = Launch { folder: PathBuf::new(), program: program(), args, env: Vec::new() };
-    let launch = Claude.as_chat(launch, &[]);
+    let mut launch = structured(launch, Vec::new());
+    launch.env.push(("CLAUDE_CODE_ENABLE_TODO_TOOLS".into(), "1".into()));
     let mut command = vec!["env".to_owned()];
     command.extend(launch.env.into_iter().map(|(name, value)| format!("{name}={value}")));
     command.push(launch.program);
@@ -447,6 +469,26 @@ mod tests {
     const SECOND: &str = "22222222-2222-4222-8222-222222222222";
 
     #[test]
+    fn a_chat_keeps_its_task_list_with_ades_plan_and_one_on_a_host_with_its_own_tools() {
+        let launch = Launch {
+            program: "claude".into(),
+            args: vec!["--resume".into(), FIRST.into()],
+            folder: "/work".into(),
+            env: Vec::new(),
+        };
+        let own = "CLAUDE_CODE_ENABLE_TODO_TOOLS";
+        let chat = Claude.as_chat(launch, &[]);
+        assert!(chat.args.iter().any(|arg| arg.contains(r#""args":["mcp","--plan"]"#)));
+        let told = chat.args.iter().position(|arg| arg == "--append-system-prompt");
+        assert!(told.is_some_and(|at| chat.args[at + 1].contains("`mcp__ade__plan`")));
+        assert!(chat.args.ends_with(&["--resume".into(), FIRST.into()]));
+        assert!(!chat.env.iter().any(|(name, _)| name == own));
+        let there = chat_on_host(resume_args(FIRST));
+        assert!(there.contains(&format!("{own}=1")));
+        assert!(!there.iter().any(|arg| arg.contains("mcp")));
+    }
+
+    #[test]
     fn a_terminal_has_ades_tools_as_a_chat_does() {
         let launch = Launch {
             program: "claude".into(),
@@ -459,7 +501,10 @@ mod tests {
             Claude.for_pane(launch, true, &[server("docs", true), server("off", false)]).args;
         assert_eq!(&args[..2], ["--resume", FIRST]);
         let config = args.iter().position(|arg| arg == "--mcp-config").map(|at| &args[at + 1]);
-        assert!(config.is_some_and(|config| config.contains(r#""alwaysLoad":true"#)));
+        // Its own interface shows its own task list.
+        assert!(config.is_some_and(|config| {
+            config.contains(r#""alwaysLoad":true"#) && !config.contains("--plan")
+        }));
         // The servers of Settings that are on come beside ADE's own, and are not approved.
         let listed = r#""docs":{"args":["-c","docs-mcp"],"command":"/bin/sh","type":"stdio"}"#;
         assert!(config.is_some_and(|config| config.contains(listed) && !config.contains("off")));

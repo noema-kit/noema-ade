@@ -15,9 +15,10 @@
 //! | `rate_limit_event`, past a limit | A note |
 //! | `result` | The turn's end |
 //!
-//! A `TodoWrite` call is the agent's task list, and so are the calls of the
-//! task tools (`TaskCreate`, `TaskUpdate`, `TaskList`), which ADE turns on
-//! for its chats, and of the plan of Claude's desktop app (`update_plan`).
+//! A call of ADE's `plan` is the agent's task list, and so are a `TodoWrite`
+//! and the calls of the task tools (`TaskCreate`, `TaskUpdate`, `TaskList`),
+//! which Claude Code keeps its list by elsewhere, and of the plan of Claude's
+//! desktop app (`update_plan`).
 //! An agent that runs also says what it is, which [`Live`] reads: its
 //! models, commands and mode from its answer to `initialize`, what it runs
 //! with from `get_settings`, `system` frames and its answers to what
@@ -35,6 +36,7 @@
 //! refuses one leaves that setting as it was.
 
 use std::{
+    cmp::Ordering,
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
 };
@@ -276,7 +278,19 @@ impl Decoder {
                         .iter()
                         .find_map(|key| line[key].as_u64()),
                 },
+                // A sub-agent's list is its own, not the turn's.
+                Some("tool_use")
+                    if line["parent_tool_use_id"].is_string()
+                        && lists(block["name"].as_str().unwrap_or_default()) =>
+                {
+                    continue;
+                }
                 // The task list is told whole each time it changes.
+                Some("tool_use") if block["name"] == PLAN => {
+                    let row = Row::Tasks { tasks: planned(&block["input"]) };
+                    events.extend(item(block["id"].as_str(), line, row).map(Event::Item));
+                    continue;
+                }
                 Some("tool_use") if block["name"] == "TodoWrite" => {
                     let todos = block["input"]["todos"].as_array().into_iter().flatten();
                     let tasks = todos.map(|todo| Task {
@@ -655,6 +669,29 @@ fn task_state(status: &Value) -> State {
         Some("in_progress") => State::Running,
         _ => State::Pending,
     }
+}
+
+/// ADE's own task list tool, which its chats keep their list with.
+const PLAN: &str = "mcp__ade__plan";
+
+/// The tasks a call of [`PLAN`] gives: those above the step in hand are done.
+fn planned(input: &Value) -> Vec<Task> {
+    let now = input["now"].as_u64().unwrap_or(1);
+    let steps = input["steps"].as_array().into_iter().flatten().filter_map(Value::as_str);
+    let task = |(nth, step): (u64, &str)| Task {
+        text: step.to_owned(),
+        state: match nth.cmp(&now) {
+            Ordering::Less => State::Done,
+            Ordering::Equal => State::Running,
+            Ordering::Greater => State::Pending,
+        },
+    };
+    (1..).zip(steps).map(task).collect()
+}
+
+/// Whether the tool `name` keeps a task list.
+fn lists(name: &str) -> bool {
+    name == PLAN || name == "TodoWrite" || TASK_TOOLS.contains(&name)
 }
 
 /// The tools that build the agent's task list: Claude Code's own, and the
@@ -2128,6 +2165,31 @@ mod tests {
         );
         // A task taken up again shows again.
         assert_eq!(read(vec![update(1, "in_progress")])[0], ("Alpha".to_owned(), State::Running));
+    }
+
+    #[test]
+    fn a_plan_is_the_whole_task_list_with_nothing_open_above_the_step_in_hand() {
+        let call = |id: &str, within: &str, steps: &str, now: &str| {
+            format!(
+                r#"{{"type":"assistant","uuid":"{id}","parent_tool_use_id":{within},"message":{{"id":"m{id}","content":[{{"type":"tool_use","id":"{id}","name":"mcp__ade__plan","input":{{"steps":{steps}{now}}}}}]}}}}"#
+            )
+        };
+        let steps = r#"["Look around","Fix it","Run the tests"]"#;
+        // A reading that starts after the first call, as of an agent started again, has it whole.
+        for (now, states) in [
+            ("", [State::Running, State::Pending, State::Pending]),
+            (r#","now":2"#, [State::Done, State::Running, State::Pending]),
+            (r#","now":3"#, [State::Done, State::Done, State::Running]),
+        ] {
+            let rows = rows(&Decoder::default().read(&call("p1", "null", steps, now)));
+            let [Item { row: Row::Tasks { tasks }, .. }] = &rows[..] else {
+                panic!("one task list, not {rows:?}")
+            };
+            assert_eq!(tasks.iter().map(|task| task.state).collect::<Vec<_>>(), states);
+            assert_eq!(tasks[1].text, "Fix it");
+        }
+        // A sub-agent's own list does not take its place.
+        assert!(Decoder::default().read(&call("p2", r#""toolu_a""#, steps, "")).is_empty());
     }
 
     #[test]

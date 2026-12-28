@@ -32,12 +32,13 @@ const LONGEST_WAIT: u64 = 240;
 const SAID: usize = 4000;
 
 /// The commands that are tools, by the words that run them.
-pub const TOOLS: [&[&str]; 21] = [
+pub const TOOLS: [&[&str]; 22] = [
     &["guide"],
     &["context"],
     &["show"],
     &["page"],
     &["visual"],
+    &["plan"],
     &["recap"],
     &["preview", "list"],
     &["preview", "start"],
@@ -107,6 +108,23 @@ pub struct Visual {
     pub title: Option<String>,
     /// The HTML or SVG, drawn in the chat's own colours through `var(--ink)`, `--muted`, `--line`, `--surface`, `--raised`, `--accent`, `--ready` and `--danger`.
     pub code: String,
+}
+
+/// Keep the task list the person follows your work on, which the chat shows
+/// under your latest message. Every request that changes a file or takes
+/// more than one command has one. Send it in the same message as another
+/// call, never alone: with the very first tool call of the turn, even one
+/// that only looks around, then, as each step ends, with the call that starts
+/// the next. Each call gives the list whole. It reads from top to bottom:
+/// the steps above the one in hand are done, and those below are to come.
+#[derive(Args, Serialize)]
+pub struct Plan {
+    /// Every step, in the order you take them, each a few words led by a verb, as `Run the tests`. To look around first, make that the first step, and give a better list once you know more. When the work or its order changes, as after a new instruction, give the new list.
+    #[arg(long = "step", required = true)]
+    pub steps: Vec<String>,
+    /// The number of the step in hand, from 1. Leave it at the last step: ending your turn checks that off.
+    #[arg(long, default_value_t = 1)]
+    pub now: usize,
 }
 
 /// End every turn that asks the person anything, a choice, an approval or
@@ -291,6 +309,7 @@ pub fn answer(store: Option<&Path>, pane: Option<&str>, command: Command) -> Res
         Command::Show(show) => window("show", shown(&show)?),
         Command::Page(asked) => page::look(&asked),
         Command::Visual(_) => Ok(json!({ "text": "Drawn in the chat." })),
+        Command::Plan(plan) => planned(&plan),
         Command::Recap(_) => Ok(json!({ "text": "Shown in the chat, under your answer." })),
         Command::Preview(PreviewCommand::List) => window("preview_list", json!({})),
         Command::Preview(PreviewCommand::Start(named)) => window("preview_start", json!(named)),
@@ -382,6 +401,15 @@ fn folder_at(typed: Option<&str>) -> Result<Option<String>> {
         bail!("No folder `{typed}` in {}", here.display());
     }
     Ok(Some(folder.to_string_lossy().into_owned()))
+}
+
+/// What a call of `plan` is answered with. The chat draws the list from the
+/// call itself.
+fn planned(Plan { steps, now }: &Plan) -> Result<Value> {
+    let Some(step) = now.checked_sub(1).and_then(|at| steps.get(at)) else {
+        bail!("`now` is a step's number, from 1 to {}", steps.len());
+    };
+    Ok(json!({ "text": format!("Shown. Step {now} of {} in hand: {step}", steps.len()) }))
 }
 
 /// The session whose ID starts with `session`, among those listed.

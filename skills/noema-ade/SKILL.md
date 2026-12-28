@@ -44,6 +44,7 @@ you have them. Otherwise run `noema-ade`, which is on the `PATH` of every pane;
 | `guide` | `noema-ade guide [PAGE]` |
 | `context` | `noema-ade context` |
 | `show` | `noema-ade show PATH[:LINE]`, `--changes`, `--url URL` |
+| `plan` | Your task list, in a Claude Code chat only; its description says when |
 | `recap` | `noema-ade recap RECAP --ask QUESTION --reply A --reply B` |
 | `visual` | `noema-ade visual CODE --title TITLE` |
 | `page` | `noema-ade page URL`, `--text`, `--dark`, `--width W`, `--height H` |

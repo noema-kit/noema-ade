@@ -37,8 +37,10 @@ const ACTING: [&str; 6] =
 type Out = Arc<Mutex<io::Stdout>>;
 
 /// Serves the tools until the agent closes standard input. Calls come from
-/// the pane `pane`, if the agent runs in one.
-pub fn run(store: Option<&Path>, pane: Option<&str>) -> Result<()> {
+/// the pane `pane`, if the agent runs in one. `plan` is offered only if
+/// asked: Codex and Antigravity have a task list of their own, which their
+/// chats draw, and so has Claude Code in a terminal.
+pub fn run(store: Option<&Path>, pane: Option<&str>, plan: bool) -> Result<()> {
     let out: Out = Arc::new(Mutex::new(io::stdout()));
     let (store, pane) = (store.map(Path::to_path_buf), pane.map(str::to_owned));
     for line in io::stdin().lock().lines() {
@@ -56,7 +58,7 @@ pub fn run(store: Option<&Path>, pane: Option<&str>) -> Result<()> {
         match message["method"].as_str().unwrap_or_default() {
             "initialize" => answer(&out, &id, &initialize(store.as_deref(), &params)),
             "ping" => answer(&out, &id, &json!({})),
-            "tools/list" => answer(&out, &id, &json!({ "tools": list() })),
+            "tools/list" => answer(&out, &id, &json!({ "tools": list(plan) })),
             "tools/call" => {
                 let (out, store, pane) = (Arc::clone(&out), store.clone(), pane.clone());
                 thread::spawn(move || {
@@ -148,10 +150,11 @@ fn many(arg: &clap::Arg) -> bool {
     matches!(arg.get_action(), clap::ArgAction::Append)
 }
 
-/// Every tool, described by its command.
-fn list() -> Vec<Value> {
+/// Every tool, described by its command, `plan` among them if it is offered.
+fn list(plan: bool) -> Vec<Value> {
     TOOLS
         .iter()
+        .filter(|words| plan || words[..] != ["plan"])
         .filter_map(|words| {
             let command = command(words).ok()?;
             let (mut properties, mut required) = (Map::new(), Vec::new());
@@ -291,12 +294,19 @@ mod tests {
     use super::*;
 
     fn tool(name: &str) -> Value {
-        list().into_iter().find(|tool| tool["name"] == name).unwrap_or_default()
+        list(true).into_iter().find(|tool| tool["name"] == name).unwrap_or_default()
     }
 
     #[test]
     fn every_tool_is_described_by_its_command() {
-        assert_eq!(list().len(), TOOLS.len());
+        assert_eq!(list(true).len(), TOOLS.len());
+        // Only a chat that keeps its task list by it is offered `plan`.
+        assert!(!list(false).iter().any(|tool| tool["name"] == "plan"));
+        assert_eq!(list(false).len(), TOOLS.len() - 1);
+        let plan = &tool("plan")["inputSchema"];
+        assert_eq!(plan["required"], json!(["steps"]));
+        assert_eq!(plan["properties"]["steps"]["items"]["type"], "string");
+        assert_eq!(plan["properties"]["now"]["default"], 1);
         // A chat runs each without asking, as one of ADE's own commands, but those that act for the person elsewhere.
         assert!(TOOLS.iter().all(|words| {
             let name = words.join(" ");
@@ -397,6 +407,13 @@ mod tests {
         assert!(
             page["content"][0]["text"].as_str().is_some_and(|text| text.starts_with("# Panes"))
         );
+        // A plan is answered with the step in hand, which must be one of its own.
+        let plan = |now: usize| {
+            let given = json!({ "steps": ["Look around", "- Fix it"], "now": now });
+            called(None, None, &json!({ "name": "plan", "arguments": given }))
+        };
+        assert_eq!(plan(2)["content"][0]["text"], "Shown. Step 2 of 2 in hand: - Fix it");
+        assert!([0, 3].map(plan).iter().all(|refused| refused["isError"] == true));
         let whole = called(None, None, &json!({ "name": "guide" }));
         assert!(whole["content"][0]["text"].as_str().is_some_and(|text| text.contains("## Pages")));
         let failed = called(None, None, &json!({ "name": "launch_rockets", "arguments": {} }));

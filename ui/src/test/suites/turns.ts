@@ -50,6 +50,42 @@ test("a turn's mark keeps turning as the agent goes from thinking to work, a vis
   await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
 });
 
+test("the task list stays at the foot of its turn through a message sent into it, goes once the agent answers on its last step, and stands still when stopped", async () => {
+  one('[aria-label="Read as a chat"]', leaf("Alpha")).click();
+  const chat = await until("the chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
+  const pane = newest();
+  const box = one("textarea", chat) as HTMLTextAreaElement;
+  await until("the agent", () => pane.runs === "chat" && pane.id !== null && !box.disabled);
+  const list = () => chat.querySelector<HTMLElement>(".todo");
+  const stands = () => all(".todo .task", chat).map((task) => task.className.replace("task ", "")).join();
+  const turning = () => list()!.querySelector(".running .mark")!.getAnimations().length > 0;
+  /** Sends `text` into the turn under way, and waits until the agent has taken it. */
+  const join = async (text: string) => {
+    box.value = text;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true, cancelable: true }));
+    return until(`"${text}" taken`, () => all(".you:not(.sent)", chat).find((you) => one(".bubble", you).textContent === text));
+  };
+  tell(chat, "Keep a list");
+  await until("the list", () => stands() === "done,running,pending");
+  expect(turning(), "the step in hand did not turn");
+  const said = await join("Mind the tests");
+  await until("the list under the message", () => said.compareDocumentPosition(list()!) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(stands() === "done,running,pending" && turning(), `after a message the list stood as "${stands()}"${turning() ? "" : ", still"}`);
+  await join("And finish");
+  await until("the turn's end", () => !chat.querySelector(".activity") && all(".reply", chat).at(-1)?.textContent === "All of it is done.");
+  await until("the list gone", () => !list());
+
+  // Stopped, the turn leaves its list as it stood, with nothing turning.
+  tell(chat, "Keep a list");
+  await until("the second list", () => stands() === "done,running,pending");
+  box.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  await until("the turn stopped", () => !chat.querySelector(".activity"));
+  expect(stands() === "done,running,pending" && !turning(), `once stopped the list stood as "${stands()}"${turning() ? ", turning" : ""}`);
+  one(".close", pane.tab).click();
+  await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+});
+
 test("a chat carried beside another pane keeps its place, and its diagram keeps its size", async () => {
   await clickDomain("Memory");
   $("add-existing").click();

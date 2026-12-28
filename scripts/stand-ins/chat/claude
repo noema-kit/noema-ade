@@ -121,9 +121,42 @@ mused() {
     say '{"type":"result","subtype":"success","is_error":false,"duration_ms":1}'
 }
 
+# Tells the list of `listed`, its step `$1` in hand.
+list() {
+    say '{"type":"assistant","message":{"id":"msg_list'"$turns$1"'","content":[{"type":"tool_use","id":"toolu_list'"$turns$1"'","name":"mcp__ade__plan","input":{"steps":["Look around","Fix it","Run the tests"],"now":'"$1"'}}]}}'
+}
+# Takes what it is told next into the turn under way, as `$1`, or ends the turn if stopped.
+joined() {
+    while IFS= read -r told || exit 0; do
+        case "$told" in
+            *'"type":"user"'*)
+                say '{"type":"user","uuid":"joined'"$turns$1"'","message":{"role":"user","content":"'"$(field "$told" content)"'"}}'
+                return
+                ;;
+            *'"interrupt"'*)
+                say '{"type":"user","uuid":"stopped'"$turns"'","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}'
+                say '{"type":"result","subtype":"error_during_execution","is_error":true,"duration_ms":1}'
+                return 1
+                ;;
+            *) asked "$told" ;;
+        esac
+    done
+}
+# Told to keep a list, it gives one of three steps, the second in hand. It goes
+# on with that after the first thing it is told in the turn, and after the
+# second goes to the last step, which it leaves in hand as it answers.
+listed() {
+    case "$1" in *'Keep a list'*) ;; *) return 1 ;; esac
+    list 2
+    joined 1 && joined 2 || return 0
+    list 3
+    say '{"type":"assistant","message":{"id":"msg_said'"$turns"'","content":[{"type":"text","text":"All of it is done."}]}}'
+    say '{"type":"result","subtype":"success","is_error":false,"duration_ms":1}'
+}
+
 # What it does first when told of a plan.
 planned() {
-    say '{"type":"assistant","message":{"id":"msg_plan'"$turns"'","content":[{"type":"tool_use","id":"toolu_plan'"$turns"'","name":"TodoWrite","input":{"todos":[{"content":"Read the notes","status":"completed"},{"content":"Add a word","status":"in_progress"},{"content":"Run the tests","status":"pending"}]}},{"type":"text","text":"Then run this:\n\n```bash\ncd repo && echo ran-beside\n```"}]}}'
+    say '{"type":"assistant","message":{"id":"msg_plan'"$turns"'","content":[{"type":"tool_use","id":"toolu_plan'"$turns"'","name":"mcp__ade__plan","input":{"steps":["Read the notes","Add a word","Run the tests"],"now":2}},{"type":"text","text":"Then run this:\n\n```bash\ncd repo && echo ran-beside\n```"}]}}'
     say '{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"bwatch","task_type":"local_bash","description":"Watch the tests"}]}'
 }
 
@@ -140,6 +173,7 @@ while IFS= read -r told; do
     wrapped "$told" && continue
     drew "$told" && continue
     mused "$told" && continue
+    listed "$told" && continue
     if [ -n "${NOEMA_ADE_REACHED-}" ] && [ -n "$session" ]; then
         mkdir -p "$CLAUDE_CONFIG_DIR/projects/host"
         cat "$(dirname "$0")/claude-record.jsonl" >> "$CLAUDE_CONFIG_DIR/projects/host/$session.jsonl"

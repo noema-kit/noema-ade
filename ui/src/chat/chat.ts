@@ -559,6 +559,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
   let elsewhere = false; // Whether another app runs the session, so the chat only reads until it lets go.
   let working = false; // Whether the agent is taking a turn.
   let began = Date.now(); // When the turn it takes began.
+  let planned: string | null = null; // The task list told last in that turn, which a message sent into the turn leaves in hand.
   let counting = 0; // The clock the time a turn has taken counts up on while the chat shows.
   let said = ""; // What an agent that could not go on said of it.
   const asks: ChatAsk[] = []; // What the agent waits to be answered, the oldest first.
@@ -889,15 +890,19 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     return el("div", { className: "asked" }, ...pairs);
   }
 
-  /** The agent's task list, as Claude's desktop app draws it: each task with a mark for how it stands, the one in hand turning. */
-  function todo(tasks: (ChatItem & { row: "tasks" })["tasks"], agents = 0) {
+  /**
+   * The agent's task list, as Claude's desktop app draws it: each task with a
+   * mark for how it stands. The one in hand turns while the list is the turn's
+   * under way, and is `still` in a list that was left.
+   */
+  function todo(tasks: (ChatItem & { row: "tasks" })["tasks"], still: boolean, agents = 0) {
     const rows = tasks.map((task) => el("div", { className: `task ${task.state}` }, el("span", { className: "mark" }), el("span", { className: "text", textContent: task.text })));
     // The sub-agents at work show under the task in hand, as in Claude's desktop app.
     if (agents) {
       const under = rows.findLastIndex((_, at) => tasks[at].state === "running");
       rows.splice(under < 0 ? rows.length : under + 1, 0, el("div", { className: "agents", textContent: `${agents} sub-agent${agents === 1 ? "" : "s"} working` }));
     }
-    return el("div", { className: "todo" }, ...rows);
+    return el("div", { className: still ? "todo still" : "todo" }, ...rows);
   }
 
   /** How many sub-agents work now: those handed work in the turn under way, and those in the background. */
@@ -1201,12 +1206,15 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     };
     // Word of a limit stands on the composer, not in the transcript; the task list shows where it was last told,
     // or, told in the turn under way, at its foot while the turn lasts, as Claude's desktop app keeps it under the
-    // latest message. A list with every task done goes once the turn ends, as the agents clear their own.
+    // latest message. A list with every task done goes once the turn ends, as the agents clear their own; so does one
+    // whose last task alone is in hand as the agent answers, for an agent gives its answer rather than check that off.
     const listed = order.findLast((id) => { const item = items.get(id)!; return item.row === "tasks" && item.tasks.length > 0; });
-    const finished = (id: string) => (items.get(id) as ChatItem & { row: "tasks" }).tasks.every((task) => task.state === "done");
+    const end = items.get(order.findLast((id) => { const item = items.get(id)!; return !item.within && item.row !== "tasks"; }) ?? "");
+    const answered = !!end && ((end.row === "said" && end.by === "agent") || isNext(end));
+    const finished = (id: string) => (items.get(id) as ChatItem & { row: "tasks" }).tasks.every((task, at, { length }) => task.state === "done" || (answered && task.state === "running" && at === length - 1));
     const lastTasks = listed && (working || !finished(listed)) ? listed : undefined;
     const lastSaid = order.findLastIndex((id) => { const item = items.get(id)!; return item.row === "said" && item.by === "you"; });
-    const pinned = working && lastTasks && order.indexOf(lastTasks) > lastSaid ? (items.get(lastTasks) as ChatItem & { row: "tasks" }) : undefined;
+    const pinned = working && lastTasks && (lastTasks === planned || order.indexOf(lastTasks) > lastSaid) ? (items.get(lastTasks) as ChatItem & { row: "tasks" }) : undefined;
     const all = order.map((id) => items.get(id)!).filter((item): item is Exclude<ChatItem, { row: "limit" }> => !item.within && (item.row !== "tasks" || (item.id === lastTasks && !pinned)) && item.row !== "limit");
     // The reply still being written colours no code and draws no diagram until it ends: the last row while the agent works,
     // so an earlier reply, as the one before what was just sent, stays drawn.
@@ -1276,7 +1284,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       // The next-step box stands at the end of its turn.
       if (isNext(item)) continue;
       if (item.row === "tasks") {
-        put(item.id, `${version(item.id)}`, () => todo(item.tasks));
+        put(item.id, `${version(item.id)}:left`, () => todo(item.tasks, true));
         continue;
       }
       const shows = `${version(item.id)}`;
@@ -1295,7 +1303,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     endTurn(true);
     if (pinned) {
       const agents = agentsAtWork();
-      put(pinned.id, `${version(pinned.id)}:${agents}`, () => todo(pinned.tasks, agents));
+      put(pinned.id, `${version(pinned.id)}:${agents}`, () => todo(pinned.tasks, false, agents));
     }
     if (latest) {
       const next = latest;
@@ -1444,6 +1452,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       }
       if (event.event === "turn") {
         working = false;
+        planned = null;
         asks.length = 0;
         faint.clear();
         continue;
@@ -1484,6 +1493,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
           if (pics.has(shown)) pics.set(event.id, pics.get(shown)!);
         }
         told.push(event.id);
+        if (event.row === "tasks") planned = event.id;
         items.set(event.id, event);
         touch(event.id);
       }
@@ -1932,6 +1942,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       if (!live && now.live && lent.record === "none") forget();
       if (!now.live) {
         working = false;
+        planned = null;
         keepJobs([]);
         asks.length = 0;
         composer.restore(queue.splice(0));

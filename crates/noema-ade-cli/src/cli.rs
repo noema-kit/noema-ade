@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 use noema_ade_core::map::import;
 
-use crate::tools::{Page, PaneCommand, PreviewCommand, Recap, SessionCommand, Show, Visual};
+use crate::tools::{Page, PaneCommand, Plan, PreviewCommand, Recap, SessionCommand, Show, Visual};
 
 #[derive(Parser)]
 #[command(
@@ -33,6 +33,7 @@ pub enum Command {
     Show(Show),
     Page(Page),
     Visual(Visual),
+    Plan(Plan),
     Recap(Recap),
     /// Run, stop and read the servers a folder's `.claude/launch.json` names.
     #[command(subcommand)]
@@ -55,6 +56,9 @@ pub enum Command {
         /// The pane the agent runs in, by its keeper's name. Defaults to `$NOEMA_ADE_PANE`.
         #[arg(long)]
         pane: Option<String>,
+        /// Offer `plan` too, to an agent whose chat keeps its task list by it.
+        #[arg(long)]
+        plan: bool,
     },
     /// List sessions, most recent first. `session list` does as much.
     #[command(hide = true)]
