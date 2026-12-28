@@ -567,6 +567,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
   const queue: Message[] = []; // What was typed while the agent worked, to send when its turn ends.
   const mine: string[] = []; // The rows shown for what was sent, until the agent's own rows for it come.
   const faint = new Set<string>(); // Those of them the agent has not taken yet.
+  const heard = new Set<string>(); // The rows the running agent has told, which have their places.
   const pics = new Map<string, string[]>(); // The pictures of the rows that have some, as addresses, once known.
   let sends = 0;
   let woke = false; // Whether the chat has asked for the agent since one last ended.
@@ -1407,6 +1408,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     place = null;
     mine.length = 0;
     faint.clear();
+    heard.clear();
     // A sub-agent's rows are asked for again with its step's.
     fetched.clear();
     flowing = null;
@@ -1437,7 +1439,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
 
   /** Takes what the agent told as it works: rows, text added to one, something it asks, the end of its turn, and what it says of itself. */
   function tell(events: ChatEvent[]) {
-    const told: string[] = []; // The rows told, in order.
+    const told: string[] = []; // The rows told for the first time, in order.
     for (const event of events) {
       if (event.event === "facts") {
         composer.offer(event);
@@ -1492,7 +1494,9 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
           faint.delete(shown);
           if (pics.has(shown)) pics.set(event.id, pics.get(shown)!);
         }
-        told.push(event.id);
+        // A row told again, as a step that ends, says nothing of where those told with it go.
+        if (!heard.has(event.id)) told.push(event.id);
+        heard.add(event.id);
         if (event.row === "tasks") planned = event.id;
         items.set(event.id, event);
         touch(event.id);

@@ -84,6 +84,14 @@ test("a session reads as a chat from its record and starts its agent with no ter
   const broke = await until("the failed step", () => chat.querySelector(".step.failed"));
   const dot = (node: Element) => getComputedStyle(node, "::before").content;
   expect(dot(one(".sum .failed", chat)) === '"·"' && dot(broke) === "none", `the dots were ${dot(one(".sum .failed", chat))} and ${dot(broke)}`);
+  // Why a turn failed stands at its end, though a step left running long before is told as cut short after it.
+  const slow = { event: "item" as const, id: "slow", row: "step" as const, tool: "Bash", does: "run" as const, title: "sleep 9", took: null, path: null, line: null, input: "sleep 9", output: "", cut: false };
+  pane.chat!.tell([{ ...slow, state: "running" }]);
+  pane.chat!.tell([{ event: "item", id: "since", row: "said", by: "agent", text: "Worked on" }]);
+  pane.chat!.tell([{ event: "item", id: "why", row: "note", note: "failed", text: "You've hit your usage limit." }, { ...slow, state: "failed" }, { event: "turn", failed: true }]);
+  await until("the failure told", () => chat.querySelector(".notice.failed"));
+  const order = all(".step.failed, .sum .failed, .reply, .notice.failed", chat).slice(-2).map((node) => node.textContent).join(" | ");
+  expect(order === "Worked on | You've hit your usage limit.", `the turn ended on "${order}"`);
   const kept = rows();
   // Word that another app runs the session takes the composer's place, not a row, and Retry gives it back.
   const foot = one(".foot", pane.chat!.node);

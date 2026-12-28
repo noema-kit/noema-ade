@@ -238,7 +238,14 @@ impl Decoder {
                 let at = (event["started_at_ms"].as_u64(), event["completed_at_ms"].as_u64());
                 self.item(&event["item"], at, true)
             }
-            Some("task_complete") => vec![Event::Turn(Turn { failed: false })],
+            // A turn that failed keeps why with its end, under the ID the server's word of it has.
+            Some("task_complete") => {
+                let why = event["error"]["message"].as_str();
+                let id = format!("error:{}", word(event, "turn_id"));
+                let mut events = why.map(|why| failed(&id, why)).unwrap_or_default();
+                events.push(Event::Turn(Turn { failed: why.is_some() }));
+                events
+            }
             Some("turn_aborted") => stopped(&word(event, "turn_id")),
             Some("error") => failed(&format!("error:{at}"), &word(event, "message")),
             Some("function_call") if event["name"] == "update_plan" => {
@@ -2000,6 +2007,22 @@ mod tests {
         assert_eq!(states, [State::Failed]);
         assert_eq!(rows[1].row, Row::note(Noted::Stopped));
         assert_eq!(events.last(), Some(&Event::Turn(Turn { failed: false })));
+    }
+
+    #[test]
+    fn a_turn_that_failed_tells_why_from_its_rollout_as_from_the_server() {
+        let said = "You've hit your usage limit.";
+        let kept = json!({ "type": "event_msg", "payload": { "type": "task_complete", "turn_id": "u1",
+            "error": { "message": said, "codex_error_info": "usage_limit_exceeded" } } });
+        let told = [
+            json!({ "method": "error", "params": { "turnId": "u1", "willRetry": false, "error": { "message": said } } }),
+            json!({ "method": "turn/completed", "params": { "turn": { "id": "u1", "status": "failed" } } }),
+        ];
+        let kept = read([kept.to_string().as_str()].into_iter());
+        let told = told.map(|line| line.to_string());
+        assert_eq!(kept, read(told.iter().map(String::as_str)));
+        assert_eq!(kept.last(), Some(&Event::Turn(Turn { failed: true })));
+        assert_eq!(rows(&kept).len(), 1);
     }
 
     #[test]
