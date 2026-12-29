@@ -63,9 +63,12 @@ test("a session reads as a chat from its record and starts its agent with no ter
   asTerminal.click();
   await until("its agent", () => screenText(pane).includes("fake agent --resume 00000001"));
   expect(!pane.body.hidden && chat.closest<HTMLElement>(".chat")!.hidden && panes.length === 1, "the terminal did not take the chat's place");
+  // Which of the two shows is kept a moment after each switch.
+  const keptAsChat = async () => (await snapshot()).panes.open.some((kept) => kept.kind === "session" && kept.chat);
+  await until("the tab kept as its terminal", async () => !(await keptAsChat()));
   asChat.click();
   await until("the chat again", () => !chat.closest<HTMLElement>(".chat")!.hidden && pane.body.hidden);
-  expect((await snapshot()).panes.open.some((kept) => kept.kind === "session" && kept.chat), "the tab was not kept as a chat");
+  await until("the tab kept as a chat", keptAsChat);
   // An agent found running after ADE quit tells again all it printed since it started, earlier turns among it, which go above the record's last turn already shown.
   const [agent, id] = pane.key!.split("/");
   const { events } = await send<ChatReply>("chat", { command: "read", args: { session: { agent, id } } });
