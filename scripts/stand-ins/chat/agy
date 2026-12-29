@@ -1,10 +1,12 @@
 #!/bin/sh
 # Stands in for `agy acp`. It answers the greeting and opens a session, a new
 # one listed as `agy` lists it, with the models, modes and options `agy`
-# offered; and for each prompt it plays the turn kept in `agy.jsonl` beside
-# it, line for line, waiting wherever it was given an answer. Told to cancel
-# while it waits, it ends the prompt there. Each turn it plays it also adds to
-# the conversation's transcript, as `agy` does, from `agy-record.jsonl`.
+# offered, then its commands and, of a new session, how full its context is:
+# `agy` tells that of a session it opens again only with its next turn. For
+# each prompt it plays the turn kept in `agy.jsonl` beside it, line for line,
+# waiting wherever it was given an answer. Told to cancel while it waits, it
+# ends the prompt there. Each turn it plays it also adds to the conversation's
+# transcript, as `agy` does, from `agy-record.jsonl`.
 #
 # While the file `modelless` beside it holds anything, it opens its next
 # session without models, as `agy` does when it cannot reach them, and empties
@@ -42,7 +44,7 @@ play() {
     turns=$((turns + 1))
     said="$here/said-$session.jsonl"
     say '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"'"$session"'","update":{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"'"$(field "$1" text)"'"}}}}' >> "$said"
-    at=5
+    at=6
     while IFS= read -r row <&3; do
         at=$((at + 1))
         case "$row" in
@@ -87,6 +89,8 @@ while IFS= read -r told; do
                 answer "$told" '{"sessionId":"'"$session"'","configOptions":[{"id":"mode","name":"Mode","category":"mode","type":"select","currentValue":"default","options":[{"value":"default","name":"Default"},{"value":"auto","name":"Auto"}]}]}'
             else
                 answer "$told" "$(result 4)"
+                printed 6
+                printed 7
             fi
             ;;
         *'"method":"session/resume"'* | *'"method":"session/load"'*)
@@ -100,11 +104,12 @@ while IFS= read -r told; do
                 ;;
             esac
             answer "$told" "$(result 4)"
+            printed 6
             ;;
         *'"method":"session/prompt"'*)
             # The kept turn starts after the prompt it answered.
             exec 3<"$kept"
-            for _ in 1 2 3 4 5; do IFS= read -r _ <&3; done
+            for _ in 1 2 3 4 5 6; do IFS= read -r _ <&3; done
             play "$told"
             exec 3<&-
             ;;

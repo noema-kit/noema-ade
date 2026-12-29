@@ -285,7 +285,8 @@ pub struct Facts {
 }
 
 /// How many tokens of its context window the conversation takes, where the
-/// agent says, and what takes them, where it tells that too.
+/// agent says, and what takes them, where it tells that too. A window of
+/// none is one the agent has yet to tell, with what it loaded known first.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Fill {
     pub used: u64,
@@ -327,7 +328,7 @@ impl Loaded {
 }
 
 /// What a driver gathers of an agent that tells only how full its context
-/// is: what it loaded, told with every total.
+/// is: what it loaded, told with every total, and before any is told.
 #[derive(Default)]
 pub struct Gathered {
     loaded: Vec<Loaded>,
@@ -349,8 +350,9 @@ impl Gathered {
         self.loaded.iter().filter(move |one| one.kind == kind).map(|one| one.name.as_str())
     }
 
-    /// Gives each total among `events` what is loaded, and tells the last
-    /// total anew where a list changed and none is among them.
+    /// Gives each total among `events` what is loaded, and where a list
+    /// changed and none is among them, tells the last total anew, or none
+    /// yet.
     pub fn tell(&mut self, events: &mut Vec<Event>) {
         let mut told = false;
         for event in events.iter_mut() {
@@ -360,10 +362,8 @@ impl Gathered {
                 told = true;
             }
         }
-        if std::mem::take(&mut self.changed)
-            && !told
-            && let Some((used, window)) = self.total
-        {
+        if std::mem::take(&mut self.changed) && !told {
+            let (used, window) = self.total.unwrap_or_default();
             let fill = Fill { used, window, parts: Vec::new(), loaded: self.loaded.clone() };
             events.push(Event::Facts(Facts { context: Some(fill), ..Facts::default() }));
         }

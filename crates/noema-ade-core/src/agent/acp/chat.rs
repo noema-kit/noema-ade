@@ -1771,12 +1771,17 @@ mod tests {
             json!({ "sessionUpdate": "available_commands_update", "availableCommands": commands }),
         );
         let usage = update(json!({ "sessionUpdate": "usage_update", "used": 12, "size": 1000 }));
-        let (told, _) = live.take(&(commands + &usage));
-        let fill = told.iter().find_map(|event| match event {
-            Event::Facts(Facts { context: Some(fill), .. }) => Some(fill),
-            _ => None,
-        });
-        let fill = fill.context("how full the context is")?;
+        let filled = |told: &[Event]| {
+            told.iter().find_map(|event| match event {
+                Event::Facts(Facts { context: Some(fill), .. }) => Some(fill.clone()),
+                _ => None,
+            })
+        };
+        // Of a session opened again it tells no total until a turn: what it
+        // loaded is told before, with a window of none.
+        let early = filled(&live.take(&commands).0).context("what it loaded")?;
+        assert_eq!((early.used, early.window, early.loaded.len()), (0, 0, 5));
+        let fill = filled(&live.take(&usage).0).context("how full the context is")?;
         let loaded: Vec<_> = fill.loaded.iter().map(|one| (one.kind, one.name.clone())).collect();
         let memory = folder.join("GEMINI.md").display().to_string();
         let guide = skills.join("antigravity_guide/SKILL.md").display().to_string();

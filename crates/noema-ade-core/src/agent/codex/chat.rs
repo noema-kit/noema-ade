@@ -1713,11 +1713,14 @@ mod tests {
         let first = json!({ "id": "servers:6", "result": {
             "data": [server("ade", "connected"), server("apps", "starting")], "nextCursor": "2",
         } });
-        // Until the total is told there is nothing to tell them with.
+        // Before the total is told, what it loaded is told with a window of none.
         let (told, back) = live.take(&format!("{thread}\n{skills}\n{first}\n"));
-        assert!(
-            !told.iter().any(|event| matches!(event, Event::Facts(Facts { context: Some(_), .. })))
-        );
+        let early = told.iter().find_map(|event| match event {
+            Event::Facts(Facts { context: Some(fill), .. }) => Some(fill),
+            _ => None,
+        });
+        let early = early.context("what it loaded, before the total")?;
+        assert_eq!((early.used, early.window, early.loaded.len() >= 2), (0, 0, true));
         // The servers come a page at a time.
         let next = &lines(&back)?[1];
         assert_eq!(

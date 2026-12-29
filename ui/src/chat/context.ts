@@ -4,7 +4,8 @@
 // memory files, skills, servers and agents the agent loaded, each a list
 // that unfolds in turn. Claude Code tells all of that with the tokens each
 // takes. Codex tells its lists and Antigravity's are read from its folders,
-// both without tokens. An agent that tells the total alone has the row say so.
+// both without tokens, and both known before the total, which the row then
+// leaves out. An agent that tells the total alone has the row say so.
 
 import { el, tokens } from "../shared/dom";
 import { fileIcon } from "../shared/file-icons";
@@ -53,6 +54,10 @@ export function contextRow(fill: ChatFill, unfolded: Set<string>, open?: (path: 
   const bar = el("div", { className: "context-bar" }, ...taken, free);
   bar.setAttribute("role", "img");
   bar.setAttribute("aria-label", `${share} of the context is taken`);
+  // Until the agent tells how full it is, the row holds what it loaded alone.
+  const said = fill.window
+    ? [el("div", { className: "said" }, label("Context"), el("span", { className: "hint", textContent: `${tokens(fill.used)} of ${tokens(fill.window)} tokens` }), el("span", { className: "used", textContent: share })), bar]
+    : [el("div", { className: "said" }, label("Context"), el("span", { className: "hint", textContent: "No total yet" }))];
 
   const part = (one: { name: string; tokens: number }, at: number) => {
     const dot = el("i");
@@ -78,7 +83,7 @@ export function contextRow(fill: ChatFill, unfolded: Set<string>, open?: (path: 
   return fold(
     "Context",
     "quota context",
-    [el("div", { className: "said" }, label("Context"), el("span", { className: "hint", textContent: `${tokens(fill.used)} of ${tokens(fill.window)} tokens` }), el("span", { className: "used", textContent: share })), bar],
+    said,
     el(
       "div",
       { className: "fills" },

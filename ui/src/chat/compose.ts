@@ -387,8 +387,9 @@ export function makeComposer(lent: ComposerLent): Composer {
 
   /** Draws the ring: how much is used of the plan limit that binds the agent's model, or of the context where ADE reads no plan of the agent's. */
   function drawRing() {
-    ring.hidden = !lent.limits && !context;
-    const filled: Limit | null = !lent.limits && context ? { name: "Context", used: (context.used / context.window) * 100, resets: null } : null;
+    // What it loaded may be known before how full the context is, which the ring waits for.
+    ring.hidden = !lent.limits && !context?.window;
+    const filled: Limit | null = !lent.limits && context?.window ? { name: "Context", used: (context.used / context.window) * 100, resets: null } : null;
     const limit = plan?.limits.length ? binding(plan.limits, modelInUse()) : filled;
     const used = limit ? Math.min(100, Math.max(0, limit.used)) : 0;
     ring.querySelector("circle:last-child")!.setAttribute("stroke-dasharray", `${((used / 100) * ROUND).toFixed(2)} ${ROUND.toFixed(2)}`);
@@ -403,7 +404,7 @@ export function makeComposer(lent: ComposerLent): Composer {
     if (!quotas?.isConnected) return void (quotas = null);
     const rows: HTMLElement[] = plan?.limits.map((limit) => quotaRow(limit.name, limit.resets ? `Resets ${resetsAt(limit.resets)}` : "Starts with your first message", limit.used)) ?? [];
     // A file the agent loaded shows beside the chat, in the menu's place.
-    if (context) rows.push(contextRow(context, unfolded, lent.open && ((path) => (closeMenu(), lent.open!(path)))));
+    if (context?.window || context?.loaded?.length) rows.push(contextRow(context, unfolded, lent.open && ((path) => (closeMenu(), lent.open!(path)))));
     quotas.replaceChildren(...(rows.length ? rows : [quiet(asking || plan === undefined ? "Checking…" : "No limits reported yet")]));
   }
 

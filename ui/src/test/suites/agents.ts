@@ -104,6 +104,9 @@ test("a Codex session reads as a chat from its rollout and runs through Codex's 
   // The app server starts as the chat shows, and tells what the thread runs with.
   await until("the app server", () => pane.runs === "chat" && pane.id !== null && pane.body.hidden);
   await until("what it runs with", () => runsWith(chat) === "GPT-6.2-Sol,Low,Read only");
+  // Codex tells how full the context is only with a turn: what it loaded shows before.
+  let unsaid = "";
+  await until(() => `what Codex loaded before a turn, which read "${unsaid}"`, async () => (unsaid = await loadedOf(chat)) === "Memory 1: AGENTS.md; MCP servers 1: ade; Agents 1: reviewer");
   tell(chat, "Add a word");
   // Codex asks before each command, and the ask names it.
   await until("its first ask", () => asked(chat)?.textContent!.startsWith("Allow Command · cat notes.txt?"));
@@ -121,7 +124,7 @@ test("a Codex session reads as a chat from its rollout and runs through Codex's 
   expect((await usageOf(chat, "Context")) === "8%", "the context was not told as 8% used");
   // Codex tells what it loaded without the tokens each takes: the file of its instructions and the server that runs, not the one turned off. The agent a person wrote for it is read from its folder.
   const loaded = await loadedOf(chat);
-  expect(loaded === "Memory 1: AGENTS.md; MCP servers 1: ade; Agents 1: reviewer", `Codex's context read "${loaded}"`);
+  expect(loaded === unsaid, `Codex's context read "${loaded}"`);
   // A file among them opens beside the chat, by the name its agent calls it.
   one(".ring", chat).click();
   const role = await until("the agent's row", () => all<HTMLElement>(".usage-menu .loaded button.row").find((row) => row.textContent!.startsWith("reviewer")));
@@ -280,6 +283,13 @@ test("an Antigravity chat runs agy over ACP: a new agy takes the message one wit
   one('[aria-label="Read as a chat"]', await until("its row", () => leaf("Agy chat"))).click();
   const read = await until("the chat read", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
   await until("the transcript's turn", () => read.querySelector(".turn"));
+  // Of a session it opens again agy tells how full the context is only with the next turn: what it loaded shows before, without a total.
+  let before = "";
+  await until(() => `what Antigravity loaded, opened again, which read "${before}"`, async () => (before = await loadedOf(read)) === loaded);
+  one(".ring", read).click();
+  const untold = (await until("the Context row", () => document.querySelector(".usage-menu .context .said"))).textContent;
+  expect(untold === "ContextNo total yet", `with no total told, the row read "${untold}"`);
+  closeMenu();
   const told = `${one(".you", read).textContent!.slice(0, 22)} | ${one(".sum .did", read).textContent}`;
   expect(told === "Append the word alpha  | Thought · read notes.txt · edited notes.txt · ran 1 command", `the transcript read as "${told}"`);
   one(".close", newest().tab).click();
@@ -293,6 +303,17 @@ test("an Antigravity chat runs agy over ACP: a new agy takes the message one wit
   const again = await until("the new chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
   await until("a session without models", () => newest().modelless === true);
   await until("the model the last one ran with", () => runsWith(again).includes("Gemini 4 Neon"));
+  one(".close", newest().tab).click();
+  await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+  // A new session tells its total and what it loaded before anything is said to it.
+  key("n", { metaKey: true });
+  await until("the folder box", () => !$("starter").hidden && $("starter-folder").value);
+  [...$("starter-agent").children].find((option) => option.textContent === "Antigravity")!.click();
+  $("starter").requestSubmit();
+  const fresh = await until("the new chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
+  await until("what agy runs with", () => runsWith(fresh).includes("Gemini 4 Neon") && newest().modelless === false);
+  let unsaid = "";
+  await until(() => `what a new Antigravity session loaded, which read "${unsaid}"`, async () => (unsaid = await loadedOf(fresh)) === loaded);
   one(".close", newest().tab).click();
   await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   one("#show-settings").click();
