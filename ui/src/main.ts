@@ -228,7 +228,6 @@ setupSide({
   context: (pane) => contextOf(numbered(pane)),
   // A pane on a host works in no folder of this Mac, so it has no panel of its own.
   activePane: () => (state.active?.host ? null : (state.active?.serial ?? null)),
-  filled: (pane) => (numbered(pane) as TermPane | null)?.fill,
   async served(pane) {
     const id = numbered(pane)?.id;
     return id == null ? [] : ((await paneCall("served", { pane: id })).ports ?? []);

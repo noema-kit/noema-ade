@@ -17,7 +17,6 @@
 
 import type { Choice } from "../app/commands";
 import { type ChangesView, makeChanges } from "./changes";
-import { makeContext } from "./context";
 import { $, dragging, el, keep, kept } from "../shared/dom";
 import { display, keyOf } from "../shared/keys";
 import { filesChanged, type FileView, makeFile, openFile, saveFile, toggleReading } from "./file";
@@ -266,17 +265,6 @@ export function openPage(address: string, where: Where = {}) {
   front(view);
   present(view, where);
 }
-
-/** Shows what fills the context of a pane's session, in a tab of its panel. */
-export function openContext(where: Where = {}) {
-  const panel = panelFor(where);
-  const view = panel.tabs.find((tab) => tab.kind === "context") ?? makeContext(panel, hostOf(panel).open);
-  front(view);
-  present(view, where);
-}
-
-/** Draws what fills the context of a pane's session at once, as its agent told it anew, and not at the panel's next look. */
-export const sideFilled = (owner: number) => panels.get(owner)?.tabs.find((tab) => tab.kind === "context")?.refresh();
 
 /** Brings the browser forward, a new tab when `fresh` or the panel has none, as Claude's desktop app does, and gives it the keys. */
 export function openBrowser(fresh = false) {
@@ -637,13 +625,15 @@ const keptOf = (panel: Panel): Held => ({ tabs: panel.tabs.map((view) => view.ke
 export const restorePanel = (owner: number, held: Held) => restoreInto(panelOf(owner), held);
 
 function restoreInto(panel: Panel, held: Held) {
-  for (const tab of held.tabs) {
-    const view = tab.kind === "file" ? makeFile(panel, tab.path, tab.mode) : tab.kind === "changes" ? makeChanges(panel, hostOf(panel)) : tab.kind === "context" ? makeContext(panel, hostOf(panel).open) : makePage(panel, tab.url);
+  // A tab of a kind this ADE no longer shows, as an older one kept Context, is left out.
+  const made = held.tabs.map((tab) => (tab.kind === "file" ? makeFile(panel, tab.path, tab.mode) : tab.kind === "changes" ? makeChanges(panel, hostOf(panel)) : tab.kind === "page" ? makePage(panel, tab.url) : null));
+  for (const view of made) {
+    if (!view) continue;
     panel.tabs.push(view);
     panel.node.append(view.node);
     view.node.hidden = true;
   }
-  panel.front = panel.tabs[held.front] ?? panel.tabs[0] ?? null;
+  panel.front = made[held.front] ?? panel.tabs[0] ?? null;
   if (panel === shared.panel) arrange();
 }
 
@@ -763,8 +753,6 @@ export function setupSide(given: SideLent) {
       offer("Changes", "changes", "changes", () => openChanges()),
       offer("File…", "file", "search", focusFilter),
       offer("Browser", "web", "browser", () => openBrowser(true)),
-      // A session's own, which a folder has none of.
-      foldered() ? null : menuItem("Context", () => openContext({ owner: shared.lent.activePane() }), { mark: shared.lent.icon("context") }),
       // Beside the panes, their own + starts one.
       foldered() ? offer("Terminal", "shell", "new_shell", openTerminal) : null,
     ]);

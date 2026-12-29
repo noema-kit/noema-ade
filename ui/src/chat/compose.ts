@@ -10,11 +10,12 @@
 // through what the person said in the session, as a shell's history, and
 // ⇧⇥ turns to the agent's next mode.
 
-import { button, el, keep, kept, targetOf, tokens } from "../shared/dom";
+import { button, el, keep, kept, targetOf } from "../shared/dom";
 import { fileIcon } from "../shared/file-icons";
 import { closeMenu, menu, menuItem, menuRule } from "../shared/menu";
 import { nameOf, parentOf, score } from "../shared/path";
 import type { ChatCommand, ChatFacts, ChatSetting, Limit, Picture, Plan } from "../shared/types";
+import { contextRow } from "./context";
 
 /** What is typed, with the pictures attached to it. */
 export interface Message {
@@ -45,8 +46,8 @@ export interface ComposerLent {
   limits?(fresh: boolean): Promise<Plan | null>;
   /** Shows every agent's usage, in Settings. */
   usage?(): void;
-  /** Shows what fills the context, beside the chat. */
-  context?(): void;
+  /** Shows a file the agent loaded, beside the chat, where the session's files are this Mac's. */
+  open?(path: string): void;
 }
 
 export interface Composer {
@@ -78,7 +79,6 @@ const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
 const LISTED = 50; // The most files a list offers. An agent's commands are all listed.
 const NAMES_FOR = 10_000; // How long the names of every file are trusted, in milliseconds.
 const ROUND = 2 * Math.PI * 6; // The usage ring's length.
-/** A count of tokens, short, as `128K`. */
 
 /** What each agent last told, by `commands-` or `settings-` and its name. */
 const known = new Map<string, unknown[]>();
@@ -162,6 +162,7 @@ export function makeComposer(lent: ComposerLent): Composer {
   let told: ChatSetting[] = []; // The settings the running agent told.
   let picked: Record<string, string> = {}; // Values chosen before it told them.
   let context: ChatFacts["context"] | null = null;
+  const unfolded = new Set<string>(); // What is unfolded of the usage menu's Context row, kept while the chat is.
   let startedWith = new Map<string, string>(); // The first value of each setting the running agent told.
   let working = false;
   let plan: Plan | null | undefined; // The plan's limits, as last read; undefined until then.
@@ -384,10 +385,11 @@ export function makeComposer(lent: ComposerLent): Composer {
     return setting ? `${labelOf(setting)} ${setting.now ?? ""}` : "";
   };
 
-  /** Draws the ring of an agent with a plan: how much of the limit that binds its model is used. */
+  /** Draws the ring: how much is used of the plan limit that binds the agent's model, or of the context where ADE reads no plan of the agent's. */
   function drawRing() {
-    ring.hidden = !lent.limits;
-    const limit = plan?.limits.length ? binding(plan.limits, modelInUse()) : null;
+    ring.hidden = !lent.limits && !context;
+    const filled: Limit | null = !lent.limits && context ? { name: "Context", used: (context.used / context.window) * 100, resets: null } : null;
+    const limit = plan?.limits.length ? binding(plan.limits, modelInUse()) : filled;
     const used = limit ? Math.min(100, Math.max(0, limit.used)) : 0;
     ring.querySelector("circle:last-child")!.setAttribute("stroke-dasharray", `${((used / 100) * ROUND).toFixed(2)} ${ROUND.toFixed(2)}`);
     ring.title = limit ? `${limit.name}: ${Math.round(limit.used)}%${limit.resets ? `\nResets ${resetsAt(limit.resets)}` : ""}` : "Usage";
@@ -396,17 +398,12 @@ export function makeComposer(lent: ComposerLent): Composer {
 
   const quiet = (text: string) => el("div", { className: "item part dim" }, el("span", { className: "label", textContent: text }));
 
-  /** Shows the plan's limits, and under them how full the context is, in the usage menu while it is open. */
+  /** Shows the plan's limits, and under them what fills the context, in the usage menu while it is open. */
   function drawQuotas() {
     if (!quotas?.isConnected) return void (quotas = null);
-    const rows = plan?.limits.map((limit) => quotaRow(limit.name, limit.resets ? `Resets ${resetsAt(limit.resets)}` : "Starts with your first message", limit.used)) ?? [];
-    if (context) {
-      const row = quotaRow("Context", `${tokens(context.used)} of ${tokens(context.window)} tokens`, (context.used / context.window) * 100);
-      // What fills it shows beside the chat.
-      if (lent.context) row.addEventListener("click", () => (closeMenu(), lent.context!()));
-      row.classList.toggle("opens", Boolean(lent.context));
-      rows.push(row);
-    }
+    const rows: HTMLElement[] = plan?.limits.map((limit) => quotaRow(limit.name, limit.resets ? `Resets ${resetsAt(limit.resets)}` : "Starts with your first message", limit.used)) ?? [];
+    // A file the agent loaded shows beside the chat, in the menu's place.
+    if (context) rows.push(contextRow(context, unfolded, lent.open && ((path) => (closeMenu(), lent.open!(path)))));
     quotas.replaceChildren(...(rows.length ? rows : [quiet(asking || plan === undefined ? "Checking…" : "No limits reported yet")]));
   }
 
@@ -428,13 +425,13 @@ export function makeComposer(lent: ComposerLent): Composer {
     }, () => took(null));
   }
 
-  /** The plan's limits, as Claude's desktop app shows them, and how full the context is. */
+  /** The plan's limits, as Claude's desktop app shows them, and what fills the context. */
   function openRing() {
     const all = el("button", { type: "button", className: "all", textContent: "See all →" });
     all.addEventListener("click", () => (closeMenu(), lent.usage?.()));
     quotas = el("div", { className: "quotas" });
     const head = el("div", { className: "item part head quotas-head" }, el("span", { className: "label", textContent: "Your usage limits" }), lent.usage ? all : null);
-    opened(ring, [head, quotas]).classList.add("usage-menu");
+    opened(ring, lent.limits ? [head, quotas] : [quotas]).classList.add("usage-menu");
     drawQuotas();
     readLimits(120);
   }
@@ -647,7 +644,7 @@ export function makeComposer(lent: ComposerLent): Composer {
       if (facts?.commands) remember(`commands-${lent.agent}`, (commands = facts.commands));
       // A `/` typed before they came lists them now.
       if (facts?.commands && document.activeElement === box && typing()?.kind === "command") offer();
-      if (facts?.context) (context = facts.context), drawQuotas();
+      if (facts?.context) (context = facts.context), drawRing(), drawQuotas();
       // A setting told again takes the place of what was known of it. The
       // first value told of each is what the agent started with.
       const starts = recall<ChatSetting>(`settings-${lent.agent}`).slice();

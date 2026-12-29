@@ -354,8 +354,8 @@ test("a pane found again after ADE quit shows what its keeper kept, without answ
   expect(first.keeper, "the pane has no keeper");
   // Sooner, the first pane would end as one whose program failed at once, and stay.
   await sleep(timing.linger);
-  // As when ADE starts again: the pane comes back from what was kept for it.
-  state.snapshot.panes = { open: [{ kind: "shell", folder: first.folder!, name: null, keeper: first.keeper, side: { tabs: [{ kind: "changes" }, { kind: "page", url: "http://localhost:9/" }], front: 0 } }], layout: 0 };
+  // As when ADE starts again: the pane comes back from what was kept for it, here by an older ADE, which had Context as a tab.
+  state.snapshot.panes = { open: [{ kind: "shell", folder: first.folder!, name: null, keeper: first.keeper, side: { tabs: [{ kind: "context" } as never, { kind: "changes" }, { kind: "page", url: "http://localhost:9/" }], front: 1 } }], layout: 0 };
   void reopen();
   // While it is found again, which takes a while when another ADE holds it, the pane already names its keeper, so what is kept meanwhile keeps it too.
   expect(newest() !== first && newest().keeper === first.keeper, "the pane being found again named no keeper");
@@ -367,7 +367,7 @@ test("a pane found again after ADE quit shows what its keeper kept, without answ
   expect(!screenText(again).includes(`${answered}^[`), `the question was answered again: ${JSON.stringify(screenText(again))}`);
   typeIn(again.term.textarea!, "live\r");
   await until("the program to hear the pane again", () => screenText(again).split("live").length > 2);
-  // The tabs of its own side panel come back with it, the one in front in front, and a page is not asked for until it is looked at.
+  // The tabs of its own side panel come back with it, but for one of a kind no longer shown, the one in front in front, and a page is not asked for until it is looked at.
   side();
   await until("its panel's tabs", () => state.active === again && sideNames() === "Changes,localhost:9" && sideFrontName() === "Changes");
   expect(!document.querySelector("#side-boards iframe[src]"), "a page out of sight was loaded as ADE started");

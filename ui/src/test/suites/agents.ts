@@ -6,7 +6,7 @@ import { $ } from "../../shared/dom";
 import { closeMenu } from "../../shared/menu";
 import { shared } from "../../side/panel";
 import { before, expect, sleep, test, until } from "../harness";
-import { all, answer, answers, asked, clickDomain, files, inView, key, leaf, leaves, newest, onDisk, one, row, runsWith, seed, sideClear, sideFrontName, sign, slow, snapshot, split, tell, terminal, titles, typeIn, usageOf } from "../page";
+import { all, answer, answers, asked, clickDomain, files, key, leaf, leaves, newest, onDisk, one, row, runsWith, seed, sign, slow, snapshot, split, tell, terminal, titles, typeIn, usageOf } from "../page";
 
 before(seed);
 
@@ -119,12 +119,12 @@ test("a Codex session reads as a chat from its rollout and runs through Codex's 
   const did = all(".sum .did", chat).at(-1)!.textContent;
   expect(did === "Read notes.txt · edited notes.txt · ran 1 command", `the agent's work was told as "${did}"`);
   expect((await usageOf(chat, "Context")) === "8%", "the context was not told as 8% used");
-  // Codex tells the total alone, which the Context tab says in place of parts.
+  // Codex tells the total alone, which the menu's Context row says, unfolded, in place of parts.
   one(".ring", chat).click();
-  (await until("the Context row", () => all(".usage-menu .quota").find((row) => one(".label", row).textContent === "Context"))).click();
-  const context = await until("the Context tab", () => (sideFrontName() === "Context" ? inView(".context") : null));
-  expect(/^\S+of \S+ tokens8%This agent tells only the total\.$/.test(context.textContent!), `Codex's context read "${context.textContent}"`);
-  sideClear();
+  const context = await until("the Context row", () => document.querySelector<HTMLElement>(".usage-menu .context"));
+  one("summary", context).click();
+  expect(one(".fills", context).textContent === "This agent tells only the total.", `Codex's context read "${one(".fills", context).textContent}"`);
+  closeMenu();
 
   // Codex takes a mode with its next turn, so the menu shows it at once.
   one('.composer [data-setting="mode"]', chat).click();
@@ -327,6 +327,13 @@ test("an agent named in Settings runs as a chat over ACP: ADE keeps its session,
   }
   await until("the turn's end", () => !asked(chat) && all(".reply", chat).at(-1)?.textContent!.endsWith("followed by alpha."));
   await until("the title its agent gave", () => leaves().includes("Appending Text And Viewing File"));
+  // ADE reads no plan of such an agent, so its ring tells how full its context is, and the ring's menu holds that alone.
+  const ring = one(".ring", chat);
+  await until(() => `its context on the ring, which said "${ring.title}"`, () => !ring.hidden && ring.title === "Context: 1%");
+  ring.click();
+  await until("the Context row", () => document.querySelector(".usage-menu .context"));
+  expect(!document.querySelector(".usage-menu .quotas-head"), "the menu told of limits the agent has none of");
+  closeMenu();
 
   // Opened again, the agent replays what was said.
   one(".close", pane.tab).click();

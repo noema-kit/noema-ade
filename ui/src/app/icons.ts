@@ -55,7 +55,6 @@ export const ICONS = {
   fork: "M2.5 8h3.2c2.6 0 3.4-4.2 7.3-4.2M5.7 8c2.6 0 3.4 4.2 7.3 4.2M11.2 2l1.8 1.8-1.8 1.8M11.2 10.4l1.8 1.8-1.8 1.8",
   stop: "M4.8 4.8h6.4v6.4H4.8z",
   servers: "M3 3h10v4H3zM3 9h10v4H3zM5.5 5h.01M5.5 11h.01",
-  context: "M8 2.5V8h5.5A5.5 5.5 0 1 1 8 2.5zM10.5 2.9a5.5 5.5 0 0 1 2.6 2.6",
   tree: "M2.5 3.5h11v9h-11zM10 3.5v9",
   // Source Control's: a branch, taking a file out of the index, and putting a change back.
   branch: "M5 5v6M11 6.5c0 2.5-6 2-6 4.5M5 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM5 11a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM11 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z",
