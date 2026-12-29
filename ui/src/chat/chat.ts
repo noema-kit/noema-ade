@@ -899,7 +899,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
    * under way, and is `still` in a list that was left.
    */
   function todo(tasks: (ChatItem & { row: "tasks" })["tasks"], still: boolean, agents = 0) {
-    const rows = tasks.map((task) => el("div", { className: `task ${task.state}` }, el("span", { className: "mark" }), el("span", { className: "text", textContent: task.text })));
+    const rows = tasks.map((task) => el("div", { className: `task ${task.state}` }, el("span", { className: "mark" }), el("span", { className: "text" }, ...withCode(task.text))));
     // The sub-agents at work show under the task in hand, as in Claude's desktop app.
     if (agents) {
       const under = rows.findLastIndex((_, at) => tasks[at].state === "running");
@@ -1024,7 +1024,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     return el(
       "div",
       { className: "next" },
-      el("div", { className: "body" }, el("p", { className: "recap", textContent: given.recap }), labels.length ? el("p", { className: "asking", textContent: given.ask }) : null),
+      el("div", { className: "body" }, el("p", { className: "recap" }, ...withCode(given.recap)), labels.length ? el("p", { className: "asking" }, ...withCode(given.ask!)) : null),
       close,
       replies.length ? el("div", { className: "replies" }, ...replies) : null,
     );
@@ -1209,15 +1209,23 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     };
     // Word of a limit stands on the composer, not in the transcript; the task list shows where it was last told,
     // or, told in the turn under way, at its foot while the turn lasts, as Claude's desktop app keeps it under the
-    // latest message. A list with every task done goes once the turn ends, as the agents clear their own; so does one
-    // whose last task alone is in hand as the agent answers, for an agent gives its answer rather than check that off.
+    // latest message. A list with every task done goes once the turn ends, as the agents clear their own; so does any
+    // once the agent has answered, for an agent often gives its answer rather than check off the last steps, unless
+    // sub-agents still work on it. One whose turn was stopped or failed stays as it stood.
     const listed = order.findLast((id) => { const item = items.get(id)!; return item.row === "tasks" && item.tasks.length > 0; });
-    const end = items.get(order.findLast((id) => { const item = items.get(id)!; return !item.within && item.row !== "tasks"; }) ?? "");
-    const answered = !!end && ((end.row === "said" && end.by === "agent") || isNext(end));
-    const finished = (id: string) => (items.get(id) as ChatItem & { row: "tasks" }).tasks.every((task, at, { length }) => task.state === "done" || (answered && task.state === "running" && at === length - 1));
-    const lastTasks = listed && (working || !finished(listed)) ? listed : undefined;
     const lastSaid = order.findLastIndex((id) => { const item = items.get(id)!; return item.row === "said" && item.by === "you"; });
-    const pinned = working && lastTasks && (lastTasks === planned || order.indexOf(lastTasks) > lastSaid) ? (items.get(lastTasks) as ChatItem & { row: "tasks" }) : undefined;
+    const pinned = working && listed && (listed === planned || order.indexOf(listed) > lastSaid) ? (items.get(listed) as ChatItem & { row: "tasks" }) : undefined;
+    const finished = (id: string) => {
+      if ((items.get(id) as ChatItem & { row: "tasks" }).tasks.every((task) => task.state === "done")) return true;
+      const since = order.slice(order.indexOf(id) + 1).map((id) => items.get(id)!).filter((item) => !item.within && item.row !== "tasks" && item.row !== "limit");
+      // The agent has answered where its words, or its next-step box, are the last before the person's next message, or of all.
+      const answered = since.some((item, at) => {
+        const next = since[at + 1];
+        return ((item.row === "said" && item.by === "agent") || isNext(item)) && (next ? next.row === "said" && next.by === "you" : !working);
+      });
+      return answered && !jobs.some((job) => job.does === "agent");
+    };
+    const lastTasks = listed && (pinned || !finished(listed)) ? listed : undefined;
     const all = order.map((id) => items.get(id)!).filter((item): item is Exclude<ChatItem, { row: "limit" }> => !item.within && (item.row !== "tasks" || (item.id === lastTasks && !pinned)) && item.row !== "limit");
     // The reply still being written is drawn a block at a time until it ends: the last row while the agent works,
     // so an earlier reply, as the one before what was just sent, stays drawn.

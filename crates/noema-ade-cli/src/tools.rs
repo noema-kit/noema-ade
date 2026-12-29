@@ -129,10 +129,12 @@ pub struct Plan {
     pub now: usize,
 }
 
-/// End every turn that asks the person anything, a choice, an approval or
-/// what to do next, by calling this after your answer, rather than only
-/// asking in its text: what is now true, the question, and two to four
-/// replies, which the chat shows as buttons that send them.
+/// Call this in every turn that asks the person anything, a choice, an
+/// approval or what to do next, rather than only asking in your text: what is
+/// now true, the question, and two to four replies, which the chat shows as
+/// buttons that send them, under your answer. Once the work is done, call it,
+/// then give your answer whole as the turn's last message: what you write
+/// before a call may reach the person cut short.
 #[derive(Args, Serialize)]
 pub struct Recap {
     /// What is now true, in a sentence or two: what was done, and what is not.
@@ -397,7 +399,9 @@ pub fn drawn(command: &Command, chat: bool) -> Option<Result<Value>> {
             "Only the session's chat shows this, and you run in its terminal: say it in your answer too."
         }
         Command::Visual(_) => "Drawn in the chat.",
-        Command::Recap(_) => "Shown in the chat, under your answer.",
+        Command::Recap(_) => {
+            "Shown in the chat, at the end of your turn. Now give your whole answer, which stands above it."
+        }
         _ => return None,
     };
     Some(Ok(json!({ "text": told })))

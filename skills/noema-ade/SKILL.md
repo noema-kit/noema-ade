@@ -87,8 +87,8 @@ command has one. Use it instead of a task list of your own.
 - As a step ends, call it again with the call that starts the next. To take
   another step first, or when the work changes, give the list anew, so nothing
   unfinished stands above the step in hand.
-- Leave `now` at the last step: ending your turn checks it off. Don't write
-  the list in your answer too.
+- Leave `now` at the last step: the list goes once you have answered. Don't
+  write it in your answer too.
 
 A terminal shows the task list you keep there yourself, so `plan` is not
 among the tools in one.
@@ -120,12 +120,15 @@ were doing. Use it only when they asked to see something now.
 
 ## End a turn that leaves a choice
 
-When a turn ends by asking the person what to do next, call `recap` last
-instead of asking in your answer's text: `recap` says what is now true in a
-sentence or two (what was done, and what is not), `ask` is the question, and
-each of `replies` is a short answer the person can click to send, the one you
-recommend first. The chat shows it under your answer. Don't use it for a plain
-report that asks nothing.
+When a turn ends by asking the person what to do next, call `recap` once the
+work is done: `recap` says what is now true in a sentence or two (what was
+done, and what is not), `ask` is the question, and each of `replies` is a
+short answer the person can click to send, the one you recommend first. Don't
+use it for a plain report that asks nothing.
+
+Then give your answer, whole, as the turn's last message: the chat shows the
+recap under it wherever you called it. What you write before a call may reach
+the person cut short, so never leave the answer there.
 
 A terminal shows no recap, so there ask in your answer too.
 

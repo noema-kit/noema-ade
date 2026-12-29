@@ -83,6 +83,23 @@ test("the task list stays at the foot of its turn through a message sent into it
   box.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   await until("the turn stopped", () => !chat.querySelector(".activity"));
   expect(stands() === "done,running,pending" && !turning(), `once stopped the list stood as "${stands()}"${turning() ? ", turning" : ""}`);
+
+  // Once the agent has answered, its list goes whichever step it last marked, and stays gone as the next turn starts. While a sub-agent works on, it stays.
+  const task = (text: string, state: "done" | "running" | "pending") => ({ text, state });
+  const job = { id: "helper", does: "agent" as const, title: "Look on" };
+  pane.chat!.tell([
+    { event: "item", id: "ask-again", row: "said", by: "you", text: "Once more" },
+    { event: "item", id: "left", row: "tasks", tasks: [task("Read `notes.md`", "done"), task("Fix it", "running"), task("Report", "pending")] },
+    { event: "facts", jobs: [job] },
+    { event: "item", id: "answer", row: "said", by: "agent", text: "It is fixed." },
+    { event: "turn", failed: false },
+  ]);
+  await until("the list of a turn a sub-agent works on for", () => stands() === "done,running,pending" && list()!.querySelector("code")?.textContent === "notes.md");
+  pane.chat!.tell([{ event: "facts", jobs: [] }]);
+  await until("the answered turn's list gone", () => !list());
+  pane.chat!.tell([{ event: "item", id: "ask-on", row: "said", by: "you", text: "And then?" }]);
+  await until("the next turn", () => chat.querySelector(".activity"));
+  expect(!list(), "the list came back with the next turn");
   one(".close", pane.tab).click();
   await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
 });
@@ -211,11 +228,8 @@ test("a chat forks from a message, tells how full the context is, keeps the task
   await until("its request", () => asked(chat)?.textContent!.startsWith("Allow Edit · notes.txt?"));
   answer(chat, "Allow");
   await until("the turn's end", () => !asked(chat) && all(".reply", chat).at(-1)?.textContent!.startsWith("I appended"));
-  // Its list, left unfinished, stays where it was told, and no longer stands under the latest message.
-  await until("the task list in its turn", () => {
-    const list = chat.querySelector(".todo");
-    return list && list.compareDocumentPosition(all(".reply", chat).at(-1)!) & Node.DOCUMENT_POSITION_FOLLOWING;
-  });
+  // The agent has answered, so its list goes, though it never checked the last steps off.
+  await until("the task list gone with its turn", () => !chat.querySelector(".todo"));
 
   // A line's number in Changes takes a note, and the notes go to the session's chat as one message.
   // The window's Changes is for the active pane, here the shell.
