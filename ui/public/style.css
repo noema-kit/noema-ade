@@ -2013,33 +2013,6 @@ body.foldered #side { animation: none; }
 .field.host .actions .icon { display: grid; place-items: center; width: 30px; padding: 0; border-color: transparent; background: none; color: var(--muted); }
 .field.host .actions .icon:hover { background: var(--raised); color: var(--ink); }
 .field.host .actions .icon.delete:hover { color: var(--danger); }
-/* Settings, MCP and Skills: what the agents have installed, a row each on one line, and a column of switches under each agent's mark. */
-.installed { display: grid; grid-template-columns: fit-content(36%) minmax(0, 1fr) repeat(3, 44px); margin: 0; padding: 0; list-style: none; }
-.installed li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; height: 38px; border-bottom: 1px solid var(--line); }
-.installed .head { height: 30px; }
-.installed .head span { display: grid; place-items: center; }
-.installed .head span:first-child { grid-column: 3; }
-.installed .name { min-width: 0; padding: 0 20px 0 0; overflow: hidden; border: 0; background: none; font: 500 13.5px var(--font-ui); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
-.installed button.name:hover { color: var(--accent); }
-.installed .note { margin: 0; padding-right: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.installed .switch { position: relative; justify-self: center; width: 28px; height: 16px; padding: 0; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--muted) 38%, transparent); }
-.installed .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); transition: translate 0.12s; }
-.installed .switch[aria-checked="true"] { background: var(--accent); }
-.installed .switch[aria-checked="true"]::after { translate: 12px; }
-/* Installed, and turned off in the agent's own settings. */
-.installed .switch.paused { background: color-mix(in srgb, var(--accent) 40%, transparent); }
-.installed .switch:disabled { opacity: 0.5; }
-/* What comes with an agent is marked there, with no switch. */
-.installed .given { justify-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
-/* The skills that come with the agents fold under the table, and take its columns. */
-#skills-given summary { display: flex; align-items: center; gap: 6px; height: 38px; border-bottom: 1px solid var(--line); outline: none; color: var(--muted); font-size: 13px; list-style: none; cursor: pointer; }
-#skills-given summary::-webkit-details-marker { display: none; }
-#skills-given summary::before { display: inline-block; width: 8px; color: var(--quiet); content: "›"; text-align: center; transition: transform 120ms ease-out; }
-#skills-given[open] summary::before { transform: rotate(90deg); }
-#skills-given summary:hover, #skills-given summary:focus-visible { color: var(--ink); }
-#skills-table:not([hidden]) ~ #skills-given .head { display: none; }
-/* Both tables of skills give a name as much room, so their columns meet. */
-#skills-table, #skills-given-table { grid-template-columns: 32% minmax(0, 1fr) repeat(3, 44px); }
 .field.host .note.reached { color: var(--live); }
 .field.host .note.refused { color: var(--danger); }
 #hosts-none { margin: 8px 0; }
@@ -2047,12 +2020,11 @@ body.foldered #side { animation: none; }
 .side-menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line); }
 .side-menu .item.danger { color: var(--danger); }
 .settings section > .actions { margin: 16px 0 0; }
-#host-form, #agent-form, #server-form, #skill-form { display: grid; grid-template-columns: 84px 1fr; gap: 10px 14px; align-items: center; min-width: 0; margin: 20px 0 0; padding: 16px 18px 18px; border: 1px solid var(--line); border-radius: 10px; }
-#host-form h4, #host-form .actions, #agent-form h4, #agent-form .actions, #server-form h4, #server-form .actions, #skill-form h4, #skill-form .actions { grid-column: 1 / -1; }
-#host-form .actions, #agent-form .actions, #server-form .actions, #skill-form .actions { margin: 6px 0 0; }
-#host-form label, #agent-form label, #server-form label { display: contents; color: var(--muted); font-size: 13px; }
-#skill-form label { color: var(--muted); font-size: 13px; }
-#host-form input, #agent-form input, #server-form input, #skill-form input { height: 34px; margin: 0; }
+#host-form { display: grid; grid-template-columns: 84px 1fr; gap: 10px 14px; align-items: center; min-width: 0; margin: 20px 0 0; padding: 16px 18px 18px; border: 1px solid var(--line); border-radius: 10px; }
+#host-form h4, #host-form .actions { grid-column: 1 / -1; }
+#host-form .actions { margin: 6px 0 0; }
+#host-form label { display: contents; color: var(--muted); font-size: 13px; }
+#host-form input { height: 34px; margin: 0; }
 #host-form .secret { display: flex; gap: 8px; min-width: 0; }
 #host-form .secret input { flex: 1; min-width: 0; }
 #host-form .secret button { flex: none; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--muted); }

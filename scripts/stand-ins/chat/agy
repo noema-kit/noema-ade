@@ -11,13 +11,7 @@
 # While the file `modelless` beside it holds anything, it opens its next
 # session without models, as `agy` does when it cannot reach them, and empties
 # the file.
-#
-# Run as `agy named`, it stands in for an agent named in ADE's Settings
-# instead: nothing lists its sessions, and loading one replays what was said,
-# or fails where nothing was. A new session takes it a moment, as it takes an
-# agent, so ADE has listed the session under an ID of its own by then.
 here=$(dirname "$0")
-named=$([ "$1" = named ] && echo yes)
 kept="$here/agy.jsonl"
 out='{"way":"out","line":'
 was=77b408d0-f813-43b7-87f6-c069118f1859
@@ -67,7 +61,6 @@ play() {
                 ;;
         esac
     done
-    [ -n "$named" ] && answer "$1" '{"stopReason":"end_turn"}' && return
     logs="$NOEMA_ADE_ANTIGRAVITY_HOME/brain/$session/.system_generated/logs"
     mkdir -p "$logs"
     sed -e 's/"step_index":\([0-9]\)/"step_index":'"$turns"'\1/' -e "s|/work/demo|$folder|g" \
@@ -80,9 +73,7 @@ while IFS= read -r told; do
         *'"method":"initialize"'*) answer "$told" "$(result 2)" ;;
         *'"method":"session/new"'*)
             session=6b4c3a20-0000-4000-8000-00000000000c
-            # What a named agent's session was opened with is kept, for a case to read.
-            [ -n "$named" ] && printf '%s\n' "$told" > "$here/opened-named.json"
-            if [ -n "$named" ]; then session=ses_named1 && sleep 0.2; else "$here/../conversation" "$session" "$folder" Hello; fi
+            "$here/../conversation" "$session" "$folder" Hello
             # As `agy` does when it cannot reach its models, it opens one session with its modes alone.
             if [ -s "$here/modelless" ]; then
                 : > "$here/modelless"

@@ -26,8 +26,6 @@ import { complain, toast } from "./toast";
  */
 export async function showChat(pane: TermPane, on: boolean) {
   if (!pane.key || !pane.faces || !panes.includes(pane)) return;
-  // An agent named in Settings has no terminal.
-  if (!on && pane.agent === "acp") return;
   if (on && !pane.chat) {
     const { makeChat } = await import("../chat/chat");
     if (pane.chat) return showChat(pane, on);
@@ -49,8 +47,8 @@ export async function showChat(pane: TermPane, on: boolean) {
       {
         agent: agentName(sessionByKey(pane.key) ?? { agent: session().agent as Agent }),
         mark: () => agentMark(pane.agent, pane.host),
-        // Antigravity's rows as it runs are not its transcript's; an agent named in Settings has none ADE reads.
-        record: pane.agent === "antigravity" ? "own" : pane.agent === "acp" ? "none" : "same",
+        // Antigravity's rows as it runs are not its transcript's.
+        record: pane.agent === "antigravity" ? "own" : "same",
         read: (bounds) => send<ChatReply>("chat", { command: "read", args: { session: session(), ...bounds } }),
         open: here ? (path, line) => openTarget(path, line) : undefined,
         changes: here ? () => (activate(pane), openChanges()) : undefined,
@@ -58,8 +56,8 @@ export async function showChat(pane: TermPane, on: boolean) {
         web: (address) => (isLocal(address) ? openPage(address) : showOutside(address)),
         outside: showOutside,
         icon: (name) => icon(name as keyof typeof ICONS),
-        // A plan's limits, as Settings › Usage reads them: Claude Code and Antigravity are asked, Codex's are in its records. None on a host, or for an agent named in Settings.
-        limits: here && pane.agent !== "acp" ? (fresh) => planOf(pane.agent!, fresh) : undefined,
+        // A plan's limits, as Settings › Usage reads them: Claude Code and Antigravity are asked, Codex's are in its records. None on a host.
+        limits: here ? (fresh) => planOf(pane.agent!, fresh) : undefined,
         usage: () => openSettings("usage"),
         wake: () => converse(pane),
         wakes: () => choices.wakesOn === "open",

@@ -24,9 +24,7 @@ rusqlite.workspace = true
 zstd.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-shell-words.workspace = true
 sysinfo.workspace = true
-toml.workspace = true
 uuid.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

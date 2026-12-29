@@ -11,29 +11,26 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use super::Store;
 use crate::{
-    agent::{Agent, acp::Named},
+    agent::Agent,
     host::{self, Host},
     model::SessionKey,
 };
 
 /// A session ADE keeps what it knows of, as it cannot read its agent's
-/// records: one ADE started on a host, or one an agent named in Settings runs.
+/// records: one ADE started on a host.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeptSession {
     #[serde(flatten)]
     pub key: SessionKey,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
-    /// The agent named in Settings that runs it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub acp: Option<String>,
     pub title: String,
     /// The folder it runs in, on the host where it runs on one.
     pub folder: String,
     /// When ADE last ran it, in Unix seconds.
     pub updated: i64,
-    /// Whether the person named it in ADE, so the title its host or agent
-    /// gives no longer replaces ADE's.
+    /// Whether the person named it in ADE, so the title its host gives no
+    /// longer replaces ADE's.
     #[serde(default)]
     pub named: bool,
 }
@@ -381,15 +378,6 @@ impl Store {
             return Ok(());
         }
         self.set_json("remote_sessions", &sessions)
-    }
-
-    /// The agents named in Settings, each run by a command that speaks ACP.
-    pub fn named_agents(&self) -> Result<Vec<Named>> {
-        self.json("acp_agents")
-    }
-
-    pub fn set_named_agents(&self, named: &[Named]) -> Result<()> {
-        self.set_json("acp_agents", named)
     }
 
     /// The hosts added in ADE, and the folder kept for each host of the

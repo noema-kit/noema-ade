@@ -3,7 +3,6 @@
 # it stores one at once. Its app server is the stand-in for a chat's.
 work=$(dirname "$0")
 [ "$1" = app-server ] && exec "$work/chat/codex"
-[ "$1" = mcp ] && exec "$work/mcp" codex "$@"
 # ADE's tools, which unit tests check, come first as settings.
 while [ "$1" = -c ]; do shift 2; done
 # A new session is started in Auto mode, which Codex calls Approve for me.

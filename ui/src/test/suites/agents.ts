@@ -1,4 +1,4 @@
-// Chats of every agent: one typed in a shell, Codex, Antigravity, an agent named in Settings, and which face a session opens with.
+// Chats of every agent: one typed in a shell, Codex, Antigravity, and which face a session opens with.
 
 import { panes, screenText, state, type TermPane, timing } from "../../main";
 import { $ } from "../../shared/dom";
@@ -317,82 +317,5 @@ test("an Antigravity chat runs agy over ACP: a new agy takes the message one wit
   await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
   one("#show-settings").click();
   one('#face-choice [data-value="terminal"]').click();
-  $("close-settings").click();
-});
-
-test("an agent named in Settings runs as a chat over ACP: ADE keeps its session, takes the title the agent gives, and the agent replays the session when it opens again", async () => {
-  $("show-settings").click();
-  one('#settings-nav [data-page="agents"]').click();
-  $("agent-new").click();
-  $("agent-name").value = "Stand";
-  $("agent-command").value = '"$(dirname "$NOEMA_ADE_ANTIGRAVITY")/chat/agy" named';
-  $("agent-save").click();
-  await until("the agent kept", () => all("#agents-table h4").map((name) => name.textContent).join() === "Stand" && $("agent-form").hidden);
-  $("close-settings").click();
-
-  // The starter offers it by its name, and its session runs as a chat with no terminal to turn to.
-  key("n", { metaKey: true });
-  await until("the folder box", () => !$("starter").hidden && $("starter-folder").value);
-  [...$("starter-agent").children].find((option) => option.textContent === "Stand")!.click();
-  $("starter").requestSubmit();
-  const chat = await until("its chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
-  const pane = newest();
-  await until("the ID it chose", () => pane.key === "acp/ses_named1");
-  // ADE had listed the session under an ID of its own by then. The lists follow at once, so its tab stays kept for the next run.
-  await until("its row under that ID", () => state.snapshot.sessions.some((session) => session.id === "ses_named1"));
-  let kept = "";
-  const keeps = async () => (kept = (await snapshot()).panes.open.map((open) => open.kind === "session" && open.session.id).join()) === "ses_named1";
-  await until(() => `its tab among those kept for the next run, which were ${kept || "none"}`, keeps, 2000);
-  expect(pane.faces!.hidden && (one("textarea", chat) as HTMLTextAreaElement).placeholder === "Message Stand", "the chat offered a terminal, or did not name its agent");
-  tell(chat, "Append alpha");
-  for (const what of ["its edit", "its command"]) {
-    await until(what, () => asked(chat));
-    answer(chat, "Allow");
-    await until("the ask answered", () => !asked(chat) || asked(chat)!.textContent!.startsWith("Allow Run"));
-  }
-  await until("the turn's end", () => !asked(chat) && all(".reply", chat).at(-1)?.textContent!.endsWith("followed by alpha."));
-  await until("the title its agent gave", () => leaves().includes("Appending Text And Viewing File"));
-  // ADE reads no plan of such an agent, so its ring tells how full its context is, and the ring's menu holds that alone.
-  const ring = one(".ring", chat);
-  await until(() => `its context on the ring, which said "${ring.title}"`, () => !ring.hidden && ring.title === "Context: 1%");
-  ring.click();
-  await until("the Context row", () => document.querySelector(".usage-menu .context"));
-  expect(!document.querySelector(".usage-menu .quotas-head"), "the menu told of limits the agent has none of");
-  closeMenu();
-  // What such an agent loaded is read nowhere, which the row says.
-  const loaded = await loadedOf(chat);
-  expect(loaded === "This agent tells only the total.", `a named agent's context read "${loaded}"`);
-
-  // Opened again, the agent replays what was said.
-  one(".close", pane.tab).click();
-  await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
-  one('[aria-label="Read as a chat"]', leaf("Appending Text And Viewing File")).click();
-  const again = await until("the chat again", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
-  // The reply streams in as it is replayed, so its last words mark the replay's end.
-  await until("the whole replay", () => all(".reply", again).length === 1 && one(".go", again).title === "Send" && one(".reply", again).textContent!.endsWith("."));
-  const told = `${all(".you", again).map((said) => said.textContent)} | ${one(".reply", again).textContent!.slice(-18)}`;
-  expect(told === "Append alpha | followed by alpha.", `the replay read as "${told}"`);
-  one(".close", newest().tab).click();
-  await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
-
-  // An agent that cannot open the session says why, and what is sent then fails at once in its words.
-  const work = state.snapshot.sessions.find((session) => session.title === "Alpha")!.folder!;
-  await files("write", { path: `${work}/chat/said-ses_named1.jsonl`, text: "", force: true });
-  one('[aria-label="Read as a chat"]', leaf("Appending Text And Viewing File")).click();
-  const lost = await until("the chat once more", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
-  const failed = () => all(".notice.failed", lost).map((note) => note.textContent);
-  await until("why it could not open", () => failed().join() === "Session ses_named1 not found");
-  tell(lost, "Hello again");
-  await until("the message failed at once", () => failed().length === 2 && one(".go", lost).title === "Send");
-  one(".close", newest().tab).click();
-  await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
-
-  // Out of its last domain it goes, as nothing else lists it; and the agent goes from Settings.
-  one('[aria-label="Remove from this domain"]', leaf("Appending Text And Viewing File")).click();
-  await until("the session gone", async () => !(await snapshot()).sessions.some((session) => session.agent === "acp"));
-  $("show-settings").click();
-  one('#settings-nav [data-page="agents"]').click();
-  one('#agents-table [aria-label="Delete"]').click();
-  await until("the agent gone", () => !all("#agents-table li").length);
   $("close-settings").click();
 });

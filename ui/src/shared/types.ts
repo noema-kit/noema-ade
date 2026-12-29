@@ -2,29 +2,7 @@
 // type of the same name in `crates/noema-ade-core`, as JSON spells it;
 // `Domain` and `Session` are the core's `DomainView` and `SessionView`.
 
-export type Agent = "claude" | "codex" | "antigravity" | "acp";
-
-/** An agent named in Settings, run by a command that speaks ACP. */
-export interface Named {
-  name: string;
-  command: string;
-}
-/** How an agent has a server: on, or installed and turned off in its own settings. */
-/** A skill agents have on this Mac: its `SKILL.md` where it is kept, the agents whose own folders have it, and those it comes with, each with what brings it. */
-export interface Skill {
-  name: string;
-  description: string;
-  file: string;
-  agents: Agent[];
-  comes: Partial<Record<Agent, string>>;
-}
-/** An MCP server installed for agents on this Mac: its command or its address, and how each agent that has it does. */
-export interface Server {
-  name: string;
-  runs: string;
-  /** For each agent that has it: whether its own settings turn it off, and the keys of what it keeps for it that a removal loses. */
-  agents: Partial<Record<Agent, { off: boolean; own: string[] }>>;
-}
+export type Agent = "claude" | "codex" | "antigravity";
 export type DomainId = number;
 export type PaneId = number;
 
@@ -51,8 +29,6 @@ export interface Session extends SessionKey {
   updated: number;
   /** The host it runs on, over SSH, where its folder then is. Left out on this machine. */
   host?: string;
-  /** The agent named in Settings that runs it, for one that speaks ACP. */
-  acp?: string;
   domains: DomainId[];
   /** The routine whose runs go on in it, by name, if one's do. */
   routine?: string;
@@ -116,8 +92,6 @@ export interface Snapshot {
   shortcuts: Shortcuts;
   profile: Profile;
   hosts: Host[];
-  /** The agents named in Settings. */
-  agents: Named[];
   /** The routines, by name. */
   routines: Routine[];
 }
@@ -128,8 +102,6 @@ export interface Routine {
   id: number;
   name: string;
   agent: Agent;
-  /** For an agent named in Settings, its name. */
-  acp?: string | null;
   domain: DomainId;
   folder: string;
   prompt: string;

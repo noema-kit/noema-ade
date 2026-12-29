@@ -209,13 +209,13 @@ export async function runAway(name: string, folder: string, command: string) {
  * given, and opens it in a pane. A fork of a session runs as a chat that
  * holds what came before the row it forks from, with that row's words typed.
  */
-export async function startSession(domain: DomainId, folder: string, name: string | null, agent: Agent = "claude", { host, acp, chat: asked }: { host?: string; acp?: string; chat?: boolean } = {}, fork?: { session: SessionKey; row: string; text: string; settings: Record<string, string> }) {
+export async function startSession(domain: DomainId, folder: string, name: string | null, agent: Agent = "claude", { host, chat: asked }: { host?: string; chat?: boolean } = {}, fork?: { session: SessionKey; row: string; text: string; settings: Record<string, string> }) {
   const pane = addPane(name ?? "New session", folder, null, agent, host);
   showPane(pane);
   const chat = !!fork || (asked ?? chatFirst(agent, host));
   pane.draft = fork?.text;
   pane.wanted = fork?.settings;
-  pane.begun = { domain, agent, folder, name, host, acp, fork: fork && { session: fork.session, row: fork.row } };
+  pane.begun = { domain, agent, folder, name, host, fork: fork && { session: fork.session, row: fork.row } };
   if (!(await begin(pane, chat))) return;
   arrange();
   if (chat) showChat(pane, true);
@@ -424,7 +424,7 @@ export function addPane(name: string, folder: string | null | undefined, key: st
 
 /** The switch between a session's chat and its terminal, on its tab's strip. */
 export const facesFor = (pane: TermPane) =>
-  el("span", { className: "faces", hidden: pane.agent === "acp" }, button("", icon("chat"), "Chat", () => showChat(pane, true)), button("on", icon("shell"), "Terminal", () => showChat(pane, false)));
+  el("span", { className: "faces" }, button("", icon("chat"), "Chat", () => showChat(pane, true)), button("on", icon("shell"), "Terminal", () => showChat(pane, false)));
 
 type Closed = Pick<Pane, "key" | "shell" | "folder" | "name" | "host">;
 const closed: Closed[] = []; // What the panes closed by hand ran, the last closed last, so they can open again.

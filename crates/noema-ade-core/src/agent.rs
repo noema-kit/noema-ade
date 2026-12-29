@@ -12,7 +12,6 @@
 //! | Claude Code | [`claude::Claude`] |
 //! | Codex | [`codex::Codex`] |
 //! | Antigravity | [`antigravity::Antigravity`] |
-//! | Agents named in Settings, over ACP | [`acp::Acp`] |
 
 pub mod acp;
 pub mod antigravity;
@@ -48,8 +47,6 @@ pub enum Agent {
     Claude,
     Codex,
     Antigravity,
-    /// An agent named in Settings, speaking ACP, whose sessions ADE keeps itself.
-    Acp,
 }
 
 impl Agent {
@@ -63,7 +60,6 @@ impl Agent {
             Self::Claude => "claude",
             Self::Codex => "codex",
             Self::Antigravity => "antigravity",
-            Self::Acp => "acp",
         }
     }
 
@@ -73,7 +69,6 @@ impl Agent {
             Self::Claude => &claude::Claude,
             Self::Codex => &codex::Codex,
             Self::Antigravity => &antigravity::Antigravity,
-            Self::Acp => &acp::Acp,
         }
     }
 }
@@ -92,7 +87,6 @@ impl FromStr for Agent {
             "claude" => Ok(Self::Claude),
             "codex" => Ok(Self::Codex),
             "antigravity" => Ok(Self::Antigravity),
-            "acp" => Ok(Self::Acp),
             other => bail!("Unknown agent `{other}`"),
         }
     }

@@ -69,11 +69,10 @@ export interface ChatLent {
   halt(job: string): void;
   /**
    * What the record holds of the rows the agent tells as it runs: the same
-   * rows under the same IDs, read while it runs too; its own, read only while
-   * it does not; or nothing ADE reads, as the agent replays its session each
-   * time it starts, which showing the chat does.
+   * rows under the same IDs, read while it runs too; or its own, read only
+   * while it does not.
    */
-  record: "same" | "own" | "none";
+  record: "same" | "own";
   /** Starts a new chat that holds what came before the row `row`, with `text` typed in it, running with `settings`, where the agent can. */
   fork?(row: string, text: string, settings: Record<string, string>): void;
   /** Puts the files the agent changed back as they were before the row `row`, where the agent can. */
@@ -1338,8 +1337,6 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
         render = (await import("../markdown/markdown")).render;
         made.clear();
       }
-      // An agent whose record ADE cannot read tells every row itself.
-      if (lent.record === "none") return draw();
       if (before) {
         const reply = await lent.read({ before: place!.from });
         // A chat that let go of its rows meanwhile reads its end again, and not this stretch.
@@ -1884,9 +1881,8 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       drawFoot();
       // The agent starts as its chat shows, unless General says to wait for
       // typing, so what it runs with, its commands and its context are there
-      // before anything is typed; one whose record ADE cannot read starts
-      // anyway, as it tells the session itself.
-      if (lent.wakes() || renewing || lent.record === "none") wakeInSight();
+      // before anything is typed.
+      if (lent.wakes() || renewing) wakeInSight();
       look();
       // The groups around the view are drawn before it shows, wherever the view was left.
       keepSoon();
@@ -1896,7 +1892,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       timer = window.setInterval(() => {
         if (!inSight()) return;
         // A tab that comes forward starts its agent as one opened in sight does.
-        if (lent.wakes() || renewing || lent.record === "none") wake();
+        if (lent.wakes() || renewing) wake();
         if (!live || (lent.record === "same" && !place?.to)) look();
       }, timing.chat);
     },
@@ -1909,8 +1905,6 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       const ended = live && !now.live;
       // The session's terminal let it go, as for Continue here: the chat's agent may start.
       const freed = held && !now.live && !now.held;
-      // An agent whose record ADE cannot read tells it all again as it starts.
-      if (!live && now.live && lent.record === "none") forget();
       if (!now.live) {
         working = false;
         planned = null;
@@ -1925,7 +1919,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       said = now.said ?? said;
       if (ended) {
         woke = false;
-        if (lent.record !== "none") forget();
+        forget();
         look();
       }
       draw();

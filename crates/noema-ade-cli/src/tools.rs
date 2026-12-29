@@ -439,7 +439,7 @@ fn planned(Plan { steps, now }: &Plan) -> Result<Value> {
 }
 
 /// What the person and the agent said in a session's last `turns` turns, as
-/// its record has it, or else, as for an agent named in Settings, the chat
+/// its record has it, or else, as for a session on a host, the chat
 /// that ADE's `window` has open.
 fn read(
     store: Option<&Path>,
@@ -459,8 +459,7 @@ fn read(
     };
     let starts: Vec<_> = (0..said.len()).filter(|at| said[*at].0 == By::You).collect();
     let from = starts.len().checked_sub(turns.max(1)).map_or(0, |at| starts[at]);
-    let name = listed.and_then(|session| session.acp.clone());
-    let name = name.unwrap_or_else(|| key.agent.to_string());
+    let name = key.agent.to_string();
     let lines: Vec<_> = said[from..]
         .iter()
         .map(|(by, text)| {

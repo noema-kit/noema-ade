@@ -16,13 +16,13 @@ How an agent, or a person, asks things of the running ADE from a pane: one set o
 | `preview_list`, `preview_start`, `preview_stop`, `preview_logs` | `noema-ade preview list`, `start NAME`, `stop NAME`, `logs NAME` | The servers the caller's `.claude/launch.json` names, as Web runs them: each in a shell of its own in the background, known by its name and folder however the folder is spelt (`~`, a link), so another folder's server of the same name is a different one |
 | `pane_list`, `pane_read`, `pane_send`, `pane_wait`, `pane_open` | `noema-ade pane list`, `read`, `send`, `wait`, `open` | The open panes: list them, read one's last lines, type a line into a shell, wait for a shell's prompt or for text, and open a shell in a tab behind the pane in front |
 | `session_list`, `session_search`, `session_read`, `session_wait` | `noema-ade session list`, `search TEXT`, `read ID`, `wait ID` | Sessions of every agent: list them, find those that said a phrase, read a session's last turns, and wait until the agent of one a pane runs ends its turn or asks the person |
-| `session_start`, `session_send` | `noema-ade session start PROMPT`, `send ID TEXT` | Another session, of any agent, one named in Settings among them: start one as a chat in a tab behind, told its task, and tell one open as a chat something, at once or when its turn ends |
+| `session_start`, `session_send` | `noema-ade session start PROMPT`, `send ID TEXT` | Another session, of any agent: start one as a chat in a tab behind, told its task, and tell one open as a chat something, at once or when its turn ends |
 
 `noema-ade-cli/src/tools.rs` defines each tool once, as a `clap` command. `noema-ade mcp` describes each tool by its command's arguments, its JSON schema made from them, and turns a call back into a command line that `clap` parses, so the two never disagree. Every answer is JSON whose `text` is what a person or an agent reads; `--json` prints the whole answer.
 
 `guide`, `page`, `session_list`, `session_search` and `session_read` work in the calling process, so they work with ADE closed. The others act on the window. `session_wait` takes how the session stands from the window, as its mark in the lists tells it, and what it said last as `session_read` does. It and `session_send` find the session among those the window has open, as an agent may list a new one only once its first turn is under way, and `session_start` answers once the agent has told the ID it chose.
 
-ADE can read no record of an [agent named in Settings](agents.md#agents-named-in-settings), so `session_search` leaves its sessions out, and `session_read` takes what was said from its chat while the window has one open.
+ADE can read no record of a [session on a host](hosts.md#sessions), so `session_search` leaves it out, and `session_read` takes what was said from its chat while the window has one open.
 
 ### What a chat draws
 
@@ -96,11 +96,11 @@ A chat's agent, and a Claude Code or Codex that ADE opens in a terminal, starts 
 | --- | --- |
 | Claude Code | `--mcp-config` with the server as JSON. The server inherits the agent's environment. |
 | Codex | `-c mcp_servers.ade.*` on `codex app-server`, with `env_vars` naming the three variables above, which Codex hands down only when told, and a 300-second tool timeout. A Codex from before `omit_tools_from`, as 0.140.0, passes over it. |
-| ACP agents, Antigravity among them | In `mcpServers` of `session/new`, `session/resume` and `session/load` |
+| Antigravity, over ACP | In `mcpServers` of `session/new`, `session/resume` and `session/load` |
 
 The tools are ADE's own, so a chat runs them without asking, whatever its mode: Claude Code is started with `--allowedTools` naming `mcp__ade__TOOL` and `Bash(noema-ade COMMAND:*)` for each, Codex with `default_tools_approval_mode = "approve"` for the server, and ADE itself allows an ACP agent's call of a tool and Codex's or an ACP agent's run of a tool's command with nothing a shell would chain, pipe, redirect or substitute. An ACP agent's call counts by the name and kind the agent tells of it, never by its input alone, which is the model's to write; one told without a name reaches the person. So do the commands that only read what ADE keeps, `domain list`, `domain show`, `routine list`, `routine show` and `usage`, which are no tools so that they cost a session nothing until the guide's page names them. `control::COMMANDS` lists each by its words. Three tools act for the person in another session or open a pane, `pane_open`, `session_start` and `session_send` (`control::ASKING`): ADE approves none of them, so Claude Code asks as its mode says, Codex is told `approval_mode = "auto"` for each, and an ACP agent's request reaches the person. Only `noema-ade` as a pane's `PATH` finds it, or a path to ADE's own program, counts: a program of another's making that bears the name, and ADE's other commands, such as `routine add`, `domain delete` or `monitor`, which can reach a host, still ask. Antigravity's Auto mode allows by itself, on consumer accounts by its changelog, only MCP tools marked as reading alone, and its sandbox keeps `noema-ade` from the socket, so it runs the command again outside it.
 
-ADE hands an agent no other server. Those an agent has are its own, which [Settings › MCP](agents.md#mcp-servers-and-skills) lists and changes by the agent's own command.
+ADE hands an agent no other server. Those an agent has are its own.
 
 Antigravity's own interface takes no MCP server on its command line, so one in a terminal, like any agent typed in a shell, has only `noema-ade` on its `PATH`.
 

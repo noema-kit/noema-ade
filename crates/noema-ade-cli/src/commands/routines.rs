@@ -5,7 +5,7 @@ use std::{env, path::Path};
 use anyhow::{Result, bail};
 use chrono::{DateTime, Local};
 use noema_ade_core::{
-    Agent, Map, Snapshot,
+    Map, Snapshot,
     map::{Request, RoutineView},
     routine::Routine,
 };
@@ -25,18 +25,14 @@ pub fn run(map: &mut Map, command: RoutineCommand) -> Result<()> {
         }
         RoutineCommand::Add { name, domain, folder, prompt, schedule, agent, paused } => {
             let domain = find::domain(&snapshot, &domain)?;
-            let (agent, acp) = match agent.parse() {
-                Ok(Agent::Acp) | Err(_) => (Agent::Acp, Some(agent)),
-                Ok(agent) => (agent, None),
-            };
+            let agent = agent.parse()?;
             // A folder given from here, unless from the home folder.
             let folder = if folder.starts_with('~') || Path::new(&folder).is_absolute() {
                 folder
             } else {
                 env::current_dir()?.join(folder).display().to_string()
             };
-            let routine =
-                Routine { id: 0, name, agent, acp, domain, folder, prompt, schedule, paused };
+            let routine = Routine { id: 0, name, agent, domain, folder, prompt, schedule, paused };
             Request::SaveRoutine { routine }
         }
         RoutineCommand::Run { routine } => {
@@ -98,7 +94,7 @@ fn list(snapshot: &Snapshot) {
 fn show(snapshot: &Snapshot, view: &RoutineView) {
     let routine = &view.routine;
     let domain = snapshot.domains.iter().find(|domain| domain.id == routine.domain);
-    let agent = routine.acp.clone().unwrap_or_else(|| routine.agent.to_string());
+    let agent = routine.agent;
     println!("[{}] {}", routine.id, routine.name);
     println!("agent     {agent}");
     println!("domain    {}", domain.map_or("-", |domain| domain.name.as_str()));

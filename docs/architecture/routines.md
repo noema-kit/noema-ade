@@ -8,7 +8,7 @@ Two tables in the [store](store.md). A routine goes with its domain, and its run
 
 | Table | Columns |
 | --- | --- |
-| `routine` | `id`, `name`, `agent`, `acp`, `domain`, `folder`, `prompt`, `schedule`, `paused`, `since`, `asked` |
+| `routine` | `id`, `name`, `agent`, `domain`, `folder`, `prompt`, `schedule`, `paused`, `since`, `asked` |
 | `run` | `id`, `routine`, `due`, `started`, `ended`, `agent`, `session`, `keeper`, `outcome`, `note`, one for each routine and `due` |
 
 - `schedule` is five fields of `cron` in local time, or empty for a routine that runs only when asked. `routine::schedule` reads it: lists, ranges, steps, month and weekday names, `@daily` and its like, and a day that matches either the day of the month or the weekday when both are given, as `cron` has it. It walks whole minutes, an hour at a time through hours that do not run, so a day that changes to or from summer time is read as the clock shows it.

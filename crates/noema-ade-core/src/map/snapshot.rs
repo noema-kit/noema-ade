@@ -6,7 +6,7 @@ use anyhow::Result;
 use serde::Serialize;
 
 use crate::{
-    agent::{Agent, acp::Named},
+    agent::Agent,
     host::{self, Host},
     model::{DomainId, Session, SessionKey, folder, session::unix_seconds},
     routine::{Routine, Run},
@@ -47,8 +47,6 @@ pub struct Snapshot {
     /// The machines reached over SSH: those of the person's `ssh` config, and
     /// those added in ADE.
     pub hosts: Vec<Host>,
-    /// The agents named in Settings, each run by a command that speaks ACP.
-    pub agents: Vec<Named>,
     /// The routines, by name.
     pub routines: Vec<RoutineView>,
 }
@@ -87,9 +85,6 @@ pub struct SessionView {
     /// The host it runs on, over SSH. Left out for a session on this machine.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
-    /// The agent named in Settings that runs it, for one that speaks ACP.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub acp: Option<String>,
     /// The domains this session belongs to directly.
     pub domains: Vec<DomainId>,
     /// The routine that runs in it, by name, if one does.
@@ -138,7 +133,6 @@ impl Snapshot {
                 folder: session.folder.as_deref().map(folder::label),
                 updated: session.updated,
                 host: session.host.clone(),
-                acp: session.acp.clone(),
                 domains: domains_of.remove(&session.key).unwrap_or_default(),
                 routine: routine_of.remove(&session.key),
             })
@@ -172,7 +166,6 @@ impl Snapshot {
             shortcuts: store.shortcuts()?,
             profile: store.profile()?,
             hosts: host::all(&store.hosts()?),
-            agents: store.named_agents()?,
             routines,
         })
     }

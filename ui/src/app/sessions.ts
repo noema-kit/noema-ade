@@ -70,7 +70,7 @@ export function sessionMenu(event: MouseEvent, session: Session | undefined, pan
   const host = pane?.host ?? session?.host ?? undefined;
   const folder = (term?.where ?? pane?.folder ?? session?.folder) || null;
   const point = { x: event.clientX, y: event.clientY };
-  const reads = session && readable(session.agent, session.host) && session.agent !== "acp";
+  const reads = session && readable(session.agent, session.host);
   const apply = renamer(pane, session);
   const command = session && !host ? resumeCommand(session) : null;
   // On its tab, the menu is on the others of its group too.
@@ -129,5 +129,4 @@ function closeTabs(anchor: HTMLElement, point: { x: number; y: number }, closing
 // On a host, ADE starts only Claude Code, which also runs there as a chat.
 export const readable = (agent?: Agent, host?: string | null) => !!agent && (!host || agent === "claude");
 /** Whether a session opens as a chat: where it can, once the person chose so in Settings. */
-// An agent named in Settings runs only as a chat.
-export const chatFirst = (agent?: Agent, host?: string | null) => (choices.opensAs === "chat" || agent === "acp") && readable(agent, host);
+export const chatFirst = (agent?: Agent, host?: string | null) => choices.opensAs === "chat" && readable(agent, host);

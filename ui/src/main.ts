@@ -21,12 +21,9 @@ import { run } from "./app/snapshot";
 import { openStarter } from "./app/starter";
 import { choices, type ListName, map, type Opening, panes, sessionByKey, state, type TermPane } from "./app/state";
 import { arrange, toggleDock } from "./app/tiling";
-import { complain, toast } from "./app/toast";
+import { toast } from "./app/toast";
 import { fit, pickList, setWidth, show, showList, toggleMap, toggleMonitor, ZOOMS, zoomTo } from "./app/views";
 import { restyleMonitor, setupMonitor, watchHost } from "./monitor/monitor";
-import { setupAgents } from "./settings/agents";
-import { setupServers } from "./settings/servers";
-import { setupSkills } from "./settings/skills";
 import { listedHosts, setupHosts } from "./settings/hosts";
 import { setupProfile } from "./settings/profile";
 import { closeSettings, openSettings, setupSettings } from "./settings/settings";
@@ -36,7 +33,7 @@ import { $, composing, keep, kept, targetOf } from "./shared/dom";
 import { label as labelKeys } from "./shared/keys";
 import { steadyMotion } from "./shared/motion";
 import "./shared/tip";
-import type { FilesReply, HostsReply, Server, Skill, Target } from "./shared/types";
+import type { FilesReply, HostsReply, Target } from "./shared/types";
 import { openTarget, restoreSide, setupSide, sideCarry } from "./side/side";
 
 /** Each list's sign on the rail. */
@@ -160,23 +157,6 @@ setupMonitor({
     const pane = panes.find((item) => item.id === id);
     return pane ? { id, name: paneName(pane), mark: () => agentMark(pane.agent, pane.host), show: () => showPane(pane) } : null;
   },
-});
-setupAgents({
-  keep: (agents) => run("set_agents", { agents }),
-  icon,
-  mark: () => agentMark("acp"),
-});
-setupServers({
-  ask: (command, args) => send<Server[]>("servers", { command, args }).catch((error) => (complain(error), null)),
-  names: AGENTS,
-  mark: agentMark,
-});
-setupSkills({
-  ask: (command, args) => send<Skill[]>("skills", { command, args }).catch((error) => (complain(error), null)),
-  open: (path) => (closeSettings(), openTarget(path, null, null, true)),
-  toast,
-  names: AGENTS,
-  mark: agentMark,
 });
 setupHosts({
   ask: (command, args) => send<HostsReply>("hosts", { command, args }),

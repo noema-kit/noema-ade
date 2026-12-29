@@ -287,14 +287,7 @@ fn sessions(home: &Path) -> Result<Vec<Session>> {
         let folder = folder.or_else(|| typed_in.get(&id).cloned());
         let written = unix_seconds(metadata.modified()?);
         let key = SessionKey { agent: Agent::Antigravity, id };
-        sessions.push(Session {
-            key,
-            title,
-            folder,
-            updated: written.max(modified),
-            host: None,
-            acp: None,
-        });
+        sessions.push(Session { key, title, folder, updated: written.max(modified), host: None });
     }
     Ok(sessions)
 }
@@ -694,7 +687,6 @@ mod tests {
             folder: Some(folder.path().into()),
             updated: 0,
             host: None,
-            acp: None,
         };
 
         let launch = Antigravity.open(&session)?;

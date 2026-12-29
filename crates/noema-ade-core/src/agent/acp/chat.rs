@@ -339,14 +339,6 @@ pub struct Live {
     /// The session, once known, and the folder it works in.
     session: Option<String>,
     folder: PathBuf,
-    /// Whether ADE reads the session's record, so that the agent need not
-    /// replay it, and what it replays is not told. An agent named in Settings
-    /// keeps none ADE reads.
-    recorded: bool,
-    /// The title to tell, and whether the session has one: what the agent
-    /// calls it, else the first words a new one was told.
-    title: Option<String>,
-    named: bool,
     /// How far the session is opened, and what waits for it to be.
     opened: Opened,
     waiting: Vec<(String, String, Value)>,
@@ -366,7 +358,7 @@ pub struct Live {
     said: Said,
     /// The mode the session is to run in: Auto, which asks only before what
     /// cannot be undone, as every session ADE opens of an agent it knows
-    /// does. An agent named in Settings keeps its own.
+    /// does.
     mode: Option<&'static str>,
     /// What it offers to change: its options, or else its modes and models.
     options: Vec<Value>,
@@ -391,9 +383,6 @@ impl Live {
             rest: String::new(),
             session: id.map(str::to_owned),
             folder: folder.to_owned(),
-            recorded: agent != Agent::Acp,
-            title: None,
-            named: id.is_some(),
             opened: Opened::Not,
             waiting: Vec::new(),
             unopened: None,
@@ -467,13 +456,6 @@ impl Live {
             return String::new();
         }
         self.decoder.begin();
-        if !(self.recorded || self.named) {
-            self.named = true;
-            self.title = text.lines().find(|line| !line.trim().is_empty()).map(|line| {
-                let line = line.trim();
-                line.char_indices().nth(60).map_or(line, |(end, _)| &line[..end]).to_owned()
-            });
-        }
         let at = now();
         let compacting = text.split_whitespace().next() == Some("/compact");
         self.since = Some(Answering { said: false, compacting });
@@ -515,7 +497,7 @@ impl Live {
                             .iter()
                             .any(|event| matches!(event, Event::Item(_) | Event::More { .. }));
                 }
-                if !(replaying && self.recorded) {
+                if !replaying {
                     events.extend(told);
                 }
                 let changed = match update["sessionUpdate"].as_str() {
@@ -535,12 +517,6 @@ impl Live {
                         self.options =
                             update["configOptions"].as_array().cloned().unwrap_or_default();
                         true
-                    }
-                    Some("session_info_update") if !self.recorded => {
-                        if let Some(title) = update["title"].as_str() {
-                            (self.title, self.named) = (Some(title.to_owned()), true);
-                        }
-                        false
                     }
                     _ => false,
                 };
@@ -625,10 +601,6 @@ impl Live {
             "session" => {
                 self.session =
                     result["sessionId"].as_str().map(str::to_owned).or(self.session.take());
-                // What it replayed is told, and was no turn of its own.
-                if self.opened == Opened::Loading && !self.recorded {
-                    events.push(Event::Turn(Turn { failed: false }));
-                }
                 self.opened = Opened::Ready;
                 self.options = result["configOptions"].as_array().cloned().unwrap_or_default();
                 self.modes = result["modes"].clone();
@@ -710,7 +682,7 @@ impl Live {
         };
         let mut params = params;
         params["sessionId"] = id.into();
-        if self.recorded && can["sessionCapabilities"]["resume"].is_object() {
+        if can["sessionCapabilities"]["resume"].is_object() {
             return self.request("session/resume", "session", &params);
         }
         if can["loadSession"] == true {
@@ -1175,16 +1147,6 @@ impl Driver for Live {
         self.new = false;
         Some(id)
     }
-
-    fn titled(&mut self) -> Option<String> {
-        self.title.take()
-    }
-
-    /// An agent whose record ADE reads leaves its rows to the record; one
-    /// whose record it cannot read tells them all.
-    fn retells(&self) -> bool {
-        !self.recorded
-    }
 }
 
 #[cfg(test)]
@@ -1333,7 +1295,7 @@ mod tests {
     #[test]
     fn a_call_is_allowed_unasked_by_its_name_and_kind_and_not_by_what_its_input_says() -> Result<()>
     {
-        let mut live = Live::new(Agent::Acp, Some("s1"), Path::new("/work"));
+        let mut live = Live::new(Agent::Antigravity, Some("s1"), Path::new("/work"));
         let options = json!([{ "optionId": "y", "kind": "allow_once", "name": "Allow" }]);
         let run = "noema-ade show a.md";
         let through = |server: &str, tool: &str| json!({ "ServerName": server, "ToolName": tool });
@@ -1392,7 +1354,7 @@ mod tests {
             rows(&events).into_iter().next().map(|item| item.row)
         };
         // An agent may name the tool as the call begins, and give its input as it goes on.
-        let mut decoder = Decoder::new(Agent::Acp);
+        let mut decoder = Decoder::new(Agent::Antigravity);
         let begun = json!({ "sessionUpdate": "tool_call", "toolCallId": "c1", "name": "ade_plan", "title": "ade_plan", "kind": "other", "status": "pending", "rawInput": {} });
         assert!(matches!(told(&mut decoder, begun), Some(Row::Step(_))));
         let given = json!({ "steps": ["Look", "Fix", "Test"], "now": 2 });
@@ -1602,7 +1564,7 @@ mod tests {
             noted.filter(|_| matches!(events.last(), Some(Event::Turn(Turn { failed: true }))))
         };
         // What waited for the session is dropped, and what is sent then fails at once, in the agent's words.
-        let mut live = Live::new(Agent::Acp, Some("s1"), Path::new("/work"));
+        let mut live = Live::new(Agent::Antigravity, Some("s1"), Path::new("/work"));
         let hello = frames(&live.hello())?;
         let (_, back) = live.take(&line(&json!({ "id": hello[0]["id"], "result": { "agentCapabilities": { "loadSession": true } } })));
         let opened = frames(&back)?;
@@ -1625,77 +1587,7 @@ mod tests {
         ));
         assert_eq!(failed(&told).as_deref(), Some("Model unavailable"));
         assert_eq!(frames(&back)?[0]["params"]["prompt"][0]["text"], "Then this");
-
-        // A named agent found again is greeted no more, so it replays nothing twice.
-        let mut found = Live::new(Agent::Acp, Some("s3"), Path::new("/work"));
-        found.found("");
-        assert_eq!(found.hello(), "");
         Ok(())
-    }
-
-    #[test]
-    fn a_loaded_session_replays_its_history_where_deck_reads_no_record() -> Result<()> {
-        let mut live = Live::new(Agent::Acp, Some("s1"), Path::new("/work"));
-        assert!(live.retells());
-        let hello = frames(&live.hello())?;
-        let (_, back) = live.take(&line(&json!({ "id": hello[0]["id"], "result": { "agentCapabilities": { "loadSession": true } } })));
-        let opened = frames(&back)?;
-        assert_eq!(opened[0]["method"], "session/load");
-        let update = |update: Value| {
-            line(
-                &json!({ "method": "session/update", "params": { "sessionId": "s1", "update": update } }),
-            )
-        };
-        let replayed = update(
-            json!({ "sessionUpdate": "user_message_chunk", "content": { "type": "text", "text": "Hi" } }),
-        ) + &update(
-            json!({ "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": "Hel" } }),
-        ) + &update(
-            json!({ "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": "lo" } }),
-        );
-        let (events, _) = live.take(&replayed);
-        let said: Vec<(Option<u64>, String)> = rows(&events)
-            .into_iter()
-            .map(|row| {
-                (
-                    row.at,
-                    match row.row {
-                        Row::Said { text, .. } => text,
-                        _ => String::new(),
-                    },
-                )
-            })
-            .collect();
-        assert_eq!(said, [(None, "Hi".into()), (None, "Hello".into())]);
-        // Two messages in a row are two rows where the agent names each.
-        let named = |id: &str| {
-            update(
-                json!({ "sessionUpdate": "user_message_chunk", "messageId": id, "content": { "type": "text", "text": "Again" } }),
-            )
-        };
-        let (events, _) = live.take(&(named("m1") + &named("m2")));
-        let ids: Vec<String> = rows(&events).into_iter().map(|row| row.id).collect();
-        assert_eq!(ids, ["you:m1", "you:m2"]);
-        // A session it reopened keeps its title until the agent gives one, which is told once.
-        live.take(&line(&json!({ "id": opened[0]["id"], "result": {} })));
-        live.send("Something else", &[]);
-        assert_eq!(live.titled(), None);
-        live.take(&update(json!({ "sessionUpdate": "session_info_update", "title": "Greeting" })));
-        assert_eq!((live.titled().as_deref(), live.titled()), (Some("Greeting"), None));
-        Ok(())
-    }
-
-    #[test]
-    fn a_new_session_of_a_named_agent_is_called_by_its_first_words() {
-        let mut live = Live::new(Agent::Acp, None, Path::new("/work"));
-        live.send("\n  Fix the build please  \nand more", &[]);
-        assert_eq!(live.titled().as_deref(), Some("Fix the build please"));
-        live.send("Again", &[]);
-        assert_eq!(live.titled(), None);
-        // Antigravity's titles are its own, read from its files.
-        let mut agy = Live::new(Agent::Antigravity, None, Path::new("/work"));
-        agy.send("Hello", &[]);
-        assert_eq!(agy.titled(), None);
     }
 
     #[test]
@@ -1756,17 +1648,6 @@ mod tests {
             (fill.used, fill.loaded[3].path.as_ref(), fill.loaded[3].tokens),
             (12, Some(&guide), None)
         );
-
-        // An agent named in Settings is read nowhere, and tells the total alone.
-        let mut named = Live::new(Agent::Acp, None, &folder);
-        named.open(&json!({}), &mut Vec::new());
-        let (told, _) = named
-            .take(&update(json!({ "sessionUpdate": "usage_update", "used": 12, "size": 1000 })));
-        let bare = Event::Facts(Facts {
-            context: Some(Fill { used: 12, window: 1000, ..Fill::default() }),
-            ..Facts::default()
-        });
-        assert_eq!(told, [bare]);
         Ok(())
     }
 }

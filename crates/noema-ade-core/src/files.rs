@@ -38,7 +38,7 @@ pub use self::{
     shown::{Answer, Shows, answer},
     target::Target,
 };
-pub(crate) use self::{git::to_top, manage::trash, written::Written};
+pub(crate) use self::{git::to_top, written::Written};
 use crate::model::{SessionKey, folder::from_label};
 
 /// The most text an editor opens. A larger file opens in its own app.

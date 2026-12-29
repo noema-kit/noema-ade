@@ -153,15 +153,6 @@ pub trait Driver: Send {
     fn restore(&mut self, row: &str) -> Result<String> {
         bail!("This agent cannot put files back as they were before {row}")
     }
-    /// The session's title, where the agent gives one, told once each time it changes.
-    fn titled(&mut self) -> Option<String> {
-        None
-    }
-    /// Whether the rows it tells are its record's, under the same IDs, so
-    /// that what it told before is told again when it is found running.
-    fn retells(&self) -> bool {
-        true
-    }
     /// Whether stopping the agent now loses nothing: no turn under way,
     /// nothing asked, held or being put back, and no work in the background.
     /// Only an agent at rest is started again on a newer build of it.

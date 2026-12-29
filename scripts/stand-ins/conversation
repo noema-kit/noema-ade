@@ -2,7 +2,7 @@
 # Stores an Antigravity conversation beside itself, as `agy` stores one: its
 # summary, where `agy` lists it, and its file. The conversation `$1` ran in
 # `$2`. As in `agy`, a new one has no title, only its first message, `$3`.
-agy="$(dirname "$0")/gemini/antigravity"
+agy="$(dirname "$0")/antigravity"
 mkdir -p "$agy/conversations"
 sqlite3 "$agy/conversation_summaries.db" "CREATE TABLE IF NOT EXISTS conversation_summaries (
     conversation_id text PRIMARY KEY, title text NOT NULL DEFAULT '',

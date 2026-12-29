@@ -34,9 +34,6 @@ pub struct Routine {
     pub name: String,
     #[serde(default)]
     pub agent: Agent,
-    /// For an agent named in Settings, its name.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub acp: Option<String>,
     /// Where its session is assigned.
     pub domain: DomainId,
     pub folder: String,
@@ -58,13 +55,6 @@ impl Routine {
         ensure!(!self.name.is_empty(), "Give the routine a name");
         ensure!(!self.folder.is_empty(), "Give the routine a folder");
         ensure!(!self.prompt.trim().is_empty(), "Give the routine a prompt");
-        ensure!(
-            self.agent != Agent::Acp || self.acp.as_deref().is_some_and(|acp| !acp.is_empty()),
-            "Choose an agent named in Settings"
-        );
-        if self.agent != Agent::Acp {
-            self.acp = None;
-        }
         self.schedule()?;
         Ok(self)
     }
@@ -255,7 +245,6 @@ mod tests {
             id: 1,
             name: "Journal".into(),
             agent: Agent::Claude,
-            acp: None,
             domain: DomainId::new(1),
             folder: "~/notes".into(),
             prompt: "Review today".into(),
@@ -309,7 +298,6 @@ mod tests {
         assert!(Routine { name: " ".into(), ..routine("") }.checked().is_err());
         assert!(Routine { prompt: "\n".into(), ..routine("") }.checked().is_err());
         assert!(routine("61 * * * *").checked().is_err());
-        assert!(Routine { agent: Agent::Acp, ..routine("") }.checked().is_err());
         let checked = routine(" 15   0 * * * ").checked();
         assert_eq!(checked.ok().map(|routine| routine.schedule), Some("15 0 * * *".into()));
     }

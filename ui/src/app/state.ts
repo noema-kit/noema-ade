@@ -126,7 +126,7 @@ export type Place = {
 type Held = { place: Place; top: number; data: string; timer: number; until: number };
 
 /** The snapshot on the page. Until the core first answers, it holds only empty lists. */
-type Drawn = Partial<Snapshot> & Pick<Snapshot, "domains" | "links" | "sessions" | "missing" | "waiting" | "panes" | "hosts" | "agents" | "routines">;
+type Drawn = Partial<Snapshot> & Pick<Snapshot, "domains" | "links" | "sessions" | "missing" | "waiting" | "panes" | "hosts" | "routines">;
 export type View = "map" | "shell" | "monitor";
 /** How a session opens: as a chat, or in a terminal. */
 export type Opening = "chat" | "terminal";
@@ -146,7 +146,7 @@ export type Part = (typeof PARTS)[number];
 
 export const map = new MapView($("map"));
 
-const NOTHING: Drawn = { domains: [], links: [], sessions: [], missing: [], waiting: [], panes: { open: [], layout: null }, hosts: [], agents: [], routines: [] };
+const NOTHING: Drawn = { domains: [], links: [], sessions: [], missing: [], waiting: [], panes: { open: [], layout: null }, hosts: [], routines: [] };
 
 export const state = {
   snapshot: NOTHING,

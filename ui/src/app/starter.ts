@@ -11,7 +11,7 @@ import { closeMenu, menu, menuHeading, menuItem, menuRule } from "../shared/menu
 import { inside, shortPath, slash } from "../shared/path";
 import { folderShown } from "../side/side";
 import type { Agent, DomainId, Session } from "../shared/types";
-import { AGENTS, agentChoice, agentMark, agentName, type Chosen, icon } from "./icons";
+import { AGENTS, agentChoice, agentMark, type Chosen, icon } from "./icons";
 import { openSession, openShell, startSession } from "./panes";
 import { openPicker } from "./picker";
 import { readable } from "./sessions";
@@ -34,8 +34,7 @@ const starting = { anchor: null as HTMLElement | null, chosen: { agent: "claude"
 function fitStarter() {
   const host = listedHosts().find((item) => item.name === $("starter-host").value);
   if (host) starting.chosen = { agent: "claude" };
-  const named = state.snapshot.agents.map((agent) => agent.name);
-  agentChoice($("starter-agent"), starting.chosen, (chosen) => ((starting.chosen = chosen), faceChoice()), undefined, host ? "claude" : undefined, named);
+  agentChoice($("starter-agent"), starting.chosen, (chosen) => ((starting.chosen = chosen), faceChoice()), undefined, host ? "claude" : undefined);
   faceChoice();
   $("starter-folder").value = host ? (host.folder ?? "~") : starting.folder;
   $("starter-folder").placeholder = host ? `Folder on ${host.name}, such as ~/project` : "Folder, such as ~/project";
@@ -52,15 +51,15 @@ export function offerFolders(sessions: Session[]) {
 }
 $("starter-host").addEventListener("change", fitStarter);
 
-/** Draws the choice of how the new session opens: as a chat, where its agent and machine allow one, or in a terminal, which an agent named in Settings has none of. */
+/** Draws the choice of how the new session opens: as a chat, where its agent and machine allow one, or in a terminal. */
 function faceChoice() {
   const { agent } = starting.chosen;
-  const can = { chat: readable(agent ?? undefined, $("starter-host").value || null), terminal: agent !== "acp" };
-  if (!can[starting.face]) starting.face = can.chat ? "chat" : "terminal";
+  const chats = readable(agent ?? undefined, $("starter-host").value || null);
+  if (!chats) starting.face = "terminal";
   const faces = (["chat", "terminal"] as const).map((face) => {
     const option = button(face === starting.face ? "on" : "", icon(face === "chat" ? "chat" : "shell"), face === "chat" ? "Start as a chat" : "Start in a terminal", () => ((starting.face = face), faceChoice()));
     option.setAttribute("aria-pressed", String(face === starting.face));
-    option.disabled = !can[face];
+    option.disabled = face === "chat" && !chats;
     return option;
   });
   $("starter-face").replaceChildren(...faces);
@@ -84,9 +83,7 @@ function open(anchor: HTMLElement | null, under: boolean, domain?: DomainId | nu
   const folders = offerFolders(sessions);
   starting.folder = at?.folder ?? last ?? folders[0] ?? "~";
   $("starter-name").value = "";
-  // An agent named in Settings is chosen by its name each time.
-  const used = last_agent === "acp" ? "claude" : (last_agent ?? "claude");
-  starting.chosen = { agent: choices.firstAgent === "last" ? used : (choices.firstAgent as Agent) };
+  starting.chosen = { agent: choices.firstAgent === "last" ? (last_agent ?? "claude") : (choices.firstAgent as Agent) };
   starting.face = choices.opensAs;
   // Where it runs: this machine, or a host, as the active pane is on one.
   const hosts = listedHosts();
@@ -143,8 +140,7 @@ $("starter").addEventListener("submit", (event) => {
   if (!folder) return toast("Enter a folder for the session.");
   const [domain, name, host] = [Number($("starter-domain").value), $("starter-name").value.trim() || null, $("starter-host").value || undefined];
   closeStarter();
-  const { agent, acp } = starting.chosen;
-  startSession(domain, folder, name, agent!, { host, acp, chat: starting.face === "chat" });
+  startSession(domain, folder, name, starting.chosen.agent!, { host, chat: starting.face === "chat" });
 });
 
 // It closes on a click outside it, though not on what opened it, whose own click closes it.
@@ -163,7 +159,7 @@ let adding: { anchor: HTMLElement; box: HTMLElement } | null = null; // The menu
  */
 export function newTabMenu(anchor: HTMLElement) {
   if (adding?.box.isConnected && adding.anchor === anchor) return closeMenu();
-  const { domains, sessions, agents, last_folder: last } = state.snapshot;
+  const { domains, sessions, last_folder: last } = state.snapshot;
   const front = state.active;
   // Beside a folder's files, what starts, starts in that folder, and the sessions it had before are offered again.
   const within = folderShown();
@@ -172,14 +168,13 @@ export function newTabMenu(anchor: HTMLElement) {
   const lies = (other: string | null) => Boolean(other) && inside(shortPath(slash(other!)), shortPath(folder));
   const past = within ? sessions.filter((session) => !session.host && lies(session.folder) && !panes.some((pane) => pane.key === sessionKey(session))).sort((a, b) => b.updated - a.updated).slice(0, PAST_MOST) : [];
   const domain = sessionByKey(front?.key)?.domains[0] ?? sessions.find((session) => session.folder === folder)?.domains[0] ?? state.focus ?? domains[0]?.id;
-  // On a host ADE starts only Claude Code; an agent named in Settings runs by its name.
-  const known = (Object.keys(AGENTS) as Agent[]).filter((agent) => agent !== "acp" && (!host || agent === "claude"));
-  const chosen: Chosen[] = [...known.map((agent) => ({ agent })), ...(host ? [] : agents.map(({ name }) => ({ agent: "acp" as const, acp: name })))];
-  const start = ({ agent, acp }: Chosen) => (domain === undefined ? toast(NO_DOMAIN) : startSession(domain, folder, null, agent!, { host, acp }));
+  // On a host ADE starts only Claude Code.
+  const known = (Object.keys(AGENTS) as Agent[]).filter((agent) => !host || agent === "claude");
+  const start = (agent: Agent) => (domain === undefined ? toast(NO_DOMAIN) : startSession(domain, folder, null, agent, { host }));
   const box = menu(anchor, [
     menuHeading(shortPath(slash(folder)) + (host ? ` on ${host}` : "")),
     menuItem("Shell", () => openShell(within ?? undefined), { mark: agentMark(undefined, host), hint: display(keyOf("new_shell")) }),
-    ...chosen.map((choice) => menuItem(agentName(choice), () => start(choice), { mark: agentMark(choice.agent!) })),
+    ...known.map((agent) => menuItem(AGENTS[agent], () => start(agent), { mark: agentMark(agent) })),
     menuRule(),
     // After the menu has closed and given the keys back, so they go to the starter.
     menuItem("New session…", () => setTimeout(() => openStarter(anchor, domain, { folder, host })), { mark: icon("add"), hint: display(keyOf("new_session")) }),

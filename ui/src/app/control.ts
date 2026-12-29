@@ -180,13 +180,13 @@ const TOOLS: Record<string, (args: any, caller: Pane | null) => Promise<Reply>> 
 
   session_start: async ({ prompt, agent: named, folder, name }, caller) => {
     const mine = sessionByKey(caller?.key);
-    const { agent, acp } = agentNamed(named ?? mine?.acp ?? caller?.agent ?? "claude");
-    const called = agentName({ agent, acp });
+    const agent = agentNamed(named ?? caller?.agent ?? "claude");
+    const called = AGENTS[agent];
     const where = folder ?? mine?.folder ?? caller?.folder;
     const domain = mine?.domains[0] ?? state.focus ?? state.snapshot.domains[0]?.id;
     if (!where || domain === undefined) throw new Error("Give `--folder`: nothing tells where the new session works");
     const before = new Set(panes);
-    await behind(() => startSession(domain, where, name ?? null, agent, { acp, chat: true }));
+    await behind(() => startSession(domain, where, name ?? null, agent, { chat: true }));
     const pane = panes.find((open) => !before.has(open)) as TermPane | undefined;
     // Its chat may still be on its way.
     if (pane) await showChat(pane, true);
@@ -222,7 +222,7 @@ const TOOLS: Record<string, (args: any, caller: Pane | null) => Promise<Reply>> 
     return { text: `${nameOf(pane)} · ${paneName(pane)}: ${stands}.`, done: mood !== "active", state: mood, session: pane.key };
   },
 
-  /** What was said in a chat, asked where ADE can read no record of its session, as of an agent named in Settings. */
+  /** What was said in a chat, asked where ADE can read no record of its session, as of one on a host. */
   session_read: async ({ session }) => {
     const pane = runs(session) as TermPane | undefined;
     if (!pane?.chat) throw new Error("ADE can read no record of that session, and has no chat open that holds it");
@@ -246,14 +246,12 @@ function runs(typed: string | SessionKey) {
   return found[0];
 }
 
-/** The agent called `name`: one ADE knows, or one named in Settings. */
-function agentNamed(name: string): { agent: Agent; acp?: string } {
-  const known = (Object.keys(AGENTS) as Agent[]).filter((agent) => agent !== "acp");
+/** The agent called `name`. */
+function agentNamed(name: string): Agent {
+  const known = Object.keys(AGENTS) as Agent[];
   const agent = known.find((agent) => agent === name);
-  if (agent) return { agent };
-  const named = state.snapshot.agents.map((agent) => agent.name);
-  if (named.includes(name)) return { agent: "acp", acp: name };
-  throw new Error(`No agent \`${name}\`; there are ${[...known, ...named].join(", ")}`);
+  if (agent) return agent;
+  throw new Error(`No agent \`${name}\`; there are ${known.join(", ")}`);
 }
 
 /** Whether the person is looking at `pane`. */
@@ -295,7 +293,7 @@ function kindOf(pane: Pane) {
   return `${agentOf(pane)} ${(pane as TermPane).runs === "chat" ? "chat" : "terminal"}`;
 }
 
-/** What the agent of `pane` is called: one named in Settings goes by its name there. */
+/** What the agent of `pane` is called. */
 const agentOf = (pane: Pane) => agentName(sessionByKey(pane.key) ?? pane) ?? "agent";
 
 function stateOf(pane: Pane) {

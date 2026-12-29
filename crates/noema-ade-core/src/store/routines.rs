@@ -15,7 +15,7 @@ use crate::{
 const KEPT_RUNS: i64 = 100;
 
 const ROUTINE: &str =
-    "SELECT id, name, agent, acp, domain, folder, prompt, schedule, paused FROM routine";
+    "SELECT id, name, agent, domain, folder, prompt, schedule, paused FROM routine";
 const RUN: &str = "SELECT id, due, started, ended, agent, session, keeper, outcome, note FROM run";
 
 impl Store {
@@ -51,19 +51,19 @@ impl Store {
                 self.assign(routine.domain, &session)?;
             }
         }
-        let Routine { id, name, agent, acp, domain, folder, prompt, schedule, paused } = routine;
-        let values = (name, agent.name(), acp, domain, folder, prompt, schedule, paused, now, id);
+        let Routine { id, name, agent, domain, folder, prompt, schedule, paused } = routine;
+        let values = (name, agent.name(), domain, folder, prompt, schedule, paused, now, id);
         if id == 0 {
             self.connection.execute(
-                "INSERT INTO routine (name, agent, acp, domain, folder, prompt, schedule, paused, since)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                (values.0, values.1, values.2, values.3, values.4, values.5, values.6, values.7, values.8),
+                "INSERT INTO routine (name, agent, domain, folder, prompt, schedule, paused, since)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                (values.0, values.1, values.2, values.3, values.4, values.5, values.6, values.7),
             )?;
             return Ok(self.connection.last_insert_rowid());
         }
         let changed = self.connection.execute(
-            "UPDATE routine SET name = ?1, agent = ?2, acp = ?3, domain = ?4, folder = ?5,
-                 prompt = ?6, schedule = ?7, paused = ?8, since = ?9 WHERE id = ?10",
+            "UPDATE routine SET name = ?1, agent = ?2, domain = ?3, folder = ?4,
+                 prompt = ?5, schedule = ?6, paused = ?7, since = ?8 WHERE id = ?9",
             values,
         )?;
         ensure!(changed == 1, "No routine {id}");
@@ -99,14 +99,14 @@ impl Store {
     /// Every routine, with when it last counted.
     pub fn timings(&self) -> Result<Vec<(Routine, Timing)>> {
         let mut statement = self.connection.prepare(
-            "SELECT routine.id, name, routine.agent, acp, domain, folder, prompt, schedule, paused,
+            "SELECT routine.id, name, routine.agent, domain, folder, prompt, schedule, paused,
                  since, (SELECT max(due) FROM run WHERE run.routine = routine.id), asked
              FROM routine ORDER BY routine.id",
         )?;
         let mut rows = statement.query([])?;
         let mut timings = Vec::new();
         while let Some(row) = rows.next()? {
-            let timing = Timing { since: row.get(9)?, last: row.get(10)?, asked: row.get(11)? };
+            let timing = Timing { since: row.get(8)?, last: row.get(9)?, asked: row.get(10)? };
             timings.push((routine(row)?, timing));
         }
         Ok(timings)
@@ -248,12 +248,11 @@ fn routine(row: &Row<'_>) -> Result<Routine> {
         id: row.get(0)?,
         name: row.get(1)?,
         agent: agent.parse()?,
-        acp: row.get(3)?,
-        domain: row.get(4)?,
-        folder: row.get(5)?,
-        prompt: row.get(6)?,
-        schedule: row.get(7)?,
-        paused: row.get(8)?,
+        domain: row.get(3)?,
+        folder: row.get(4)?,
+        prompt: row.get(5)?,
+        schedule: row.get(6)?,
+        paused: row.get(7)?,
     })
 }
 
@@ -293,7 +292,6 @@ mod tests {
             id: 0,
             name: "Journal".into(),
             agent: Agent::Claude,
-            acp: None,
             domain,
             folder: "~/notes".into(),
             prompt: "Review today".into(),

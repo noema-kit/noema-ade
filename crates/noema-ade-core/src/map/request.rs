@@ -3,7 +3,6 @@
 use serde::Deserialize;
 
 use crate::{
-    agent::acp::Named,
     host::{Host, Secret},
     model::{DomainId, SessionKey},
     routine::Routine,
@@ -101,10 +100,6 @@ pub enum Request {
     /// and its password with it.
     RemoveHost {
         name: String,
-    },
-    /// Keep these as the agents named in Settings, in place of those before.
-    SetAgents {
-        agents: Vec<Named>,
     },
     /// Keep a routine, a new one when its ID is 0. Its schedule counts from now.
     SaveRoutine {

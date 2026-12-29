@@ -55,8 +55,7 @@ The scripts beside them stand in for each agent in the suites, playing the kept 
 
 - `claude` answers the greeting as the agent did, says what it runs with and changes it when asked, waits where the agent was given an answer, and ends the turn when told to stop. Told of a plan, it first makes a task list, starts background work and offers a shell block to run; it tells how full its context is, stops background work and puts files back. On a host it keeps the session's record there.
 - `codex` starts, resumes or forks a thread, lists two models and no skills, and tells how full the context is.
-- `mcp` stands in for the three agents' `mcp add` and `mcp remove`, writing each one's settings as the agent does and refusing what it refuses.
-- `agy` speaks ACP: it opens a session that `agy` lists and adds the kept transcript to the conversation's. Run as `agy named`, it stands for an agent named in Settings, whose sessions nothing lists and which replays a session it loads, or fails to load one it kept nothing of.
+- `agy` speaks ACP: it opens a session that `agy` lists and adds the kept transcript to the conversation's.
 
 The task list, background work, sub-agents, context use, file rewind and forks were seen on Claude Code 2.1.333 and Codex 0.172.0 and are tested from their shapes, not from kept turns.
 

@@ -159,7 +159,6 @@ impl Ade {
         let folder = real(&folder::from_label(&routine.folder));
         let goes_on = map.session(&key).is_some_and(|session| {
             key.agent == routine.agent
-                && session.acp == routine.acp
                 && session.host.is_none()
                 && session.folder.as_deref().is_some_and(|at| real(at) == folder)
         });
@@ -424,7 +423,6 @@ fn first(routine: &Routine) -> pane::Start {
         folder: routine.folder.clone(),
         name: Some(routine.name.clone()),
         host: None,
-        acp: routine.acp.clone(),
         rows: SIZE.0,
         cols: SIZE.1,
         light: false,

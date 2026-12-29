@@ -211,14 +211,7 @@ impl Lister for Listing {
             // A session nobody typed in or named is empty, and Codex does not offer it.
             let title = names.get(&id).cloned().or(prompt)?;
             let key = SessionKey { agent: Agent::Codex, id };
-            Some(Session {
-                key,
-                title,
-                folder,
-                updated: unix_seconds(modified),
-                host: None,
-                acp: None,
-            })
+            Some(Session { key, title, folder, updated: unix_seconds(modified), host: None })
         });
         // A rollout being compressed is briefly there twice.
         Ok(latest(sessions))
@@ -576,7 +569,6 @@ mod tests {
             folder: Some(folder.path().into()),
             updated: 0,
             host: None,
-            acp: None,
         };
 
         let launch = Codex.open(&session)?;

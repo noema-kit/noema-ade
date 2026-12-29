@@ -436,7 +436,7 @@ fn read_session(transcript: &Path, id: &str, modified: SystemTime) -> Result<Ses
         })
         .unwrap_or_else(|| "Untitled".into());
     let key = SessionKey { agent: Agent::Claude, id: id.into() };
-    Ok(Session { key, title, folder, updated, host: None, acp: None })
+    Ok(Session { key, title, folder, updated, host: None })
 }
 
 #[cfg(test)]
@@ -714,7 +714,6 @@ mod tests {
             folder: Some(folder.path().into()),
             updated: 0,
             host: None,
-            acp: None,
         };
 
         let launch = Claude.open(&session)?;

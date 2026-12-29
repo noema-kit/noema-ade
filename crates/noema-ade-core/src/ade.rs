@@ -44,8 +44,7 @@ pub struct Ade {
     /// Set up when the machine's activity is first asked for.
     monitor: Mutex<Option<Monitor>>,
     /// The panes that run a session ADE keeps, each with its session: one
-    /// on a host, whose title there is read again when the pane closes, or
-    /// one of an agent named in Settings, which tells its title as it runs.
+    /// on a host, whose title there is read again when the pane closes.
     kept: Mutex<HashMap<PaneId, SessionKey>>,
     /// The hosts whose activity was asked for, each with its last reading.
     watched: Mutex<HashMap<String, Arc<Mutex<host::monitor::Watch>>>>,
@@ -571,22 +570,18 @@ impl Ade {
         keeper: Option<String>,
         reply: &mut pane::Reply,
     ) -> Result<()> {
-        // A session ADE keeps itself takes the title its host or agent gives it.
-        let (launch, titled) = {
+        // A session on a host is one ADE keeps itself.
+        let (launch, kept_here) = {
             let map = self.map.lock();
             let session = map.session(session).context("That session is no longer listed")?;
             let folder = session.folder.as_deref().unwrap_or(Path::new("/"));
-            match (&session.host, &session.acp) {
-                (Some(name), _) => {
-                    let command = claude::chat_on_host(claude::resume_args(&session.key.id));
-                    let folder = folder.to_str().unwrap_or("~");
-                    (host::chatting(&map.host(name)?, folder, &command)?, true)
-                }
-                (None, Some(name)) => (map.named(name)?.launch(folder)?, true),
-                (None, None) => {
-                    let behaviour = session.key.agent.behaviour();
-                    (behaviour.as_chat(behaviour.open(session)?), false)
-                }
+            if let Some(name) = &session.host {
+                let command = claude::chat_on_host(claude::resume_args(&session.key.id));
+                let folder = folder.to_str().unwrap_or("~");
+                (host::chatting(&map.host(name)?, folder, &command)?, true)
+            } else {
+                let behaviour = session.key.agent.behaviour();
+                (behaviour.as_chat(behaviour.open(session)?), false)
             }
         };
         let mut driver = session.agent.behaviour().driver(Some(&session.id), &launch.folder);
@@ -597,15 +592,7 @@ impl Ade {
         let found = self.found(keeper, size.0, size.1, reply)?;
         if found == Found::Here {
             // What the agent replied to before is told again, and answers to it are not.
-            // Rows that are not the record's are left to it, which tells them too.
-            let retells = driver.retells();
-            reply.events = reply.data.take().map(|kept| {
-                let told = driver.found(&kept).into_iter();
-                told.filter(|event| {
-                    retells || !matches!(event, chat::Event::Item(_) | chat::Event::More { .. })
-                })
-                .collect()
-            });
+            reply.events = reply.data.take().map(|kept| driver.found(&kept));
         } else if kept {
             // One gone has nothing left to do, and one another ADE holds runs there.
             return Ok(());
@@ -619,7 +606,7 @@ impl Ade {
         if found == Found::Here {
             self.take_over(session, pane, taking, reply)?;
         }
-        if titled {
+        if kept_here {
             self.kept.lock().insert(pane, session.clone());
         } else {
             self.programs.lock().insert(pane, launch.program);
@@ -629,23 +616,14 @@ impl Ade {
 
     /// Starts a new session in a new pane, as [`pane::Request::Start`] asks.
     fn start(&self, start: pane::Start, reply: &mut pane::Reply) -> Result<()> {
-        let pane::Start { domain, agent, folder, name, host, acp, rows, cols, light, chat, fork } =
+        let pane::Start { domain, agent, folder, name, host, rows, cols, light, chat, fork } =
             start;
         let (mut plan, host) = {
             let mut map = self.map.lock();
             let host = host.map(|name| map.host(&name)).transpose()?;
-            let plan = map.plan_start(
-                domain,
-                agent,
-                &folder,
-                name.as_deref(),
-                host.as_ref(),
-                acp.as_deref(),
-            )?;
+            let plan = map.plan_start(domain, agent, &folder, name.as_deref(), host.as_ref())?;
             (plan, host)
         };
-        // An agent named in Settings speaks only as a chat.
-        let chat = chat || agent == Agent::Acp;
         let kind = if chat { Kind::Chat } else { Kind::Agent };
         let driver = if chat {
             plan.launch = match &host {
@@ -673,13 +651,13 @@ impl Ade {
         let (pane, keeper) =
             self.panes.open(&plan.launch, login_environment(), rows, cols, kind)?;
         if let Some(driver) = driver {
-            if host.is_none() && agent != Agent::Acp {
+            if host.is_none() {
                 self.programs.lock().insert(pane, plan.launch.program.clone());
             }
             self.greet(pane, driver)?;
         }
         let key = plan.key.clone();
-        if host.is_some() || agent == Agent::Acp {
+        if host.is_some() {
             self.kept.lock().insert(pane, key.clone());
         }
         let recorded = self.map.lock().record_start(domain, plan, pane, name.as_deref());
@@ -710,7 +688,7 @@ impl Ade {
         if exited {
             self.running.lock().remove(&pane);
         }
-        let (events, back, started, titled) = {
+        let (events, back, started) = {
             let mut chats = self.chats.lock();
             let Some(driver) = chats.get_mut(&pane) else {
                 reply.data = Some(data);
@@ -719,7 +697,7 @@ impl Ade {
             let (events, back) = driver.take(&data);
             // An agent that ended says why in words of its own.
             reply.note = exited.then(|| driver.said()).flatten();
-            (events, back, driver.started(), driver.titled())
+            (events, back, driver.started())
         };
         // What the agent told is taken already, so it goes back whatever follows.
         reply.events = Some(self.overhear(pane, events, exited));
@@ -742,12 +720,6 @@ impl Ade {
                     known.clone_from(key);
                 }
             }
-        }
-        // A session ADE keeps takes the title its agent gives it, unless that is empty.
-        if let Some(title) = titled
-            && let Some(key) = self.kept.lock().get(&pane).cloned()
-        {
-            let _ = self.map.lock().retitle(&key, &title, false);
         }
         Ok(())
     }

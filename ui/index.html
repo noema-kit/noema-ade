@@ -418,15 +418,6 @@
         <button type="button" data-page="hosts">
           <svg viewBox="0 0 16 16"><rect x="2" y="2.8" width="12" height="4.4" rx="1.4"/><rect x="2" y="8.8" width="12" height="4.4" rx="1.4"/><path d="M4.6 5h.1M4.6 11h.1"/></svg>Hosts
         </button>
-        <button type="button" data-page="agents">
-          <svg viewBox="0 0 16 16"><path d="M3 4.5h10a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H8.5L5.5 14v-2.5H3a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z"/></svg>Agents
-        </button>
-        <button type="button" data-page="servers">
-          <svg viewBox="0 0 16 16"><path d="M6 2v3M10 2v3M4.5 5h7v2.5a3.5 3.5 0 0 1-7 0zM8 11v3"/></svg>MCP
-        </button>
-        <button type="button" data-page="skills">
-          <svg viewBox="0 0 16 16"><path d="M8 2l1.6 3.5L13 6l-2.5 2.4.6 3.6L8 10.3 4.9 12l.6-3.6L3 6l3.4-.5z"/></svg>Skills
-        </button>
         <button type="button" data-page="usage">
           <svg viewBox="0 0 16 16"><path d="M2.5 13.5h11M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Usage
         </button>
@@ -616,61 +607,6 @@
             <div class="actions">
               <button id="host-save" type="button" class="primary">Save</button>
               <button id="host-cancel" type="button">Cancel</button>
-            </div>
-          </fieldset>
-        </section>
-
-        <section data-page="agents" aria-label="Agents" hidden>
-          <ul id="agents-table" class="hosts"></ul>
-          <p id="agents-none" class="note">Agents that speak ACP, run as chats.</p>
-          <div class="actions">
-            <button id="agent-new" type="button">Add agent</button>
-          </div>
-          <fieldset id="agent-form" hidden>
-            <h4 id="agent-form-title"></h4>
-            <label>Name<input id="agent-name" placeholder="OpenCode" autocomplete="off" spellcheck="false"></label>
-            <label>Command<input id="agent-command" placeholder="opencode acp" autocomplete="off" spellcheck="false"></label>
-            <div class="actions">
-              <button id="agent-save" type="button" class="primary">Save</button>
-              <button id="agent-cancel" type="button">Cancel</button>
-            </div>
-          </fieldset>
-        </section>
-
-        <section data-page="servers" aria-label="MCP" hidden>
-          <ul id="servers-table" class="installed" hidden></ul>
-          <p id="servers-none" class="note">No agent has an MCP server yet.</p>
-          <div class="actions">
-            <button id="server-new" type="button">Add server</button>
-          </div>
-          <fieldset id="server-form" hidden>
-            <h4>New server</h4>
-            <label>Name<input id="server-name" placeholder="docs" autocomplete="off" spellcheck="false"></label>
-            <label>Runs<input id="server-run" placeholder="A command, or https://…" autocomplete="off" spellcheck="false"></label>
-            <div class="actions">
-              <button id="server-save" type="button" class="primary">Save</button>
-              <button id="server-cancel" type="button">Cancel</button>
-            </div>
-          </fieldset>
-        </section>
-
-        <section data-page="skills" aria-label="Skills" hidden>
-          <ul id="skills-table" class="installed" hidden></ul>
-          <p id="skills-none" class="note">No skill is installed yet.</p>
-          <details id="skills-given" hidden>
-            <summary id="skills-given-count"></summary>
-            <ul id="skills-given-table" class="installed"></ul>
-          </details>
-          <div class="actions">
-            <button id="skill-new" type="button">Add skill</button>
-          </div>
-          <fieldset id="skill-form" hidden>
-            <h4>New skill</h4>
-            <label for="skill-folder">Folder</label>
-            <span class="chooses"><input id="skill-folder" placeholder="A folder that holds SKILL.md" autocomplete="off" spellcheck="false"><button id="skill-choose" type="button" title="Choose a folder" aria-label="Choose a folder"><svg viewBox="0 0 16 16"><path d="M2 4.6c0-.6.4-1.1 1-1.1h3.2l1.5 1.6H13c.6 0 1 .4 1 1v6.3c0 .6-.4 1.1-1 1.1H3c-.6 0-1-.5-1-1.1z"/></svg></button></span>
-            <div class="actions">
-              <button id="skill-save" type="button" class="primary">Save</button>
-              <button id="skill-cancel" type="button">Cancel</button>
             </div>
           </fieldset>
         </section>

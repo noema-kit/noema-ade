@@ -167,9 +167,8 @@ export function openRoutine(routine?: Routine) {
   const { domains, sessions, last_folder: last, last_agent } = state.snapshot;
   if (!domains.length) return toast("Add a domain first: double-click the map.");
   const byName = [...domains].sort((a, b) => a.name.localeCompare(b.name));
-  const agent = last_agent && last_agent !== "acp" ? last_agent : "claude";
-  editing = routine ?? { id: 0, name: "", agent, domain: state.focus ?? byName[0].id, folder: last ?? "~", prompt: "", schedule: "0 9 * * *", paused: false };
-  chosen = { agent: editing.agent, acp: editing.acp ?? undefined };
+  editing = routine ?? { id: 0, name: "", agent: last_agent ?? "claude", domain: state.focus ?? byName[0].id, folder: last ?? "~", prompt: "", schedule: "0 9 * * *", paused: false };
+  chosen = { agent: editing.agent };
   $("routine-name").value = editing.name;
   $("routine-domain").replaceChildren(...byName.map(({ id, name }) => el("option", { value: String(id), textContent: name })));
   $("routine-domain").value = String(editing.domain);
@@ -199,8 +198,7 @@ export function renderRoutine() {
   const kept = state.snapshot.routines.find((routine) => routine.id === editing!.id);
   if (editing.id && !kept) return closeRoutine();
   if (kept) editing = kept;
-  const named = state.snapshot.agents.map((agent) => agent.name);
-  agentChoice($("routine-agent"), chosen, (choice) => (chosen = choice), undefined, undefined, named);
+  agentChoice($("routine-agent"), chosen, (choice) => (chosen = choice));
   $("routine-title").textContent = editing.id ? editing.name : "New routine";
   for (const id of ["routine-delete", "routine-pause", "routine-run"]) $(id).hidden = !editing.id;
   $("routine-pause").textContent = editing.paused ? "Resume" : "Pause";
@@ -343,7 +341,6 @@ $("routine").addEventListener("submit", async (event) => {
     id: editing.id,
     name: $("routine-name").value,
     agent: chosen.agent,
-    acp: chosen.acp ?? null,
     domain: Number($("routine-domain").value),
     folder: $("routine-folder").value,
     prompt: $("routine-prompt").value,

@@ -186,9 +186,6 @@ pub struct Start {
     /// The host to start it on, over SSH, where `folder` then is.
     #[serde(default)]
     pub host: Option<String>,
-    /// For an agent named in Settings, its name. Such a session runs as a chat.
-    #[serde(default)]
-    pub acp: Option<String>,
     pub rows: u16,
     pub cols: u16,
     #[serde(default)]

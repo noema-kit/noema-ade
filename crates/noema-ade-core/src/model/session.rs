@@ -30,16 +30,13 @@ pub struct Session {
     /// itself keeps what it knows of such a session, as it cannot read the
     /// host's records as it reads this machine's.
     pub host: Option<String>,
-    /// The agent named in Settings that runs it, for an agent that speaks
-    /// ACP. ADE keeps what it knows of such a session too.
-    pub acp: Option<String>,
 }
 
 impl Session {
     /// Whether ADE keeps what it knows of the session itself.
     #[must_use]
     pub fn kept(&self) -> bool {
-        self.host.is_some() || self.acp.is_some()
+        self.host.is_some()
     }
 }
 

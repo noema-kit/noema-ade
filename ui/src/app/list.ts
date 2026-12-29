@@ -1,7 +1,6 @@
 // The session list: the open sessions, then every domain as a folder holding
 // its subdomains and then its own sessions, most recent first.
 
-import { drawAgents } from "../settings/agents";
 import { drawHosts, openConnect } from "../settings/hosts";
 import { openSettings } from "../settings/settings";
 import { $, button, type Child, el, fillRows, indent, keep, type Row, targetOf, type Wanted } from "../shared/dom";
@@ -204,7 +203,6 @@ function domainRows(tree: ReturnType<typeof treeOf>, domain: Domain, depth: numb
   return [row, ...(revealing.has(path) ? held.map(entering) : held)];
 }
 
-let agentsDrawn = ""; // The agents Settings › Agents last drew.
 
 /** What a row shows of an open pane: its session, or for a shell its name and folder. */
 const paneShown = (pane: Pane): Listed => sessionByKey(pane.key) ?? { title: paneName(pane), folder: pane.folder, domains: [] };
@@ -223,9 +221,6 @@ export function renderList() {
   const rows = tree.roots.flatMap((root) => domainRows(tree, root, 0, `${root.id}`));
   drawHosts(state.snapshot.hosts);
   drawRoutines();
-  // Settings › Agents is drawn again only when what it lists changed.
-  const agents = JSON.stringify(state.snapshot.agents);
-  if (agents !== agentsDrawn) drawAgents(JSON.parse((agentsDrawn = agents)));
 
   // A domain folded or unfolded has its row made again, so the keyboard moves to the row drawn in its place.
   const held = document.activeElement?.closest?.<HTMLElement>("#tree .node")?.dataset.path;

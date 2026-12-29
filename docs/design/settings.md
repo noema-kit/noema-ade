@@ -8,9 +8,6 @@ Settings open with ⌘, or from the foot of the list, which shows your name and 
 | Profile | Your name and picture, lifetime figures and a year of token activity, as Codex's profile shows them |
 | Appearance | Theme, colour mode (light, dark or follow the system), interface font, and the size and width of a chat's text |
 | Terminal | Font, size and line height, with a preview |
-| Agents | The agents that speak ACP, each a name and the command that runs it, added, edited and deleted here |
-| MCP | The MCP servers the agents have in their own settings, in one table: a row for each server and a column for each agent, whose switch installs it there or removes it by the agent's own command. A dim switch is one the agent's settings turn off. **Add server** takes a name and a command or an address, for every agent. A removal asks first only where it loses settings the agent keeps for the server |
-| Skills | The skills in the agents' own folders, in the same table: a switch installs one for an agent by a link to its one copy, or removes it. **Add skill** takes a folder that holds a `SKILL.md`, for every agent. A skill's name opens it in the editor. Those that come with the agents, built in or from a plugin, fold under the table, marked and not switched |
 | Shortcuts | Every keyboard shortcut. Click a key, then press the new one. A key in use is refused, and Reset puts one back. |
 | Hosts | Every host, with where it is, whether it comes from your `ssh` config and whether a password is kept. Each row connects, tests, edits and deletes or hides, and its menu holds the rest. The page explains nothing at length: a label and a placeholder say what a field takes |
 | Usage | Overview: each agent's plan limits. Analytics: the tokens the agents used on this machine |

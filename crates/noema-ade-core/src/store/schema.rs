@@ -38,7 +38,6 @@ const MIGRATIONS: [&str; 4] = [
          id       INTEGER PRIMARY KEY AUTOINCREMENT,
          name     TEXT NOT NULL,
          agent    TEXT NOT NULL,
-         acp      TEXT,
          domain   INTEGER NOT NULL REFERENCES domain (id) ON DELETE CASCADE,
          folder   TEXT NOT NULL,
          prompt   TEXT NOT NULL,

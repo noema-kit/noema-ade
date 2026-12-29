@@ -13,7 +13,7 @@ use std::{
     time::SystemTime,
 };
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use uuid::Uuid;
 
 pub use self::{
@@ -21,7 +21,7 @@ pub use self::{
     snapshot::{DomainView, MissingSession, RoutineView, SessionView, Snapshot},
 };
 use crate::{
-    agent::{self, Agent, Homes, Launch, acp, claude},
+    agent::{self, Agent, Homes, Launch, claude},
     host::{self, Host, Secret, secret},
     model::{DomainId, Session, SessionKey, folder, session::unix_seconds},
     pane::PaneId,
@@ -51,8 +51,6 @@ struct Started {
     name: Option<String>,
     /// How to recognise it, for an agent that chooses the ID itself.
     unknown: Option<Unknown>,
-    /// The agent named in Settings that runs it, which tells its ID.
-    acp: Option<String>,
 }
 
 impl From<KeptSession> for Session {
@@ -63,7 +61,6 @@ impl From<KeptSession> for Session {
             folder: Some(kept.folder.into()),
             updated: kept.updated,
             host: kept.host,
-            acp: kept.acp,
         }
     }
 }
@@ -90,8 +87,6 @@ pub struct Plan {
     unknown: Option<Unknown>,
     /// For a session on a host: the host's name, and the folder there.
     remote: Option<(String, String)>,
-    /// For a session of an agent named in Settings: its name.
-    acp: Option<String>,
 }
 
 impl Plan {
@@ -177,7 +172,6 @@ impl Map {
                 }
                 self.store.remove_host(&name)?;
             }
-            Request::SetAgents { agents } => self.store.set_named_agents(&acp::clean(agents)?)?,
             Request::SaveRoutine { routine } => drop(self.store.save_routine(routine, now())?),
             Request::RemoveRoutine { routine } => self.store.remove_routine(routine)?,
             Request::PauseRoutine { routine, paused } => {
@@ -283,7 +277,7 @@ impl Map {
 
     /// Plans a new session with `agent` on `domain`, in `folder` and under
     /// `name` if one is given: on this machine, or on `host`, where `folder`
-    /// then is. An agent named in Settings is named by `acp`. Nothing is
+    /// then is. Nothing is
     /// recorded until it is running.
     pub fn plan_start(
         &mut self,
@@ -292,7 +286,6 @@ impl Map {
         folder: &str,
         name: Option<&str>,
         host: Option<&Host>,
-        acp: Option<&str>,
     ) -> Result<Plan> {
         self.store.require(domain)?;
         let id = Uuid::new_v4().to_string();
@@ -308,23 +301,14 @@ impl Map {
             let launch = host::running(host, &folder, &command)?;
             let remote = Some((host.name.clone(), folder));
             let key = SessionKey { agent, id };
-            return Ok(Plan { key, launch, unknown: None, remote, acp: None });
+            return Ok(Plan { key, launch, unknown: None, remote });
         }
         let folder = folder::from_label(folder);
-        if agent == Agent::Acp {
-            // It tells the session's ID once it has opened the session.
-            let named = self.named(acp.context("Choose an agent named in Settings")?)?;
-            let launch = named.launch(&folder)?;
-            let canonical = fs::canonicalize(&folder).unwrap_or(folder);
-            let unknown = Some(Unknown { folder: canonical, listed: HashSet::new() });
-            let key = SessionKey { agent, id: format!("{STAND_IN}{id}") };
-            return Ok(Plan { key, launch, unknown, remote: None, acp: Some(named.name) });
-        }
         let behaviour = agent.behaviour();
         let launch = behaviour.start(&id, &folder, name)?;
         if behaviour.takes_id() {
             let key = SessionKey { agent, id };
-            return Ok(Plan { key, launch, unknown: None, remote: None, acp: None });
+            return Ok(Plan { key, launch, unknown: None, remote: None });
         }
         let canonical = fs::canonicalize(&folder).unwrap_or_else(|_| folder.clone());
         // A session is known by being the first new one in its folder, so a
@@ -345,13 +329,7 @@ impl Map {
         };
         // A stand-in until the agent has chosen the ID.
         let key = SessionKey { agent, id: format!("{STAND_IN}{id}") };
-        Ok(Plan { key, launch, unknown: Some(unknown), remote: None, acp: None })
-    }
-
-    /// The agent named `name` in Settings.
-    pub fn named(&self, name: &str) -> Result<acp::Named> {
-        let named = self.store.named_agents()?.into_iter().find(|named| named.name == name);
-        named.with_context(|| format!("Settings names no agent called {name}"))
+        Ok(Plan { key, launch, unknown: Some(unknown), remote: None })
     }
 
     /// Assigns the session now running in `pane` to `domain`, so it shows there
@@ -363,7 +341,7 @@ impl Map {
         pane: PaneId,
         name: Option<&str>,
     ) -> Result<()> {
-        let Plan { key, launch, unknown, remote, acp } = plan;
+        let Plan { key, launch, unknown, remote } = plan;
         self.store.assign(domain, &key)?;
         self.store.set_last_agent(key.agent)?;
         let name = name.and_then(agent::clean_title);
@@ -371,8 +349,7 @@ impl Map {
         if let Some((host, folder)) = remote {
             // ADE keeps what it knows of a session on a host, as nothing here lists it.
             let host = Some(host);
-            let kept =
-                KeptSession { key, host, acp: None, title, folder, updated: now(), named: false };
+            let kept = KeptSession { key, host, title, folder, updated: now(), named: false };
             self.store.keep_session(kept.clone())?;
             self.sessions.insert(0, kept.into());
             return Ok(());
@@ -384,10 +361,9 @@ impl Map {
             folder: Some(launch.folder),
             updated: now(),
             host: None,
-            acp: acp.clone(),
         };
         self.sessions.insert(0, session);
-        self.started.push(Started { pane, key, name, unknown, acp });
+        self.started.push(Started { pane, key, name, unknown });
         self.keep_started()
     }
 
@@ -397,7 +373,9 @@ impl Map {
         let Some(started) = self.started.iter_mut().find(|started| started.pane == pane) else {
             return Ok(None);
         };
-        let Some(unknown) = started.unknown.take() else { return Ok(None) };
+        if started.unknown.take().is_none() {
+            return Ok(None);
+        }
         let found = SessionKey { agent: started.key.agent, id: id.to_owned() };
         self.store.rekey(&started.key, &found)?;
         for session in self.sessions.iter_mut().filter(|session| session.key == started.key) {
@@ -405,21 +383,6 @@ impl Map {
         }
         self.replaced.push((started.key.clone(), found.clone()));
         started.key = found.clone();
-        // An agent named in Settings lists nothing, so ADE keeps the session itself.
-        if let Some(acp) = started.acp.clone() {
-            let kept = KeptSession {
-                key: found.clone(),
-                host: None,
-                acp: Some(acp),
-                title: started.name.clone().unwrap_or_else(|| "New session".into()),
-                folder: unknown.folder.display().to_string(),
-                updated: now(),
-                named: started.name.is_some(),
-            };
-            self.store.keep_session(kept)?;
-            self.started.retain(|started| started.pane != pane);
-            self.refresh()?;
-        }
         self.keep_started()?;
         Ok(Some(found))
     }
@@ -706,7 +669,7 @@ mod tests {
         let top = map.add_domain("Top", None)?;
         let work = folder.path().to_str().context("folder name")?;
 
-        let plan = map.plan_start(top, Agent::Claude, work, None, None, None)?;
+        let plan = map.plan_start(top, Agent::Claude, work, None, None)?;
         let (key, args) = (plan.key.clone(), plan.launch.args.clone());
         map.record_start(top, plan, PANE, None)?;
         let snapshot = snapshot(&map)?;
@@ -722,8 +685,8 @@ mod tests {
         assert_eq!(snapshot["missing"], json!([]));
         assert_eq!(snapshot["last_folder"], json!(folder::label(folder.path())));
         assert_eq!(snapshot["last_agent"], "claude");
-        assert!(map.plan_start(DomainId::new(9), Agent::Claude, work, None, None, None).is_err());
-        assert!(map.plan_start(top, Agent::Claude, "/no/such/folder", None, None, None).is_err());
+        assert!(map.plan_start(DomainId::new(9), Agent::Claude, work, None, None).is_err());
+        assert!(map.plan_start(top, Agent::Claude, "/no/such/folder", None, None).is_err());
         Ok(())
     }
 
@@ -733,10 +696,10 @@ mod tests {
         let mut map = map(folder.path())?;
         let top = map.add_domain("Top", None)?;
         let work = folder.path().to_str().context("folder name")?;
-        let plan = map.plan_start(top, Agent::Claude, work, None, None, None)?;
+        let plan = map.plan_start(top, Agent::Claude, work, None, None)?;
         let used = plan.key.clone();
         map.record_start(top, plan, PaneId::new(1), None)?;
-        let plan = map.plan_start(top, Agent::Claude, work, None, None, None)?;
+        let plan = map.plan_start(top, Agent::Claude, work, None, None)?;
         let unused = plan.key.clone();
         map.record_start(top, plan, PaneId::new(2), None)?;
         let line = json!({ "type": "ai-title", "aiTitle": "Used", "cwd": work });
@@ -772,7 +735,7 @@ mod tests {
         assert_eq!(named["title"], "Named");
         let top = map.add_domain("Top", None)?;
         let work = folder.path().to_str().context("folder name")?;
-        let plan = map.plan_start(top, Agent::Claude, work, None, None, None)?;
+        let plan = map.plan_start(top, Agent::Claude, work, None, None)?;
         let unstored = plan.key.clone();
         map.record_start(top, plan, PANE, None)?;
         let args = json!({ "session": unstored, "title": "Before its prompt" });
@@ -826,7 +789,6 @@ mod tests {
             work.to_str().context("folder name")?,
             Some("Named"),
             None,
-            None,
         )?;
         let given = plan.key.clone();
         assert!(plan.launch.args == ["--approve-for-me"] && given.id.starts_with(STAND_IN));
@@ -855,14 +817,14 @@ mod tests {
         let top = map.add_domain("Top", None)?;
         let work = fs::canonicalize(folder.path())?;
         let work = work.to_str().context("folder name")?;
-        let plan = map.plan_start(top, Agent::Codex, work, None, None, None)?;
+        let plan = map.plan_start(top, Agent::Codex, work, None, None)?;
         map.record_start(top, plan, PANE, None)?;
 
-        let refused = map.plan_start(top, Agent::Codex, work, None, None, None);
+        let refused = map.plan_start(top, Agent::Codex, work, None, None);
 
         assert!(refused.is_err_and(|error| error.to_string().contains("first prompt")));
-        assert!(map.plan_start(top, Agent::Antigravity, work, None, None, None).is_ok());
-        assert!(map.plan_start(top, Agent::Claude, work, None, None, None).is_ok());
+        assert!(map.plan_start(top, Agent::Antigravity, work, None, None).is_ok());
+        assert!(map.plan_start(top, Agent::Claude, work, None, None).is_ok());
         Ok(())
     }
 
@@ -892,12 +854,11 @@ mod tests {
             work.to_str().context("folder name")?,
             None,
             None,
-            None,
         )?;
         earlier.record_start(top, plan, PANE, None)?;
         earlier.identify(PANE, "019ad5e2-0000-7000-8000-000000000000")?;
         let folder_name = work.to_str().context("folder name")?;
-        let plan = earlier.plan_start(top, Agent::Claude, folder_name, None, None, None)?;
+        let plan = earlier.plan_start(top, Agent::Claude, folder_name, None, None)?;
         earlier.record_start(top, plan, PaneId::new(8), None)?;
         earlier.store.assign(top, &SessionKey { agent: Agent::Claude, id: LISTED.into() })?;
         drop(earlier);
@@ -956,9 +917,8 @@ mod tests {
         let host = Host { name: "lab".into(), address: "me@lab".into(), ..Host::default() };
 
         // Only Claude Code takes the ID ADE chooses, which is all ADE can follow there.
-        assert!(map.plan_start(top, Agent::Codex, "~/work", None, Some(&host), None).is_err());
-        let plan =
-            map.plan_start(top, Agent::Claude, "~/work", Some("Kernel"), Some(&host), None)?;
+        assert!(map.plan_start(top, Agent::Codex, "~/work", None, Some(&host)).is_err());
+        let plan = map.plan_start(top, Agent::Claude, "~/work", Some("Kernel"), Some(&host))?;
         assert!(plan.launch.args.iter().any(|arg| arg == "me@lab"));
         let key = plan.key.clone();
         map.record_start(top, plan, PANE, Some("Kernel"))?;
@@ -984,40 +944,6 @@ mod tests {
 
         let after = map.handle(Request::Unassign { domain: top, session: key.clone() })?;
         assert!(after.sessions.iter().all(|session| session.key != key));
-        assert!(map.store.kept_sessions()?.is_empty());
-        Ok(())
-    }
-
-    #[test]
-    fn a_session_of_an_agent_named_in_settings_is_kept_by_deck_once_the_agent_tells_its_id()
-    -> Result<()> {
-        let folder = tempfile::tempdir()?;
-        let mut map = map(folder.path())?;
-        let top = map.add_domain("Tools", None)?;
-        let work = folder.path().to_str().context("folder name")?;
-        assert!(map.plan_start(top, Agent::Acp, work, None, None, Some("OpenCode")).is_err());
-        let named = json!([{ "name": " OpenCode ", "command": "opencode acp" }]);
-        let snapshot = ask(&mut map, "set_agents", json!({ "agents": named }))?;
-        assert_eq!(snapshot["agents"], json!([{ "name": "OpenCode", "command": "opencode acp" }]));
-
-        let plan = map.plan_start(top, Agent::Acp, work, None, None, Some("OpenCode"))?;
-        assert_eq!(plan.launch.args, ["-c", "opencode acp"]);
-        let given = plan.key.clone();
-        map.record_start(top, plan, PANE, None)?;
-        let key = map.identify(PANE, "ses_1")?.context("no ID taken")?;
-        assert_eq!((key.agent, key.id.as_str()), (Agent::Acp, "ses_1"));
-        // It stays when its pane closes, takes the title its agent gives, and goes with its last domain.
-        map.settle(PANE)?;
-        map.retitle(&key, "Fix the build", false)?;
-        let snapshot = map.snapshot()?;
-        let kept =
-            snapshot.sessions.iter().find(|session| session.key == key).context("not listed")?;
-        assert_eq!((kept.title.as_str(), kept.acp.as_deref()), ("Fix the build", Some("OpenCode")));
-        assert_eq!(
-            (kept.domains.as_slice(), snapshot.replaced.as_slice()),
-            (&[top][..], &[(given, key.clone())][..])
-        );
-        map.handle(Request::Unassign { domain: top, session: key })?;
         assert!(map.store.kept_sessions()?.is_empty());
         Ok(())
     }

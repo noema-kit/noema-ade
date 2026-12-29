@@ -32,7 +32,7 @@ Before a pane opens on the host, the core opens the shared connection this way, 
 
 ## Sessions
 
-ADE cannot read a host's records as it reads this machine's, so it starts there only Claude Code, with `--session-id`, and keeps the session's host, folder, title and last use in the store, beside the sessions of agents named in Settings, under the setting's old name, `remote_sessions`. The map lists these beside the agents' own, and lets one go when it leaves its last domain. Opening one runs `claude --resume` on its host. When its pane opens and when it closes, a script reads the `custom-title` and `ai-title` records of its transcript there, and ADE takes that title unless the person named the session in ADE.
+ADE cannot read a host's records as it reads this machine's, so it starts there only Claude Code, with `--session-id`, and keeps the session's host, folder, title and last use in the store, as `remote_sessions`. The map lists these beside the agents' own, and lets one go when it leaves its last domain. Opening one runs `claude --resume` on its host. When its pane opens and when it closes, a script reads the `custom-title` and `ai-title` records of its transcript there, and ADE takes that title unless the person named the session in ADE.
 
 ## Readings
 

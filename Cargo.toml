@@ -42,7 +42,6 @@ rusqlite = { version = "0.39", features = ["bundled"] }
 zstd = { version = "0.13", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
-shell-words = "1"
 sysinfo = { version = "0.40", default-features = false, features = ["disk", "gpu", "network", "system"] }
 tauri = "2"
 tauri-build = "2"
@@ -51,7 +50,6 @@ mac-notification-sys = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
 ttf-parser = "0.25"
 tempfile = "3"
-toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
 uuid = { version = "1", features = ["v4"] }
 
 # Listing sessions scans megabytes of transcripts, which an unoptimised build

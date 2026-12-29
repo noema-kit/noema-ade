@@ -1,7 +1,6 @@
 // What a pane's program asks of ADE: the pages it serves, and `noema-ade` in a pane.
 
 import { serverIn, showPane } from "../../app/panes";
-import { run as ask } from "../../app/snapshot";
 import { panes, screenText, state, type TermPane } from "../../main";
 import { $ } from "../../shared/dom";
 import { before, expect, test, until } from "../harness";
@@ -162,8 +161,7 @@ test("`noema-ade` in a pane opens a shell behind the pane in front and types int
   await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
 });
 
-test("`noema-ade session start` starts a session of any agent, one named in Settings among them, and tells the ID the agent chose, by which it is waited on and read", async () => {
-  await ask("set_agents", { agents: [{ name: "Stand", command: '"$(dirname "$NOEMA_ADE_ANTIGRAVITY")/chat/agy" named' }] });
+test("`noema-ade session start` starts a session of any agent, and tells the ID the agent chose, by which it is waited on and read", async () => {
   newShell();
   await until("a shell", () => panes.at(-1)?.id != null);
   const pane = newest();
@@ -172,8 +170,8 @@ test("`noema-ade session start` starts a session of any agent, one named in Sett
   await until("the shell's prompt", () => said().includes("$"));
   typeIn(pane.term.textarea!, `noema-ade session start --agent rockets Hello; echo "refused $?"\r`);
   await until("the refusal", () => /refused \d/.test(said()));
-  expect(flat().includes("No agent `rockets`; there are claude, codex, antigravity, Stand") && said().includes("refused 1"), `an agent that is not there said:\n${said()}`);
-  for (const [agent, called] of [["codex", "Codex"], ["antigravity", "Antigravity"], ["Stand", "Stand"]]) {
+  expect(flat().includes("No agent `rockets`; there are claude, codex, antigravity") && said().includes("refused 1"), `an agent that is not there said:\n${said()}`);
+  for (const [agent, called] of [["codex", "Codex"], ["antigravity", "Antigravity"]]) {
     showPane(pane);
     typeIn(pane.term.textarea!, `clear; noema-ade session start --agent ${agent} "Hello"; echo "started $?"\r`);
     await until(`the start of ${called}`, () => /started \d/.test(said()), 20000);
@@ -186,17 +184,10 @@ test("`noema-ade session start` starts a session of any agent, one named in Sett
     typeIn(pane.term.textarea!, `clear; noema-ade session wait ${id} --timeout 20; echo "waited $?"\r`);
     await until("the wait's answer", () => /waited \d/.test(said()), 30000);
     expect(flat().includes(`${worker.keeper} · `) && said().includes("waited 0"), `waiting on ${called} said:\n${said()}`);
-    // ADE can read no record of an agent named in Settings, so its open chat tells what was said.
-    if (called === "Stand") {
-      typeIn(pane.term.textarea!, `clear; noema-ade session read ${id}; noema-ade pane list; echo "read $?"\r`);
-      await until("the session's words", () => /read \d/.test(said()));
-      expect(flat().includes(`Stand ${id} · `) && said().includes("You: Hello") && flat().includes("Stand chat"), `reading ${called} said:\n${said()}`);
-    }
     one(".close", worker.tab).click();
   }
   one(".close", pane.tab).click();
   await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
-  await ask("set_agents", { agents: [] });
 });
 
 test("`noema-ade` in a pane shows a file in the pane's own panel, marks what it opens while the person is away but drops the page of a server stopped meanwhile, leaves another pane's panel alone, and runs, reads and stops a server, and refuses a pane that is gone", async () => {

@@ -49,7 +49,7 @@ A step still running when its turn ends was cut short, as Codex does not end an 
 
 ## Over ACP
 
-Antigravity, as `agy acp`, and the [agents named in Settings](agents.md#agents-named-in-settings) speak ACP. `agent::acp::chat` speaks the [Agent Client Protocol](https://agentclientprotocol.com), version 1: `initialize` with no files and no terminal offered, and forms as the one kind of elicitation taken, then `session/new`, `session/resume` where ADE reads the record, or `session/load`, which replays the session, where it cannot.
+Antigravity, as `agy acp`, speaks ACP. `agent::acp::chat` speaks the [Agent Client Protocol](https://agentclientprotocol.com), version 1: `initialize` with no files and no terminal offered, and forms as the one kind of elicitation taken, then `session/new`, `session/resume`, or `session/load` where the agent cannot resume, whose replay is left to the record.
 
 `session/update` is read into rows:
 

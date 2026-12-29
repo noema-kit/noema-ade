@@ -10,7 +10,7 @@ What earlier versions kept carries over, as these keep the earlier name, Noema D
 | `link` | `parent`, `child` |
 | `assignment` | `domain`, `agent`, `session` |
 | `setting` | `name`, `value` |
-| `routine` | `id`, `name`, `agent`, `acp`, `domain`, `folder`, `prompt`, `schedule`, `paused`, `since`, `asked` |
+| `routine` | `id`, `name`, `agent`, `domain`, `folder`, `prompt`, `schedule`, `paused`, `since`, `asked` |
 | `run` | `id`, `routine`, `due`, `started`, `ended`, `agent`, `session`, `keeper`, `outcome`, `note` |
 
 The `setting` table keeps:
@@ -22,8 +22,7 @@ The `setting` table keeps:
 - the profile's name and picture;
 - the hosts added in ADE;
 - the sessions ADE started on hosts, as [Hosts](hosts.md#sessions) tells;
-- the agent the last new session started with (`last_agent`);
-- and the agents named in Settings (`acp_agents`).
+- and the agent the last new session started with (`last_agent`).
 
 [Routines](routines.md#records) says what a routine and a run keep.
 
