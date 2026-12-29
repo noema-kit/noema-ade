@@ -23,7 +23,6 @@ pub use self::{
 use crate::{
     agent::{self, Agent, Homes, Launch, acp, claude},
     host::{self, Host, Secret, secret},
-    mcp::{self, Server},
     model::{DomainId, Session, SessionKey, folder, session::unix_seconds},
     pane::PaneId,
     store::{self, KeptSession, Store},
@@ -179,7 +178,6 @@ impl Map {
                 self.store.remove_host(&name)?;
             }
             Request::SetAgents { agents } => self.store.set_named_agents(&acp::clean(agents)?)?,
-            Request::SetServers { servers } => self.store.set_servers(&mcp::clean(servers)?)?,
             Request::SaveRoutine { routine } => drop(self.store.save_routine(routine, now())?),
             Request::RemoveRoutine { routine } => self.store.remove_routine(routine)?,
             Request::PauseRoutine { routine, paused } => {
@@ -348,12 +346,6 @@ impl Map {
         // A stand-in until the agent has chosen the ID.
         let key = SessionKey { agent, id: format!("{STAND_IN}{id}") };
         Ok(Plan { key, launch, unknown: Some(unknown), remote: None, acp: None })
-    }
-
-    /// The MCP servers listed in Settings, which every agent ADE starts is
-    /// handed. None where the store cannot be read.
-    pub fn servers(&self) -> Vec<Server> {
-        self.store.servers().unwrap_or_default()
     }
 
     /// The agent named `name` in Settings.

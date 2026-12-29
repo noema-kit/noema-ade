@@ -5,6 +5,7 @@
 work=$(dirname "$0")
 [ "$1" = --print ] && exec echo '{"status":"SUCCESS","command":{"data":{"groups":[{"name":"Gemini Models","buckets":[{"window":"weekly","remaining_fraction":0.75,"reset_time":"2100-01-01T00:00:00Z"}]}]}}}'
 [ "$1" = acp ] && exec "$work/chat/agy"
+[ "$1" = mcp ] && exec "$work/mcp" agy "$@"
 # A new conversation is started in Auto mode.
 [ "$1 $2" = "--mode auto" ] && "$work/conversation" 6b4c3a20-0000-4000-8000-00000000000a "$(pwd -P)" Hello
 echo "fake agy $*"

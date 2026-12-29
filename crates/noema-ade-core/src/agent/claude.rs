@@ -29,7 +29,6 @@ use super::{
 use crate::{
     agent::records::{Stamp, walk},
     control,
-    mcp::{self, Server},
     model::{Session, SessionKey, folder, session::unix_seconds},
 };
 
@@ -108,14 +107,14 @@ impl Sessions for Claude {
     /// With no terminal. Its own task tools stay out, as its structured mode
     /// leaves them, for ADE's `plan`: they take a call for each task, once it
     /// has searched for them, and it seldom does.
-    fn as_chat(&self, launch: Launch, servers: &[Server]) -> Launch {
-        structured(launch, with_tools(servers, true))
+    fn as_chat(&self, launch: Launch) -> Launch {
+        structured(launch, with_tools(true))
     }
 
     /// A person whose Claude Code theme is of the other kind gets its
     /// counterpart, for this run only. Their own settings are left alone.
-    fn for_pane(&self, mut launch: Launch, light: bool, servers: &[Server]) -> Launch {
-        launch.args.extend(with_tools(servers, false));
+    fn for_pane(&self, mut launch: Launch, light: bool) -> Launch {
+        launch.args.extend(with_tools(false));
         let files = config_dir().ok().zip(state_file().ok());
         if let Some(theme) = files.and_then(|(config, state)| counterpart(&config, &state, light)) {
             let settings = serde_json::json!({ "theme": theme });
@@ -125,18 +124,15 @@ impl Sessions for Claude {
     }
 }
 
-/// What gives Claude Code ADE's tools and `listed`, the servers of Settings,
-/// beside those of its own settings, in a chat or a terminal. ADE's tools and
-/// program are ADE's own, so they run without asking, and they are loaded at
-/// the start rather than left for the agent to find by searching, which it
-/// seldom does for tools it has not heard of. The listed servers' tools ask
-/// as its own servers' do.
-fn with_tools(listed: &[Server], chat: bool) -> Vec<String> {
+/// What gives Claude Code ADE's tools, beside the servers of its own
+/// settings, in a chat or a terminal. ADE's tools and program are ADE's own,
+/// so they run without asking, and they are loaded at the start rather than
+/// left for the agent to find by searching, which it seldom does for tools it
+/// has not heard of.
+fn with_tools(chat: bool) -> Vec<String> {
     let Some((command, args)) = control::server(chat) else { return Vec::new() };
     let server = json!({ "type": "stdio", "command": command, "args": args, "alwaysLoad": true });
-    let mut servers = serde_json::Map::from_iter([(control::SERVER.to_owned(), server)]);
-    servers.extend(mcp::on(listed).map(|server| (server.name.clone(), server.for_claude())));
-    let servers = json!({ "mcpServers": servers });
+    let servers = json!({ "mcpServers": { control::SERVER: server } });
     // Each by its name, as the server's own would allow those that ask too.
     let allowed: Vec<_> = control::COMMANDS
         .iter()
@@ -274,7 +270,6 @@ pub fn on_host(args: Vec<String>) -> Vec<String> {
 /// The command that runs Claude Code with `args` as a chat on a host: its
 /// structured mode, after what its environment is to hold, as `env` takes it.
 /// No ADE runs there to give it `plan`, so its own task tools keep its list.
-/// The servers of Settings stay on this Mac.
 #[must_use]
 pub fn chat_on_host(args: Vec<String>) -> Vec<String> {
     let launch = Launch { folder: PathBuf::new(), program: program(), args, env: Vec::new() };
@@ -462,7 +457,7 @@ mod tests {
             env: Vec::new(),
         };
         let own = "CLAUDE_CODE_ENABLE_TODO_TOOLS";
-        let chat = Claude.as_chat(launch, &[]);
+        let chat = Claude.as_chat(launch);
         assert!(chat.args.iter().any(|arg| arg.contains(r#""args":["mcp","--chat"]"#)));
         assert!(chat.args.ends_with(&["--resume".into(), FIRST.into()]));
         assert!(!chat.env.iter().any(|(name, _)| name == own));
@@ -479,18 +474,13 @@ mod tests {
             folder: "/work".into(),
             env: Vec::new(),
         };
-        let server = |name: &str, on| Server { name: name.into(), run: "docs-mcp".into(), on };
-        let args =
-            Claude.for_pane(launch, true, &[server("docs", true), server("off", false)]).args;
+        let args = Claude.for_pane(launch, true).args;
         assert_eq!(&args[..2], ["--resume", FIRST]);
         let config = args.iter().position(|arg| arg == "--mcp-config").map(|at| &args[at + 1]);
         // Its own interface shows its own task list.
         assert!(config.is_some_and(|config| {
             config.contains(r#""alwaysLoad":true"#) && !config.contains("--chat")
         }));
-        // The servers of Settings that are on come beside ADE's own, and are not approved.
-        let listed = r#""docs":{"args":["-c","docs-mcp"],"command":"/bin/sh","type":"stdio"}"#;
-        assert!(config.is_some_and(|config| config.contains(listed) && !config.contains("off")));
         // Only the tools' commands, never all of `noema-ade`.
         let allowed = args.iter().find_map(|arg| arg.strip_prefix("--allowedTools="));
         assert!(allowed.is_some_and(|allowed| {

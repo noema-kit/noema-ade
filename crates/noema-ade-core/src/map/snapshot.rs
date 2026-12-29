@@ -8,7 +8,6 @@ use serde::Serialize;
 use crate::{
     agent::{Agent, acp::Named},
     host::{self, Host},
-    mcp::Server,
     model::{DomainId, Session, SessionKey, folder, session::unix_seconds},
     routine::{Routine, Run},
     store::{Appearance, OpenPanes, Profile, Shortcuts, Store},
@@ -50,8 +49,6 @@ pub struct Snapshot {
     pub hosts: Vec<Host>,
     /// The agents named in Settings, each run by a command that speaks ACP.
     pub agents: Vec<Named>,
-    /// The MCP servers listed in Settings, which every agent is handed.
-    pub servers: Vec<Server>,
     /// The routines, by name.
     pub routines: Vec<RoutineView>,
 }
@@ -176,7 +173,6 @@ impl Snapshot {
             profile: store.profile()?,
             hosts: host::all(&store.hosts()?),
             agents: store.named_agents()?,
-            servers: store.servers()?,
             routines,
         })
     }

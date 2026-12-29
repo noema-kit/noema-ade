@@ -14,8 +14,8 @@
 //! | [`routine`] | Prompts given to an agent on a schedule, and how each run went |
 //! | [`chat`] | A session as a chat: the events an agent's records and frames are read into |
 //! | [`control`] | What other programs ask of a running ADE: `noema-ade` commands and an agent's tools |
-//! | [`mcp`] | The MCP servers listed in Settings, handed to every agent |
-//! | [`skills`] | The skills on this Mac, ADE's own and each agent's, and lending one to another agent |
+//! | [`mcp`] | The MCP servers installed for each agent, read from its settings and changed by its own command |
+//! | [`skills`] | The skills installed for each agent, and installing one for another by a link |
 //! | [`usage`] | The tokens the agents used, and how much of each plan |
 //! | [`search`] | Sessions found by what was said in them |
 //! | [`pane`] | Shell panes on pseudoterminals, each held by a keeper |

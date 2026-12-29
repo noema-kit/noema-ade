@@ -41,7 +41,7 @@ pub use self::{
     },
     record::{Stretches, fork_point, picture, read, read_in},
 };
-use crate::{agent::Launch, mcp::Server, model::SessionKey};
+use crate::{agent::Launch, model::SessionKey};
 
 /// A request about a session as a chat.
 #[derive(Debug, Deserialize)]
@@ -127,10 +127,6 @@ pub trait Driver: Send {
     fn found(&mut self, kept: &str) -> Vec<Event> {
         self.take(kept).0
     }
-    /// Takes the MCP servers listed in Settings, before [`Driver::hello`],
-    /// where the agent is handed them as its session opens and not by its
-    /// command.
-    fn serve(&mut self, _servers: &[Server]) {}
     /// What the agent said that was no message, as it says why it stopped.
     fn said(&self) -> Option<String>;
     /// What the person typed, with the pictures that go with it, and what is

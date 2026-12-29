@@ -6,7 +6,7 @@ mod routines;
 use std::{
     collections::{HashMap, HashSet},
     env,
-    path::{Path, PathBuf},
+    path::Path,
     sync::{Arc, Weak},
     thread,
     time::Duration,
@@ -26,7 +26,7 @@ use crate::{
     model::{Session, SessionKey, folder},
     pane::{self, Attached, Kind, PaneId, Panes, login_environment},
     search::{Hit, Query, Texts},
-    skills, store,
+    store,
     system::monitor::{self, Monitor, Sample},
     usage::{Asker, Ledger, LimitsRequest, Plan, Report},
 };
@@ -70,8 +70,6 @@ pub struct Ade {
     looking: Mutex<()>,
     /// The calls other programs made, waiting for the page.
     desk: Desk,
-    /// Where the store is, beside which ADE keeps its own skill.
-    store: PathBuf,
 }
 
 impl Ade {
@@ -93,7 +91,6 @@ impl Ade {
             panes,
             usage: Arc::default(),
             asker: Arc::new(Asker::keeping(store.with_file_name("limits.json"))),
-            store: store.clone(),
             texts: Mutex::default(),
             monitor: Mutex::default(),
             kept: Mutex::default(),
@@ -430,11 +427,6 @@ impl Ade {
         })
     }
 
-    /// Answers what Settings asks about the skills on this Mac.
-    pub fn skills(&self, request: skills::Request) -> Result<Vec<skills::Skill>> {
-        skills::answer(request, Some(&self.store))
-    }
-
     /// Opens a session in a new pane, or finds the pane that still runs it:
     /// with its agent on this machine, or on the host ADE started it on.
     fn resume(
@@ -468,7 +460,7 @@ impl Ade {
                     (resume_on(&host, session)?, Some(host))
                 } else {
                     let behaviour = session.key.agent.behaviour();
-                    (behaviour.for_pane(behaviour.open(session)?, light, &map.servers()), None)
+                    (behaviour.for_pane(behaviour.open(session)?, light), None)
                 }
             };
             reply.note = host.as_ref().and_then(host::sign_in);
@@ -580,26 +572,24 @@ impl Ade {
         reply: &mut pane::Reply,
     ) -> Result<()> {
         // A session ADE keeps itself takes the title its host or agent gives it.
-        let (launch, titled, servers) = {
+        let (launch, titled) = {
             let map = self.map.lock();
-            let servers = map.servers();
             let session = map.session(session).context("That session is no longer listed")?;
             let folder = session.folder.as_deref().unwrap_or(Path::new("/"));
             match (&session.host, &session.acp) {
                 (Some(name), _) => {
                     let command = claude::chat_on_host(claude::resume_args(&session.key.id));
                     let folder = folder.to_str().unwrap_or("~");
-                    (host::chatting(&map.host(name)?, folder, &command)?, true, Vec::new())
+                    (host::chatting(&map.host(name)?, folder, &command)?, true)
                 }
-                (None, Some(name)) => (map.named(name)?.launch(folder)?, true, servers),
+                (None, Some(name)) => (map.named(name)?.launch(folder)?, true),
                 (None, None) => {
                     let behaviour = session.key.agent.behaviour();
-                    (behaviour.as_chat(behaviour.open(session)?, &servers), false, servers)
+                    (behaviour.as_chat(behaviour.open(session)?), false)
                 }
             }
         };
         let mut driver = session.agent.behaviour().driver(Some(&session.id), &launch.folder);
-        driver.serve(&servers);
         let run = self.run_in(session)?.filter(|run| keeper.is_none() || keeper == run.keeper);
         let keeper = keeper.or_else(|| run.as_ref()?.keeper.clone());
         let taking = run.map(|run| self.taking(&run));
@@ -641,10 +631,8 @@ impl Ade {
     fn start(&self, start: pane::Start, reply: &mut pane::Reply) -> Result<()> {
         let pane::Start { domain, agent, folder, name, host, acp, rows, cols, light, chat, fork } =
             start;
-        let (mut plan, host, servers) = {
+        let (mut plan, host) = {
             let mut map = self.map.lock();
-            // A session on a host is handed none: they would run there.
-            let servers = if host.is_some() { Vec::new() } else { map.servers() };
             let host = host.map(|name| map.host(&name)).transpose()?;
             let plan = map.plan_start(
                 domain,
@@ -654,7 +642,7 @@ impl Ade {
                 host.as_ref(),
                 acp.as_deref(),
             )?;
-            (plan, host, servers)
+            (plan, host)
         };
         // An agent named in Settings speaks only as a chat.
         let chat = chat || agent == Agent::Acp;
@@ -667,21 +655,19 @@ impl Ade {
                         claude::chat_on_host(claude::start_args(&plan.key.id, name.as_deref()));
                     host::chatting(host, plan.host_folder().unwrap_or("~"), &command)?
                 }
-                None => agent.behaviour().as_chat(plan.launch, &servers),
+                None => agent.behaviour().as_chat(plan.launch),
             };
-            let mut driver = match fork {
+            Some(match fork {
                 Some(fork) => self.fork(&fork, &mut plan.launch)?,
                 // An agent that chooses the session's ID tells it once the session has begun.
                 None => agent.behaviour().driver(None, &plan.launch.folder),
-            };
-            driver.serve(&servers);
-            Some(driver)
+            })
         } else {
             None
         };
         if !chat && host.is_none() {
             // A person's own theme is read from this machine's settings, which a host does not share.
-            plan.launch = agent.behaviour().for_pane(plan.launch, light, &servers);
+            plan.launch = agent.behaviour().for_pane(plan.launch, light);
         }
         reply.note = host.as_ref().and_then(host::sign_in);
         let (pane, keeper) =

@@ -33,7 +33,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     chat::Chat,
-    mcp::Server,
     model::{Session, SessionKey},
     search::Search,
     usage::Usage,
@@ -132,14 +131,12 @@ pub(crate) trait Sessions {
         false
     }
     /// `launch`, which opens or starts a session, as a chat: with no
-    /// terminal, speaking lines of JSON, and with `servers`, the MCP servers
-    /// listed in Settings, where its command takes them.
-    fn as_chat(&self, launch: Launch, _servers: &[Server]) -> Launch {
+    /// terminal, speaking lines of JSON.
+    fn as_chat(&self, launch: Launch) -> Launch {
         launch
     }
-    /// Fits `launch` to a pane whose terminal is light or dark, with
-    /// `servers` as a chat has them.
-    fn for_pane(&self, launch: Launch, _light: bool, _servers: &[Server]) -> Launch {
+    /// Fits `launch` to a pane whose terminal is light or dark.
+    fn for_pane(&self, launch: Launch, _light: bool) -> Launch {
         launch
     }
     /// The program its own interface runs as, by which a command typed in a

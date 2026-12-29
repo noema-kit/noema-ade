@@ -28,6 +28,7 @@ interface Parts {
   "agent-command": HTMLInputElement;
   "server-name": HTMLInputElement;
   "server-run": HTMLInputElement;
+  "skill-folder": HTMLInputElement;
   "routine-name": HTMLInputElement;
   "routine-folder": HTMLInputElement;
   "routine-minute": HTMLInputElement;
@@ -48,6 +49,7 @@ interface Parts {
   "monitor-panes": HTMLTableElement;
   "monitor-processes": HTMLTableElement;
   "usage-top": HTMLTableElement;
+  "skills-given": HTMLDetailsElement;
 }
 
 /** A part of the page. What it holds is taken as HTML's own elements, which all but its icons are. */

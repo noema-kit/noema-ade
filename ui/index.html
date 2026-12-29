@@ -638,13 +638,13 @@
         </section>
 
         <section data-page="servers" aria-label="MCP" hidden>
-          <ul id="servers-table" class="hosts"></ul>
-          <p id="servers-none" class="note">MCP servers every agent is handed as it starts.</p>
+          <ul id="servers-table" class="installed" hidden></ul>
+          <p id="servers-none" class="note">No agent has an MCP server yet.</p>
           <div class="actions">
             <button id="server-new" type="button">Add server</button>
           </div>
           <fieldset id="server-form" hidden>
-            <h4 id="server-form-title"></h4>
+            <h4>New server</h4>
             <label>Name<input id="server-name" placeholder="docs" autocomplete="off" spellcheck="false"></label>
             <label>Runs<input id="server-run" placeholder="A command, or https://…" autocomplete="off" spellcheck="false"></label>
             <div class="actions">
@@ -655,8 +655,24 @@
         </section>
 
         <section data-page="skills" aria-label="Skills" hidden>
-          <div id="skills-list"></div>
-          <p id="skills-none" class="note">No agent has a skill yet.</p>
+          <ul id="skills-table" class="installed" hidden></ul>
+          <p id="skills-none" class="note">No skill is installed yet.</p>
+          <details id="skills-given" hidden>
+            <summary id="skills-given-count"></summary>
+            <ul id="skills-given-table" class="installed"></ul>
+          </details>
+          <div class="actions">
+            <button id="skill-new" type="button">Add skill</button>
+          </div>
+          <fieldset id="skill-form" hidden>
+            <h4>New skill</h4>
+            <label for="skill-folder">Folder</label>
+            <span class="chooses"><input id="skill-folder" placeholder="A folder that holds SKILL.md" autocomplete="off" spellcheck="false"><button id="skill-choose" type="button" title="Choose a folder" aria-label="Choose a folder"><svg viewBox="0 0 16 16"><path d="M2 4.6c0-.6.4-1.1 1-1.1h3.2l1.5 1.6H13c.6 0 1 .4 1 1v6.3c0 .6-.4 1.1-1 1.1H3c-.6 0-1-.5-1-1.1z"/></svg></button></span>
+            <div class="actions">
+              <button id="skill-save" type="button" class="primary">Save</button>
+              <button id="skill-cancel" type="button">Cancel</button>
+            </div>
+          </fieldset>
         </section>
 
         <section data-page="about" aria-label="About">

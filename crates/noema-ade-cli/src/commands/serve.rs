@@ -154,7 +154,8 @@ impl Server {
             "/files" => serde_json::to_vec(&ade.files(parse(body)?)?),
             "/fonts" => serde_json::to_vec(noema_ade_core::system::fonts::installed()),
             "/hosts" => serde_json::to_vec(&ade.hosts(parse(body)?)?),
-            "/skills" => serde_json::to_vec(&ade.skills(parse(body)?)?),
+            "/skills" => serde_json::to_vec(&noema_ade_core::skills::answer(parse(body)?)?),
+            "/servers" => serde_json::to_vec(&noema_ade_core::mcp::answer(parse(body)?)?),
             "/schedule" => serde_json::to_vec(&Preview::of(&parse::<String>(body)?)?),
             _ => return Ok(None),
         };

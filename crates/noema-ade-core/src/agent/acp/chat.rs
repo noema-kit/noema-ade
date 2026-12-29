@@ -40,7 +40,7 @@ use crate::chat::{
     Loaded, Loads, Noted, Offer, Picture, Question, Row, Said, Setting, State, Step, Task, Turn,
     asked, clipped, diff, line, now, own, request_id, word,
 };
-use crate::{control, mcp, mcp::Server};
+use crate::control;
 
 /// Reads what an agent tells of a session, an update at a time.
 struct Decoder {
@@ -259,14 +259,13 @@ impl Decoder {
     }
 }
 
-/// ADE's tools and `listed`, the servers of Settings, for the agent to start
-/// beside its own servers. It hands them its own variables, the pane's among
-/// them.
-fn servers(listed: &[Server]) -> Value {
+/// ADE's tools, for the agent to start beside its own servers. It hands
+/// them its own variables, the pane's among them.
+fn servers() -> Value {
     let ours = control::server(true).map(|(command, args)| {
         json!({ "name": control::SERVER, "command": command, "args": args, "env": [] })
     });
-    ours.into_iter().chain(listed.iter().map(Server::for_acp)).collect()
+    ours.into_iter().collect()
 }
 
 /// What kind of work a tool call of ACP's `kind` is.
@@ -375,9 +374,6 @@ pub struct Live {
     models: Value,
     /// Counts requests, so that each has its own ID.
     asked: u64,
-    /// The MCP servers listed in Settings that are on: once the agent said
-    /// what it takes, without those reached over HTTP where it takes none.
-    listed: Vec<Server>,
     /// What Antigravity loaded, which it does not tell: read from its
     /// settings' folder and its own, with those of the session's folder.
     homes: Option<(PathBuf, PathBuf)>,
@@ -412,14 +408,13 @@ impl Live {
             modes: Value::Null,
             models: Value::Null,
             asked: 0,
-            listed: Vec::new(),
             homes: (agent == Agent::Antigravity).then(homes).flatten(),
             loaded: Gathered::default(),
         }
     }
 
     /// Holds the rules Antigravity reads for the session, and its servers:
-    /// ADE's own, those of Settings and those its own settings list.
+    /// ADE's own and those its own settings list.
     fn reads(&mut self) {
         use crate::agent::antigravity::{rules, servers};
         let Some((config, _)) = &self.homes else { return };
@@ -428,8 +423,7 @@ impl Live {
             Loaded::named(Loads::Memory, file.clone(), Some(file))
         });
         let ours = control::server(true).map(|_| control::SERVER.to_owned());
-        let handed = self.listed.iter().map(|server| server.name.clone());
-        let runs = ours.into_iter().chain(handed).chain(servers(config));
+        let runs = ours.into_iter().chain(servers(config));
         let runs: Vec<Loaded> = runs.map(|name| Loaded::named(Loads::Server, name, None)).collect();
         self.loaded.list(Loads::Memory, rules);
         self.loaded.list(Loads::Server, runs);
@@ -490,7 +484,7 @@ impl Live {
         // A new session without models gives way to another, which the prompt waits for.
         let reopen = if self.opened == Opened::Ready && self.modelless() {
             self.opened = Opened::Not;
-            let params = json!({ "cwd": self.folder, "mcpServers": servers(&self.listed) });
+            let params = json!({ "cwd": self.folder, "mcpServers": servers() });
             self.request("session/new", "session", &params)
         } else {
             String::new()
@@ -709,11 +703,8 @@ impl Live {
     /// Opens the session, as far as the agent can: resumed where ADE reads
     /// its record, else loaded, which replays it; or a new one.
     fn open(&mut self, can: &Value, events: &mut Vec<Event>) -> String {
-        if can["mcpCapabilities"]["http"] != true {
-            self.listed.retain(|server| server.url().is_none());
-        }
         self.reads();
-        let params = json!({ "cwd": self.folder, "mcpServers": servers(&self.listed) });
+        let params = json!({ "cwd": self.folder, "mcpServers": servers() });
         let Some(id) = self.session.clone() else {
             return self.request("session/new", "session", &params);
         };
@@ -1047,10 +1038,6 @@ fn asked_of(step: &Step) -> (String, String) {
 }
 
 impl Driver for Live {
-    fn serve(&mut self, servers: &[Server]) {
-        self.listed = mcp::on(servers).cloned().collect();
-    }
-
     /// An agent found running again was greeted before, and has nothing more to say of itself.
     fn hello(&mut self) -> String {
         if self.opened == Opened::Ready {
@@ -1264,7 +1251,7 @@ mod tests {
         let opened = frames(&back)?;
         assert_eq!(
             (opened[0]["method"].as_str(), &opened[0]["params"]),
-            (Some("session/new"), &json!({ "cwd": "/work/demo", "mcpServers": servers(&[]) }))
+            (Some("session/new"), &json!({ "cwd": "/work/demo", "mcpServers": servers() }))
         );
         // A prompt sent before the session is ready waits for it.
         assert_eq!(live.send("Append alpha", &[]).0, "");
@@ -1340,34 +1327,6 @@ mod tests {
             _ => None,
         });
         assert_eq!(context, Some(10444));
-        Ok(())
-    }
-
-    #[test]
-    fn a_session_opens_with_the_servers_of_settings_one_over_http_where_the_agent_takes_those()
-    -> Result<()> {
-        let server = |name: &str, run: &str, on| Server { name: name.into(), run: run.into(), on };
-        let listed = [
-            server("docs", "docs-mcp --all", true),
-            server("far", "https://example.com/mcp", true),
-            server("off", "x", false),
-        ];
-        for http in [false, true] {
-            let mut live = Live::new(Agent::Acp, None, Path::new("/work"));
-            live.serve(&listed);
-            let hello = frames(&live.hello())?;
-            let can = json!({ "mcpCapabilities": { "http": http } });
-            let (_, back) = live.take(&line(
-                &json!({ "id": hello[0]["id"], "result": { "agentCapabilities": can } }),
-            ));
-            let opened = frames(&back)?;
-            let handed = opened[0]["params"]["mcpServers"].as_array().context("the servers")?;
-            let names: Vec<_> =
-                handed.iter().filter_map(|server| server["name"].as_str()).collect();
-            let all = if http { vec!["ade", "docs", "far"] } else { vec!["ade", "docs"] };
-            assert_eq!(names, all);
-            assert_eq!(handed[1]["args"], json!(["-c", "docs-mcp --all"]));
-        }
         Ok(())
     }
 
@@ -1758,7 +1717,6 @@ mod tests {
         }
         let mut live = Live::new(Agent::Antigravity, None, &folder);
         live.homes = Some((config, home));
-        live.serve(&[Server { name: "notes".into(), run: "notes-mcp".into(), on: true }]);
         live.open(&json!({}), &mut Vec::new());
         let update = |update: Value| {
             let params = json!({ "sessionId": "s1", "update": update });
@@ -1780,7 +1738,7 @@ mod tests {
         // Of a session opened again it tells no total until a turn: what it
         // loaded is told before, with a window of none.
         let early = filled(&live.take(&commands).0).context("what it loaded")?;
-        assert_eq!((early.used, early.window, early.loaded.len()), (0, 0, 5));
+        assert_eq!((early.used, early.window, early.loaded.len()), (0, 0, 4));
         let fill = filled(&live.take(&usage).0).context("how full the context is")?;
         let loaded: Vec<_> = fill.loaded.iter().map(|one| (one.kind, one.name.clone())).collect();
         let memory = folder.join("GEMINI.md").display().to_string();
@@ -1790,13 +1748,12 @@ mod tests {
             [
                 (Loads::Memory, memory),
                 (Loads::Server, control::SERVER.to_owned()),
-                (Loads::Server, "notes".to_owned()),
                 (Loads::Server, "docs".to_owned()),
                 (Loads::Skill, "antigravity-guide".to_owned()),
             ]
         );
         assert_eq!(
-            (fill.used, fill.loaded[4].path.as_ref(), fill.loaded[4].tokens),
+            (fill.used, fill.loaded[3].path.as_ref(), fill.loaded[3].tokens),
             (12, Some(&guide), None)
         );
 

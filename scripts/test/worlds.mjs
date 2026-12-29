@@ -3,7 +3,7 @@
 // of yours is read or changed.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,9 +16,10 @@ const lines = (records) => records.map((record) => `${JSON.stringify(record)}\n`
  * The world the suites drive: three Claude Code sessions, one Codex session
  * and one Antigravity conversation, each agent with a reply's tokens and its
  * plan's limits, a small folder tree, a small Git repository, a host in an
- * `ssh` config, a skill and a memory file of Claude Code's, a file of each kind
- * that opens in no editor, and `scripts/stand-ins` for the agents, `ssh`, the
- * Keychain, the program that opens links, the system's panel and the Trash.
+ * `ssh` config, a memory file of Claude Code's, an MCP server in each agent's
+ * settings, skills of the agents' own and that come with them, a file of each
+ * kind that opens in no editor, and `scripts/stand-ins` for the agents, `ssh`,
+ * the Keychain, the program that opens links, the system's panel and the Trash.
  */
 export function small(work) {
   const write = (path, text) => {
@@ -35,10 +36,17 @@ export function small(work) {
   const [alpha, beta, gamma] = [1, 2, 3].map((number) => `0000000${number}-0000-4000-8000-000000000000`);
   const claude = (id, records) => write(`claude/projects/fixture/${id}.jsonl`, lines(records));
   for (const [id, aiTitle] of [[alpha, "Alpha"], [beta, "Beta"], [gamma, "Gamma"]]) claude(id, [{ type: "ai-title", aiTitle, cwd: work }]);
-  // A skill of Claude Code's own, for Settings to list and lend.
+  // A skill of Claude Code's own, for Settings to list and install.
   write("claude/skills/review/SKILL.md", "---\nname: review\ndescription: Review a change before it lands.\n---\n\n# Review\n");
+  // A skill that comes with Claude Code, from a plugin its settings turn on, and one kept in a folder no agent reads.
+  write("claude/plugins/cache/rusty/skills/borrow/SKILL.md", "---\nname: borrow\ndescription: Explain a borrow error.\n---\n");
+  write("claude/plugins/installed_plugins.json", JSON.stringify({ version: 2, plugins: { "rusty@market": [{ scope: "user", installPath: join(work, "claude/plugins/cache/rusty") }] } }));
+  write("claude/settings.json", JSON.stringify({ enabledPlugins: { "rusty@market": true } }));
+  write("kept/notes/SKILL.md", "---\nname: notes\ndescription: Take notes.\n---\n\n# Notes\n");
   write("claude/CLAUDE.md", "# Memory\n\nKeep answers short.\n");
-  write("claude/.claude.json", lines([{ cachedUsageUtilization: { fetchedAtMs: Date.now(), utilization: { limits: [{ kind: "session", percent: 8, resets_at: "2100-01-01T00:00:00Z" }] } } }]));
+  // A server of Claude Code's, started with a key that Settings must not show.
+  const notes = { type: "stdio", command: "npx", args: ["-y", "notes-mcp"], env: { KEY: "secret" } };
+  write("claude/.claude.json", lines([{ mcpServers: { notes }, cachedUsageUtilization: { fetchedAtMs: Date.now(), utilization: { limits: [{ kind: "session", percent: 8, resets_at: "2100-01-01T00:00:00Z" }] } } }]));
 
   // A repository for the side panel: a committed note changed since, a file
   // of Markdown as people and agents write it, and a new file.
@@ -113,19 +121,25 @@ export function small(work) {
     { type: "event_msg", payload: { type: "task_complete", turn_id: "t1", duration_ms: 5000 } },
   ]));
 
-  // What Codex loads: its instructions, and an agent the person wrote for it.
+  // What Codex loads: its instructions, and an agent the person wrote for it. Its settings turn their one server off.
   write("codex/AGENTS.md", "# Memory\n\nAnswer in one line.\n");
+  write("codex/config.toml", '[mcp_servers.far]\nurl = "https://example.com/mcp"\nenabled = false\nstartup_timeout_sec = 20\n');
+  // A skill that comes with Codex, and one kept in a folder no agent reads, which Codex has by a link.
+  write("codex/skills/.system/skill-creator/SKILL.md", "---\nname: skill-creator\ndescription: Create a skill.\n---\n");
+  write("kept/brief/SKILL.md", "---\nname: brief\ndescription: Answer briefly.\n---\n\n# Brief\n");
+  mkdirSync(join(work, "codex/skills"), { recursive: true });
+  symlinkSync(join(work, "kept/brief"), join(work, "codex/skills/brief"));
   write("codex/agents/reviewer.toml", 'name = "reviewer"\ndescription = "Reviews a change."\n');
   // What Antigravity loads, which `agy` tells none of: a rule and a server
   // in its settings, beside its own folder, and a skill built into it.
-  write("config/rules/brief.md", "Answer briefly.\n");
-  write("config/mcp_config.json", JSON.stringify({ mcpServers: { docs: { command: "docs-mcp" } } }));
-  write("antigravity/builtin/skills/antigravity_guide/SKILL.md", "---\nname: antigravity-guide\n---\n");
+  write("gemini/config/rules/brief.md", "Answer briefly.\n");
+  write("gemini/config/mcp_config.json", JSON.stringify({ mcpServers: { docs: { command: "docs-mcp" } } }));
+  write("gemini/antigravity/builtin/skills/antigravity_guide/SKILL.md", "---\nname: antigravity-guide\n---\n");
 
   // Antigravity: Epsilon, with a reply that took 4,000 tokens.
   const epsilon = "6b4c3a20-0000-4000-8000-000000000001";
   execFileSync(join(work, "conversation"), [epsilon, work, "Epsilon"]);
-  write(`antigravity/brain/${epsilon}/.system_generated/logs/transcript_full.jsonl`, lines([{ step_index: 1, type: "PLANNER_RESPONSE", status: "DONE", created_at: now, model: "gemini-4-neon", input_tokens: 3000, output_tokens: 1000 }]));
+  write(`gemini/antigravity/brain/${epsilon}/.system_generated/logs/transcript_full.jsonl`, lines([{ step_index: 1, type: "PLANNER_RESPONSE", status: "DONE", created_at: now, model: "gemini-4-neon", input_tokens: 3000, output_tokens: 1000 }]));
 
   // A tree of folders to import as domains, with a note whose name fits
   // `readme` less well than the repository's, a host reached over SSH, another
@@ -144,7 +158,7 @@ export function small(work) {
     NOEMA_ADE_STORE: at("deck.db"),
     NOEMA_ADE_CLAUDE: at("agent"),
     NOEMA_ADE_CODEX: at("codex-agent"),
-    NOEMA_ADE_ANTIGRAVITY_HOME: at("antigravity"),
+    NOEMA_ADE_ANTIGRAVITY_HOME: at("gemini/antigravity"),
     NOEMA_ADE_ANTIGRAVITY: at("agy-agent"),
     NOEMA_ADE_OPEN: at("opener"),
     NOEMA_ADE_CHOOSE: at("chooser"),

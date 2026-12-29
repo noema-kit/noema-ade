@@ -3,6 +3,7 @@
 # and repeats each line it is given. Asked to speak lines of JSON, it is the
 # stand-in for a chat's agent.
 case " $* " in *" stream-json "*) exec "$(dirname "$0")/chat/claude" "$@" ;; esac
+[ "$1" = mcp ] && exec "$(dirname "$0")/mcp" claude "$@"
 # ADE's tools, which unit tests check, are left out of what it says it was given.
 for arg; do
     shift

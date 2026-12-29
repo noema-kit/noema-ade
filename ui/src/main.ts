@@ -36,7 +36,7 @@ import { $, composing, keep, kept, targetOf } from "./shared/dom";
 import { label as labelKeys } from "./shared/keys";
 import { steadyMotion } from "./shared/motion";
 import "./shared/tip";
-import type { FilesReply, HostsReply, Skill, Target } from "./shared/types";
+import type { FilesReply, HostsReply, Server, Skill, Target } from "./shared/types";
 import { openTarget, restoreSide, setupSide, sideCarry } from "./side/side";
 
 /** Each list's sign on the rail. */
@@ -166,12 +166,17 @@ setupAgents({
   icon,
   mark: () => agentMark("acp"),
 });
-setupServers({ keep: (servers) => run("set_servers", { servers }), icon });
+setupServers({
+  ask: (command, args) => send<Server[]>("servers", { command, args }).catch((error) => (complain(error), null)),
+  names: AGENTS,
+  mark: agentMark,
+});
 setupSkills({
   ask: (command, args) => send<Skill[]>("skills", { command, args }).catch((error) => (complain(error), null)),
   open: (path) => (closeSettings(), openTarget(path, null, null, true)),
-  icon,
+  toast,
   names: AGENTS,
+  mark: agentMark,
 });
 setupHosts({
   ask: (command, args) => send<HostsReply>("hosts", { command, args }),

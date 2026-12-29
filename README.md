@@ -65,7 +65,7 @@ Noema ADE puts the session at the centre. It adds one idea, **domains**, to sort
 | **Search** | Session titles and everything said, files and text, in one list |
 | **Monitor and usage** | Processors, memory, disks and network, per pane · plan limits · tokens by day, model and session |
 | **Agent tools** | An MCP server and `noema-ade` commands in every chat: show a file, the changes or a page, run dev servers, read, start and message other panes and sessions |
-| **MCP and skills** | One list of MCP servers handed to every agent · each agent's skills in one place, lent to another by a link |
+| **MCP and skills** | One table of the MCP servers and skills each agent has, installed for another agent or removed with a switch |
 | **Look** | Light, dark and Galaxy · any installed font · zoom · rebindable keys |
 
 <table>

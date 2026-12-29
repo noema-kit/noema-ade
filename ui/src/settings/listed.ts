@@ -1,6 +1,6 @@
 // A Settings page that keeps a list the person adds to, as the agents named
-// there and the MCP servers: a row for each, and one form that takes a new
-// one or changes one kept.
+// there: a row for each, and one form that takes a new one or changes one
+// kept.
 
 import { $, button, el, hold } from "../shared/dom";
 
@@ -19,8 +19,8 @@ interface Listed<Item> {
   /** Keeps these in place of those before. True when the core did; a refusal is shown by the page. */
   keep: (items: Item[]) => Promise<boolean>;
   icon: (name: "edit" | "trash") => SVGElement;
-  /** A row's sign and the note under its name, whether it is out of use, and its tools before Edit. `change` keeps another in the item's place. */
-  row: (item: Item, change: (now: Item) => unknown) => { sign: Node; note: string; out?: boolean; tools?: HTMLElement[] };
+  /** A row's sign, and the note under its name. */
+  row: (item: Item) => { sign: Node; note: string };
 }
 
 /** Wires the page up, and answers what draws it with the items the core keeps. */
@@ -40,10 +40,10 @@ export function listed<Item extends { name: string }>({ one, parts, blank, fresh
         else if (editing !== null && editing > at) editing -= 1;
         return keep(items.filter((_, other) => other !== at));
       };
-      const { sign, note, out, tools = [] } = row(item, (changed) => keep(items.map((other, place) => (place === at ? changed : other))));
-      const actions = el("span", { className: "actions" }, ...tools, button("icon", icon("edit"), "Edit", () => edit(at)), button("icon delete", icon("trash"), "Delete", remove));
+      const { sign, note } = row(item);
+      const actions = el("span", { className: "actions" }, button("icon", icon("edit"), "Edit", () => edit(at)), button("icon delete", icon("trash"), "Delete", remove));
       const head = el("h4", {}, el("span", { className: "kind" }, sign), item.name);
-      return el("li", { className: `field host${out ? " out" : ""}` }, el("div", {}, head, el("p", { className: "note", textContent: note })), actions);
+      return el("li", { className: "field host" }, el("div", {}, head, el("p", { className: "note", textContent: note })), actions);
     });
     hold($(`${one}s-table`), ...rows);
     $(`${one}s-none`).hidden = rows.length > 0;

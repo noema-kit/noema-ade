@@ -13,7 +13,6 @@ use super::Store;
 use crate::{
     agent::{Agent, acp::Named},
     host::{self, Host},
-    mcp::Server,
     model::SessionKey,
 };
 
@@ -391,15 +390,6 @@ impl Store {
 
     pub fn set_named_agents(&self, named: &[Named]) -> Result<()> {
         self.set_json("acp_agents", named)
-    }
-
-    /// The MCP servers listed in Settings, which every agent is handed.
-    pub fn servers(&self) -> Result<Vec<Server>> {
-        self.json("mcp_servers")
-    }
-
-    pub fn set_servers(&self, servers: &[Server]) -> Result<()> {
-        self.set_json("mcp_servers", servers)
     }
 
     /// The hosts added in ADE, and the folder kept for each host of the

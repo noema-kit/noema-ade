@@ -43,7 +43,6 @@ use super::{
 };
 use crate::{
     files,
-    mcp::Server,
     model::{Session, SessionKey, folder, session::unix_seconds},
     pane::link::file_path,
 };
@@ -118,14 +117,14 @@ impl Sessions for Antigravity {
 
     /// `agy` speaking ACP, which is told which session to resume or start
     /// once it runs.
-    fn as_chat(&self, launch: Launch, _servers: &[Server]) -> Launch {
+    fn as_chat(&self, launch: Launch) -> Launch {
         Launch { args: vec!["acp".into()], ..launch }
     }
 
     /// Gives `launch` the colour scheme matching the one chosen in `agy`'s
     /// settings for a light or a dark terminal, when the chosen one is of the
     /// other kind, for this run only.
-    fn for_pane(&self, mut launch: Launch, light: bool, _servers: &[Server]) -> Launch {
+    fn for_pane(&self, mut launch: Launch, light: bool) -> Launch {
         let chosen = home().ok().and_then(|home| color_scheme(&home.join("settings.json")));
         if let Some(scheme) = chosen.and_then(|chosen| counterpart(&chosen, light)) {
             let settings = serde_json::json!({ "colorScheme": scheme });

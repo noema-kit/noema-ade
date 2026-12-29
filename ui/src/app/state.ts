@@ -146,7 +146,7 @@ export type Part = (typeof PARTS)[number];
 
 export const map = new MapView($("map"));
 
-const NOTHING: Drawn = { domains: [], links: [], sessions: [], missing: [], waiting: [], panes: { open: [], layout: null }, hosts: [], agents: [], servers: [], routines: [] };
+const NOTHING: Drawn = { domains: [], links: [], sessions: [], missing: [], waiting: [], panes: { open: [], layout: null }, hosts: [], agents: [], routines: [] };
 
 export const state = {
   snapshot: NOTHING,

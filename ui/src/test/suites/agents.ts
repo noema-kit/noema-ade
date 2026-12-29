@@ -1,12 +1,11 @@
 // Chats of every agent: one typed in a shell, Codex, Antigravity, an agent named in Settings, and which face a session opens with.
 
-import { run as ask } from "../../app/snapshot";
 import { panes, screenText, state, type TermPane, timing } from "../../main";
 import { $ } from "../../shared/dom";
 import { closeMenu } from "../../shared/menu";
 import { shared } from "../../side/panel";
 import { before, expect, sleep, test, until } from "../harness";
-import { all, answer, answers, asked, clickDomain, files, key, leaf, leaves, loadedOf, newest, onDisk, one, row, runsWith, seed, sign, slow, snapshot, split, tell, terminal, titles, typeIn, usageOf } from "../page";
+import { all, answer, answers, asked, clickDomain, files, key, leaf, leaves, loadedOf, newest, one, row, runsWith, seed, sign, slow, snapshot, split, tell, terminal, titles, typeIn, usageOf } from "../page";
 
 before(seed);
 
@@ -395,61 +394,5 @@ test("an agent named in Settings runs as a chat over ACP: ADE keeps its session,
   one('#settings-nav [data-page="agents"]').click();
   one('#agents-table [aria-label="Delete"]').click();
   await until("the agent gone", () => !all("#agents-table li").length);
-  $("close-settings").click();
-});
-
-test("Settings lists MCP servers, each a command or an address, turned off and on, and an agent that starts is handed those that are on", async () => {
-  $("show-settings").click();
-  one('#settings-nav [data-page="servers"]').click();
-  const add = (name: string, run: string) => {
-    $("server-new").click();
-    $("server-name").value = name;
-    $("server-run").value = run;
-    $("server-save").click();
-  };
-  const listed = () => all("#servers-table li").map((row) => `${one("h4", row).textContent} ${one(".note", row).textContent}${row.classList.contains("out") ? " off" : ""}`).join();
-  // A name that could not be part of a tool's name is refused, and the form stays for another.
-  add("my docs", "docs-mcp --all");
-  await until("the refusal", () => !$("toast").hidden && $("toast").firstChild!.textContent!.includes("letters, digits") && !$("server-form").hidden);
-  $("server-name").value = "docs";
-  $("server-save").click();
-  await until("the server kept", () => listed() === "docs docs-mcp --all" && $("server-form").hidden);
-  add("far", "https://example.com/mcp");
-  await until("the second kept", () => all("#servers-table li").length === 2 && $("server-form").hidden);
-  add("spare", "spare-mcp");
-  await until("the third kept", () => all("#servers-table li").length === 3 && $("server-form").hidden);
-  // Turned off, one stays listed and no agent is handed it.
-  const hands = (name: string) => one(`#servers-table [aria-label="Hand ${name} to agents"]`);
-  hands("spare").click();
-  await until("one off", () => listed() === "docs docs-mcp --all,far https://example.com/mcp,spare spare-mcp off" && hands("spare").ariaChecked === "false");
-
-  // An agent named in Settings is handed them as its session opens, beside ADE's own tools: one at an address only if it takes those.
-  await ask("set_agents", { agents: [{ name: "Stand", command: '"$(dirname "$NOEMA_ADE_ANTIGRAVITY")/chat/agy" named' }] });
-  $("close-settings").click();
-  key("n", { metaKey: true });
-  await until("the folder box", () => !$("starter").hidden && $("starter-folder").value);
-  [...$("starter-agent").children].find((option) => option.textContent === "Stand")!.click();
-  $("starter").requestSubmit();
-  await until("its chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
-  const pane = newest();
-  await until("the ID it chose", () => pane.key === "acp/ses_named1");
-  const work = state.snapshot.sessions.find((session) => session.title === "Alpha")!.folder!;
-  const opened = JSON.parse((await onDisk(`${work}/chat/opened-named.json`))!).params.mcpServers as { name: string; args: string[] }[];
-  expect(opened.map((server) => server.name).join() === "ade,docs" && opened[1].args.join(" ") === "-c docs-mcp --all", `the agent was handed ${JSON.stringify(opened)}`);
-
-  one(".close", pane.tab).click();
-  await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
-  // The tab may know the ID before a snapshot lists the session.
-  const title = await until("its row", () => leaves().find((title) => title === state.snapshot.sessions.find((session) => session.id === "ses_named1")?.title));
-  one('[aria-label="Remove from this domain"]', leaf(title)).click();
-  await until("the session gone", async () => !(await snapshot()).sessions.some((session) => session.agent === "acp"));
-  $("show-settings").click();
-  one('#settings-nav [data-page="servers"]').click();
-  for (const left of [2, 1, 0]) {
-    one('#servers-table [aria-label="Delete"]').click();
-    await until("one server fewer", () => all("#servers-table li").length === left);
-  }
-  expect(!$("servers-none").hidden, "the page with no servers did not say what it lists");
-  await ask("set_agents", { agents: [] });
   $("close-settings").click();
 });

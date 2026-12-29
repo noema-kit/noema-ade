@@ -59,7 +59,7 @@ pub(super) fn copy(from: &Path, folder: &Path) -> Result<PathBuf> {
 
 /// Moves what is at `path` to the Trash, and answers where it lies there, to
 /// put it back from, where the system tells.
-pub(super) fn trash(path: &Path) -> Result<Option<PathBuf>> {
+pub(crate) fn trash(path: &Path) -> Result<Option<PathBuf>> {
     there(path)?;
     match env::var_os(STAND_IN) {
         Some(folder) => {

@@ -9,19 +9,21 @@ export interface Named {
   name: string;
   command: string;
 }
-/** A skill on this Mac: ADE's own, of no agent, or one in an agent's folder of skills, where a lent one is a link. */
+/** How an agent has a server: on, or installed and turned off in its own settings. */
+/** A skill agents have on this Mac: its `SKILL.md` where it is kept, the agents whose own folders have it, and those it comes with, each with what brings it. */
 export interface Skill {
-  agent: Agent | null;
   name: string;
   description: string;
-  folder: string;
-  link?: string;
+  file: string;
+  agents: Agent[];
+  comes: Partial<Record<Agent, string>>;
 }
-/** An MCP server listed in Settings: what runs it is a command or an address, and every agent is handed it while it is on. */
+/** An MCP server installed for agents on this Mac: its command or its address, and how each agent that has it does. */
 export interface Server {
   name: string;
-  run: string;
-  on: boolean;
+  runs: string;
+  /** For each agent that has it: whether its own settings turn it off, and the keys of what it keeps for it that a removal loses. */
+  agents: Partial<Record<Agent, { off: boolean; own: string[] }>>;
 }
 export type DomainId = number;
 export type PaneId = number;
@@ -116,8 +118,6 @@ export interface Snapshot {
   hosts: Host[];
   /** The agents named in Settings. */
   agents: Named[];
-  /** The MCP servers listed in Settings. */
-  servers: Server[];
   /** The routines, by name. */
   routines: Routine[];
 }

@@ -1,0 +1,58 @@
+#!/usr/bin/env node
+// Stands in for the agents' own `mcp add` and `mcp remove`, run as
+// `mcp AGENT mcp …`. Each keeps its servers in its settings as the agent
+// itself writes them: `claude` in `.claude.json`, `codex` in `config.toml`
+// and `agy` in `mcp_config.json`, and refuses what the agent refuses.
+const { existsSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const { dirname, join } = require("node:path");
+
+const [agent, , verb, ...words] = process.argv.slice(2);
+const { CLAUDE_CONFIG_DIR, CODEX_HOME, NOEMA_ADE_ANTIGRAVITY_HOME } = process.env;
+const file = { claude: join(CLAUDE_CONFIG_DIR, ".claude.json"), codex: join(CODEX_HOME, "config.toml"), agy: join(NOEMA_ADE_ANTIGRAVITY_HOME, "../config/mcp_config.json") }[agent];
+const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+const write = (settings) => (mkdirSync(dirname(file), { recursive: true }), writeFileSync(file, settings));
+const fail = (said) => (console.error(said), process.exit(1));
+/** A pair as a flag gives it, `NAME=value` or `Name: value`, as its two parts. */
+const pair = (given, between) => [given.slice(0, given.indexOf(between)), given.slice(given.indexOf(between) + between.length)];
+
+if (agent === "codex") {
+  // `add NAME [--env NAME=value]… -- COMMAND…`, or `add NAME --url URL`. A name it has is written anew.
+  const [name, ...rest] = words;
+  const tables = new RegExp(`\\[mcp_servers\\.${name}(\\.[^\\]]*)?\\]\\n([^\\[].*\\n|\\n)*`, "g");
+  let settings = text.replace(tables, "");
+  if (verb === "add") {
+    const run = rest.indexOf("--");
+    const flags = run < 0 ? rest : rest.slice(0, run);
+    const given = (flag) => flags.filter((_, at) => flags[at - 1] === flag);
+    const line = (key, value) => `${key} = ${JSON.stringify(value)}\n`;
+    const [url] = given("--url");
+    settings += `[mcp_servers.${name}]\n${url ? line("url", url) : line("command", rest[run + 1]) + line("args", rest.slice(run + 2))}\n`;
+    const env = given("--env").map((given) => line(...pair(given, "=")));
+    if (env.length) settings += `[mcp_servers.${name}.env]\n${env.join("")}\n`;
+  }
+  write(settings);
+} else {
+  const settings = JSON.parse(text || "{}");
+  const servers = (settings.mcpServers ??= {});
+  if (agent === "claude") {
+    // `add-json --scope user NAME JSON`, and `remove --scope user NAME`.
+    const [name, entry] = words.slice(2);
+    if (verb === "add-json" && servers[name]) fail(`MCP server ${name} already exists in user config`);
+    if (verb === "remove" && !servers[name]) fail(`No MCP server named "${name}" in user scope`);
+    if (verb === "add-json") servers[name] = JSON.parse(entry);
+    else delete servers[name];
+  } else if (verb === "remove") {
+    if (!servers[words[0]]) fail(`Error: MCP server "${words[0]}" not found`);
+    delete servers[words[0]];
+  } else {
+    // `add [--env NAME=value]… [--header 'Name: value']… NAME [--] COMMAND…`, or with an address in the command's place.
+    const [env, headers] = [{}, {}];
+    while (words[0] === "--env" || words[0] === "--header") {
+      const [flag, given] = words.splice(0, 2);
+      Object.assign(flag === "--env" ? env : headers, Object.fromEntries([pair(given, flag === "--env" ? "=" : ": ")]));
+    }
+    const [name, run, ...args] = words.filter((word, at) => !(at === 1 && word === "--"));
+    servers[name] = /^https?:/.test(run) ? { serverUrl: run, headers, disabled: false } : { command: run, args, env, disabled: false };
+  }
+  write(`${JSON.stringify(settings)}\n`);
+}
