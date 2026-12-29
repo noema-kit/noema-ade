@@ -270,12 +270,15 @@ interface Stream {
  * its own, not one that goes on indented.
  */
 function blocksEnd(text: string, from: number) {
-  let [end, fenced, at] = [from, false, from];
+  let [end, fence, at] = [from, "", from];
   const lines = text.slice(from).split("\n");
   lines.forEach((line, index) => {
-    if (/^ {0,3}(```|~~~)/.test(line)) fenced = !fenced;
+    // A fence ends at one of its own kind, as long or longer, with nothing after it.
+    const [, mark = "", rest = ""] = /^ {0,3}(`{3,}|~{3,})(.*)/.exec(line) ?? [];
+    if (!fence) fence = mark;
+    else if (mark.startsWith(fence) && !rest.trim()) fence = "";
     const next = lines[index + 1];
-    if (!fenced && !line.trim() && next && !/^\s/.test(next)) end = at + line.length + 1;
+    if (!fence && !line.trim() && next && !/^\s/.test(next)) end = at + line.length + 1;
     at += line.length + 1;
   });
   return end;
@@ -698,7 +701,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       const text = textOf(stream.id);
       const behind = text.length - stream.shown;
       if (behind <= 0) {
-        // Its turn over and all of it out, the reply is drawn whole, its code coloured.
+        // Its turn over and all of it out, the reply is drawn whole.
         stream.at = 0;
         if (!working) (flowing = null), soon();
         return;
@@ -724,7 +727,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     const cut = blocksEnd(shows, stream.settled);
     if (cut > stream.settled) {
       const part = el("div", { className: "part" });
-      render?.(part, shows.slice(stream.settled, cut), folder ?? "/", links, true);
+      render?.(part, shows.slice(stream.settled, cut), folder ?? "/", links);
       stream.node.insertBefore(part, stream.tail);
       stream.settled = cut;
     }
@@ -1216,7 +1219,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     const lastSaid = order.findLastIndex((id) => { const item = items.get(id)!; return item.row === "said" && item.by === "you"; });
     const pinned = working && lastTasks && (lastTasks === planned || order.indexOf(lastTasks) > lastSaid) ? (items.get(lastTasks) as ChatItem & { row: "tasks" }) : undefined;
     const all = order.map((id) => items.get(id)!).filter((item): item is Exclude<ChatItem, { row: "limit" }> => !item.within && (item.row !== "tasks" || (item.id === lastTasks && !pinned)) && item.row !== "limit");
-    // The reply still being written colours no code and draws no diagram until it ends: the last row while the agent works,
+    // The reply still being written is drawn a block at a time until it ends: the last row while the agent works,
     // so an earlier reply, as the one before what was just sent, stays drawn.
     const last = all.at(-1);
     const writing = (working && last?.row === "said" && last.by !== "you" ? last.id : undefined) ?? (flowing && flowing.shown < textOf(flowing.id).length ? flowing.id : undefined);
@@ -1294,7 +1297,8 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
         put(item.id, item.id === writing ? "writing" : shows, () => {
           if (item.id === writing) return writer(item.id);
           const said = el("div", { className: "reply" });
-          const fillIn = () => render?.(said, item.text, folder ?? "/", links);
+          const before = made.get(item.id)?.node;
+          const fillIn = () => render?.(said, item.text, folder ?? "/", links, false, before);
           // One drawn before may be in sight, and is filled in at once.
           whenNear(said, fillIn, far && !made.has(item.id));
           return said;

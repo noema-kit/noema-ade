@@ -77,6 +77,17 @@ test("a session reads as a chat from its record and starts its agent with no ter
   pane.chat!.tell([{ event: "item", id: "next", row: "said", by: "you", text: "And then?" }]);
   await sleep(200);
   expect(diagram.isConnected, "the reply before the next turn lost its diagram");
+  // One is drawn as soon as its block has ended, while the reply goes on, a fence inside a longer one ending nothing, and stays as the reply ends.
+  const chart = "```mermaid\nflowchart TB\nC[\"CXL · UB\"] --> D\n\nD --> E\n```";
+  const [text, rest] = [`Look:\n\n${chart}\n\n\`\`\`\`text\n${chart.slice(0, -4)}`, "\n```\n\nWithin\n````\n\nIt goes"];
+  pane.chat!.tell([{ event: "item", id: "long", row: "said", by: "agent", text }]);
+  const early = await until("the diagram of a reply being written", () => chat.querySelector(".reply.writing .diagram svg"), 15000);
+  pane.chat!.tell([{ event: "more", id: "long", text: rest }]);
+  await until("the words after it", () => chat.querySelector(".reply.writing")?.textContent?.endsWith("It goes"));
+  expect(all(".reply.writing .diagram", chat).length === 1 && all(".reply.writing .code", chat).length === 1, "a fence inside a longer one was taken for its end");
+  pane.chat!.tell([{ event: "more", id: "long", text: " on." }, { event: "turn", failed: false }]);
+  await until("the reply whole", () => !chat.querySelector(".reply.writing") && chat.textContent?.includes("It goes on."));
+  expect(early.isConnected && all(".diagram svg", chat).length === 2, "the diagram was drawn again as its reply ended");
   // A dot parts how many steps failed from what was done, on the work's line alone and not above the step that failed.
   pane.chat!.tell([{ event: "item", id: "broke", row: "step", tool: "Bash", does: "run", title: "false", state: "failed", took: null, path: null, line: null, input: "false", output: "", cut: false }, { event: "turn", failed: false }]);
   const count = await until("the failed step counted", () => chat.querySelector(".sum .failed"));

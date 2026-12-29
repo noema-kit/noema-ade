@@ -151,13 +151,20 @@ function drawProperties(list: [string, Value][], folder: string, links: Links) {
   return el("dl", { className: "properties" }, ...rows.flat());
 }
 
-/** Draws `text`, a Markdown file in `folder`, into `into`. Answers with its headings, for an outline. */
-export function render(into: HTMLElement, text: string, folder: string, links: Links, still = false) {
+/** The code each diagram was drawn from. */
+const sources = new WeakMap<Element, string>();
+
+/**
+ * Draws `text`, a Markdown file in `folder`, into `into`. Answers with its
+ * headings, for an outline. The diagrams of `before`, where the text was drawn
+ * until now, move over rather than show as code until drawn again.
+ */
+export function render(into: HTMLElement, text: string, folder: string, links: Links, still = false, before?: HTMLElement) {
   const { properties, body } = frontMatter(text);
   const page = el("article", { className: "markdown" });
   if (properties.length) page.append(drawProperties(properties, folder, links));
   const tree = parse(body);
-  const writer = new Writer(body, folder, links, still);
+  const writer = new Writer(body, folder, links, still, [...(before?.querySelectorAll(".diagram") ?? [])]);
   writer.references(tree.topNode);
   writer.blocks(tree.topNode, page);
   writer.footnotes(page);
@@ -185,7 +192,7 @@ class Writer {
   #cited: string[] = []; // Footnotes in the order first cited, which numbers them.
 
   /** `still`: the text is still being written, so its code waits plain, and a diagram as its code, rather than drawn again at each word. */
-  constructor(readonly text: string, readonly folder: string, readonly links: Links, readonly still = false) {}
+  constructor(readonly text: string, readonly folder: string, readonly links: Links, readonly still = false, readonly drawn: Element[] = []) {}
 
   #of = (node: SyntaxNode | null) => (node ? this.text.slice(node.from, node.to) : "");
   #slice = (from: number, to: number) => this.text.slice(from, to);
@@ -397,7 +404,10 @@ class Writer {
 
   /** A Mermaid diagram, drawn once its library loads; the code shows meanwhile, and stays if it cannot be drawn. */
   diagram(code: string) {
+    const had = this.drawn.findIndex((diagram) => sources.get(diagram) === code);
+    if (had >= 0) return this.drawn.splice(had, 1)[0];
     const made = el("div", { className: "diagram" }, this.code(code, "mermaid"));
+    sources.set(made, code);
     const styles = getComputedStyle(page());
     import("./diagram")
       .then(({ diagram }) => diagram(made, code, page().dataset.mode === "dark", styles.getPropertyValue("--font-ui").trim()))
