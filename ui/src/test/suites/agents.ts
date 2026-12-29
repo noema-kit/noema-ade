@@ -6,7 +6,7 @@ import { $ } from "../../shared/dom";
 import { closeMenu } from "../../shared/menu";
 import { shared } from "../../side/panel";
 import { before, expect, sleep, test, until } from "../harness";
-import { all, answer, answers, asked, clickDomain, files, key, leaf, leaves, newest, onDisk, one, row, runsWith, seed, sign, slow, snapshot, split, tell, terminal, titles, typeIn, usageOf } from "../page";
+import { all, answer, answers, asked, clickDomain, files, key, leaf, leaves, loadedOf, newest, onDisk, one, row, runsWith, seed, sign, slow, snapshot, split, tell, terminal, titles, typeIn, usageOf } from "../page";
 
 before(seed);
 
@@ -119,11 +119,13 @@ test("a Codex session reads as a chat from its rollout and runs through Codex's 
   const did = all(".sum .did", chat).at(-1)!.textContent;
   expect(did === "Read notes.txt · edited notes.txt · ran 1 command", `the agent's work was told as "${did}"`);
   expect((await usageOf(chat, "Context")) === "8%", "the context was not told as 8% used");
-  // Codex tells the total alone, which the menu's Context row says, unfolded, in place of parts.
+  // Codex tells what it loaded without the tokens each takes: the file of its instructions and the server that runs, not the one turned off. The agent a person wrote for it is read from its folder.
+  const loaded = await loadedOf(chat);
+  expect(loaded === "Memory 1: AGENTS.md; MCP servers 1: ade; Agents 1: reviewer", `Codex's context read "${loaded}"`);
+  // A file among them opens beside the chat, by the name its agent calls it.
   one(".ring", chat).click();
-  const context = await until("the Context row", () => document.querySelector<HTMLElement>(".usage-menu .context"));
-  one("summary", context).click();
-  expect(one(".fills", context).textContent === "This agent tells only the total.", `Codex's context read "${one(".fills", context).textContent}"`);
+  const role = await until("the agent's row", () => all<HTMLElement>(".usage-menu .loaded button.row").find((row) => row.textContent!.startsWith("reviewer")));
+  expect(role.title.endsWith("/codex/agents/reviewer.toml"), `the agent's file was told as ${role.title}`);
   closeMenu();
 
   // Codex takes a mode with its next turn, so the menu shows it at once.
@@ -268,6 +270,9 @@ test("an Antigravity chat runs agy over ACP: a new agy takes the message one wit
   expect(all(".you", chat).map((said) => said.textContent).join() === "Append alpha", "what was sent did not show once");
   expect((await usageOf(chat, "Context")) === "1%", "the context was not told as 1% used");
   await until("Gemini's limit on the ring", () => one(".ring", chat).title.startsWith("Weekly · Gemini: 25%"));
+  // agy tells the total alone, so what it loaded is read where it looks: the rule and the server of its settings, ADE's own server, and the skill among its commands.
+  const loaded = await loadedOf(chat);
+  expect(loaded === "Memory 1: brief.md; Skills 1: antigravity-guide; MCP servers 2: ade, docs", `Antigravity's context read "${loaded}"`);
 
   // Closed, its agent ends, and read again the chat is its transcript's.
   one(".close", pane.tab).click();
@@ -334,6 +339,9 @@ test("an agent named in Settings runs as a chat over ACP: ADE keeps its session,
   await until("the Context row", () => document.querySelector(".usage-menu .context"));
   expect(!document.querySelector(".usage-menu .quotas-head"), "the menu told of limits the agent has none of");
   closeMenu();
+  // What such an agent loaded is read nowhere, which the row says.
+  const loaded = await loadedOf(chat);
+  expect(loaded === "This agent tells only the total.", `a named agent's context read "${loaded}"`);
 
   // Opened again, the agent replays what was said.
   one(".close", pane.tab).click();

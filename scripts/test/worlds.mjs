@@ -109,6 +109,15 @@ export function small(work) {
     { type: "event_msg", payload: { type: "task_complete", turn_id: "t1", duration_ms: 5000 } },
   ]));
 
+  // What Codex loads: its instructions, and an agent the person wrote for it.
+  write("codex/AGENTS.md", "# Memory\n\nAnswer in one line.\n");
+  write("codex/agents/reviewer.toml", 'name = "reviewer"\ndescription = "Reviews a change."\n');
+  // What Antigravity loads, which `agy` tells none of: a rule and a server
+  // in its settings, beside its own folder, and a skill built into it.
+  write("config/rules/brief.md", "Answer briefly.\n");
+  write("config/mcp_config.json", JSON.stringify({ mcpServers: { docs: { command: "docs-mcp" } } }));
+  write("antigravity/builtin/skills/antigravity_guide/SKILL.md", "---\nname: antigravity-guide\n---\n");
+
   // Antigravity: Epsilon, with a reply that took 4,000 tokens.
   const epsilon = "6b4c3a20-0000-4000-8000-000000000001";
   execFileSync(join(work, "conversation"), [epsilon, work, "Epsilon"]);

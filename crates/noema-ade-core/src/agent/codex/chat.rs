@@ -44,10 +44,10 @@ use super::Codex;
 use crate::{
     agent::Launch,
     chat::{
-        About, Answer, Ask, By, Chat, Command, Decode, Does, Driver, Event, Facts, Fill, Hunk,
-        Item, Noted, Offer, Picture, Point, Row, Said, Setting, State, Step, Task, Turn, answers,
-        asked, clipped, compressed, effort_label, line, lines, millis, now, planned, question,
-        request_id, word,
+        About, Answer, Ask, By, Chat, Command, Decode, Does, Driver, Event, Facts, Fill, Gathered,
+        Hunk, Item, Loaded, Loads, Noted, Offer, Picture, Point, Row, Said, Setting, State, Step,
+        Task, Turn, answers, asked, clipped, compressed, effort_label, line, lines, millis, now,
+        planned, question, request_id, word,
     },
     control,
     files::written,
@@ -946,8 +946,13 @@ struct Live {
     /// What it said of trouble.
     said: Said,
     models: Vec<Model>,
+    /// The servers that run, of the pages that have come.
+    serving: Vec<String>,
     /// The skills it offers, each with where it is kept.
     skills: Vec<(String, String)>,
+    /// What it loaded, as it told: the files of its instructions, its
+    /// skills and the servers it started; and its agents, as its folders say.
+    loaded: Gathered,
     /// What it runs with, as far as it has said.
     model: Option<String>,
     effort: Option<String>,
@@ -980,7 +985,9 @@ impl Live {
             asks: HashMap::new(),
             said: Said::default(),
             models: Vec::new(),
+            serving: Vec::new(),
             skills: Vec::new(),
+            loaded: Gathered::default(),
             model: None,
             effort: None,
             mode: None,
@@ -1058,6 +1065,16 @@ impl Live {
                     events.push(Event::Settled { id });
                 }
             }
+            // A server that starts after the list was asked joins it, and one that fails leaves.
+            Some("mcpServer/startupStatus/updated") if frame["params"]["status"] != "starting" => {
+                let name = word(&frame["params"], "name");
+                let others = self.loaded.names(Loads::Server).filter(|server| *server != name);
+                let mut serving: Vec<String> = others.map(str::to_owned).collect();
+                if frame["params"]["status"] == "ready" {
+                    serving.push(name);
+                }
+                self.serves(serving);
+            }
             Some("error") if frame["params"]["willRetry"] != true => {
                 self.said.keep(&word(&frame["params"]["error"], "message"));
             }
@@ -1114,9 +1131,11 @@ impl Live {
                     self.changed.insert(name, value.into());
                 }
                 facts.settings = self.settings();
+                self.read(result);
                 for (method, name, params) in std::mem::take(&mut self.waiting) {
                     back += &self.of_thread(&method, &name, params);
                 }
+                back += &self.servers(None);
             }
             "models" => {
                 let listed = result["data"].as_array().into_iter().flatten();
@@ -1131,6 +1150,10 @@ impl Live {
                     skills.filter(|skill| skill["enabled"] != false).collect();
                 self.skills =
                     skills.iter().map(|skill| (word(skill, "name"), word(skill, "path"))).collect();
+                let held = self.skills.iter().map(|(name, path)| {
+                    Loaded::named(Loads::Skill, name.as_str(), Some(path.clone()))
+                });
+                self.loaded.list(Loads::Skill, held);
                 let command = |name: &str, detail: &str| Command {
                     name: name.to_owned(),
                     hint: String::new(),
@@ -1146,6 +1169,7 @@ impl Live {
                 });
                 facts.commands = Some(own.chain(skills).collect());
             }
+            "servers" => back += &self.served(result),
             "turn" | "steer" => {
                 self.turn = result["turn"]["id"]
                     .as_str()
@@ -1159,6 +1183,48 @@ impl Live {
             events.push(Event::Facts(facts));
         }
         back
+    }
+
+    /// Holds what the thread read as it opened, by its answer `opened`: the
+    /// files of its instructions, and the agents written for it.
+    fn read(&mut self, opened: &Value) {
+        let sources = opened["instructionSources"].as_array().into_iter().flatten();
+        let memory = sources
+            .filter_map(Value::as_str)
+            .map(|path| Loaded::named(Loads::Memory, path, Some(path.to_owned())));
+        self.loaded.list(Loads::Memory, memory);
+        let roles = super::home().map(|home| super::roles(&self.folder, &home));
+        let roles = roles.unwrap_or_default().into_iter().map(|(name, path)| {
+            Loaded::named(Loads::Agent, name, Some(path.display().to_string()))
+        });
+        self.loaded.list(Loads::Agent, roles);
+    }
+
+    /// Keeps the servers of the page `listed` that run, and asks for the
+    /// next page: they come a page at a time, and are held as the thread's
+    /// once the last has come.
+    fn served(&mut self, listed: &Value) -> String {
+        let servers = listed["data"].as_array().into_iter().flatten();
+        let runs = servers.filter(|server| server["runtimeStatus"] == "connected");
+        self.serving.extend(runs.map(|server| word(server, "name")));
+        if let Some(next) = listed["nextCursor"].as_str() {
+            return self.servers(Some(next));
+        }
+        let serving = std::mem::take(&mut self.serving);
+        self.serves(serving);
+        String::new()
+    }
+
+    /// The line that asks which MCP servers the thread runs, from `cursor` on.
+    fn servers(&mut self, cursor: Option<&str>) -> String {
+        let params = json!({ "detail": "toolsAndAuthOnly", "cursor": cursor });
+        self.of_thread("mcpServerStatus/list", "servers", params)
+    }
+
+    /// Holds `names` as the servers the thread runs.
+    fn serves(&mut self, names: Vec<String>) {
+        let servers = names.into_iter().map(|name| Loaded::named(Loads::Server, name, None));
+        self.loaded.list(Loads::Server, servers);
     }
 
     /// A turn that ends before it begins, with why in the agent's words.
@@ -1238,7 +1304,7 @@ impl Driver for Live {
                 + &live.request("skills/list", "skills", &json!({ "cwds": [folder] }))
         };
         if self.ready {
-            return offers(self);
+            return offers(self) + &self.servers(None);
         }
         let client = json!({ "name": "noema_ade", "title": "Noema ADE", "version": env!("CARGO_PKG_VERSION") });
         // Plan mode is of Codex's experimental interface.
@@ -1278,6 +1344,7 @@ impl Driver for Live {
         // What was asked and answered among these lines, as a keeper found again tells them, is asked no more.
         events
             .retain(|event| !matches!(event, Event::Ask(ask) if !self.asks.contains_key(&ask.id)));
+        self.loaded.tell(&mut events);
         (events, back)
     }
 
@@ -1613,16 +1680,86 @@ mod tests {
         let thread = "01a23293-b104-7802-8ada-b65c3d4abbf4";
         assert_eq!(live.started().as_deref(), Some(thread));
         assert_eq!(live.started(), None);
-        let [sent, answers @ ..] = &back[..] else { bail!("nothing was written back") };
+        let [sent, servers, answers @ ..] = &back[..] else { bail!("nothing was written back") };
         assert_eq!(
             (&sent["method"], &sent["params"]["threadId"]),
             (&json!("turn/start"), &json!(thread))
         );
         assert_eq!(sent["params"]["input"][0]["text"], "Read notes.txt");
+        // The thread's servers are asked for once it is there, after what waited.
+        assert_eq!(
+            (&servers["method"], &servers["params"]["threadId"]),
+            (&json!("mcpServerStatus/list"), &json!(thread))
+        );
         // The answers are the lines Codex was in fact given when this turn was kept.
         let given: Vec<Value> =
             kept("in")?.into_iter().filter(|line| line["result"].is_object()).collect();
         assert_eq!(answers, given);
+        Ok(())
+    }
+
+    #[test]
+    fn what_a_thread_loaded_is_told_with_how_full_its_context_is() -> Result<()> {
+        let mut live = Live::new(Some("t1"), Path::new("/work/demo"));
+        live.hello();
+        let thread = json!({ "id": "thread:3", "result": {
+            "thread": { "id": "t1" }, "instructionSources": ["/work/demo/AGENTS.md"],
+        } });
+        let skills = json!({ "id": "skills:5", "result": { "data": [{ "skills": [
+            { "name": "notes", "path": "/skills/notes/SKILL.md", "enabled": true },
+            { "name": "off", "path": "/skills/off/SKILL.md", "enabled": false },
+        ] }] } });
+        let server = |name: &str, status: &str| json!({ "name": name, "runtimeStatus": status });
+        let first = json!({ "id": "servers:6", "result": {
+            "data": [server("ade", "connected"), server("apps", "starting")], "nextCursor": "2",
+        } });
+        // Until the total is told there is nothing to tell them with.
+        let (told, back) = live.take(&format!("{thread}\n{skills}\n{first}\n"));
+        assert!(
+            !told.iter().any(|event| matches!(event, Event::Facts(Facts { context: Some(_), .. })))
+        );
+        // The servers come a page at a time.
+        let next = &lines(&back)?[1];
+        assert_eq!(
+            (&next["method"], &next["params"]["cursor"]),
+            (&json!("mcpServerStatus/list"), &json!("2"))
+        );
+        let last = json!({ "id": "servers:7", "result": {
+            "data": [server("docs", "connected"), server("off", "disabled")], "nextCursor": null,
+        } });
+        let usage = json!({ "method": "thread/tokenUsage/updated", "params": { "tokenUsage": {
+            "last": { "totalTokens": 20248 }, "modelContextWindow": 258_400 } } });
+        // The agents are read from Codex's own folder, which is this Mac's.
+        let loaded = |told: &[Event]| {
+            let fill = told.iter().rev().find_map(|event| match event {
+                Event::Facts(Facts { context: Some(fill), .. }) => Some(fill.clone()),
+                _ => None,
+            })?;
+            let loaded = fill.loaded.into_iter().filter(|one| one.kind != Loads::Agent);
+            let loaded = loaded.map(|one| (one.kind, one.name, one.path, one.tokens));
+            Some((fill.used, loaded.collect::<Vec<_>>()))
+        };
+        let (told, _) = live.take(&format!("{last}\n{usage}\n"));
+        let agents = "/work/demo/AGENTS.md".to_owned();
+        let mut listed = vec![
+            (Loads::Memory, agents.clone(), Some(agents), None),
+            (Loads::Skill, "notes".into(), Some("/skills/notes/SKILL.md".into()), None),
+            (Loads::Server, "ade".into(), None, None),
+            (Loads::Server, "docs".into(), None, None),
+        ];
+        assert_eq!(loaded(&told), Some((20248, listed.clone())));
+
+        // A server that starts later joins them, and one that fails leaves: the total is told anew.
+        let started = |name: &str, status: &str| {
+            let params = json!({ "threadId": "t1", "name": name, "status": status });
+            json!({ "method": "mcpServer/startupStatus/updated", "params": params }).to_string()
+        };
+        let (told, _) =
+            live.take(&format!("{}\n{}\n", started("apps", "ready"), started("docs", "failed")));
+        listed.truncate(3);
+        listed.push((Loads::Server, "apps".into(), None, None));
+        assert_eq!(loaded(&told), Some((20248, listed)));
+        assert!(live.take(&format!("{}\n", started("more", "starting"))).0.is_empty());
         Ok(())
     }
 
@@ -1676,7 +1813,8 @@ mod tests {
             { "name": "off", "path": "/skills/off/SKILL.md", "description": "", "enabled": false },
         ] }] } });
         let (told, back) = live.take(&format!("{thread}\n{}{skills}\n", models()));
-        assert_eq!(back, "");
+        assert_eq!(lines(&back)?[0]["method"], "mcpServerStatus/list");
+        assert_eq!(back.lines().count(), 1);
         assert_eq!(live.started(), None, "a resumed thread was told as new");
         let mut modes = MODES.map(|(mode, ..)| mode.to_owned()).to_vec();
         modes.push("plan".into());
@@ -1773,7 +1911,7 @@ mod tests {
         let elicit = json!({ "method": "mcpServer/elicitation/request", "id": 9, "params": {} });
         let (told, back) = live.take(&format!("{ready}\n{turn}\n{edit}\n{asked}\n{elicit}\n"));
         let back = lines(&back)?;
-        assert_eq!((&back[0]["id"], back[0]["error"]["code"].as_i64()), (&json!(9), Some(-32601)));
+        assert_eq!((&back[1]["id"], back[1]["error"]["code"].as_i64()), (&json!(9), Some(-32601)));
         let asks: Vec<&Ask> = (told.iter())
             .filter_map(|event| match event {
                 Event::Ask(ask) => Some(ask),
@@ -1879,7 +2017,7 @@ mod tests {
         assert!(!told.iter().any(|event| matches!(event, Event::Ask(_))));
         let hello = lines(&found.hello())?;
         let methods: Vec<&str> = hello.iter().filter_map(|line| line["method"].as_str()).collect();
-        assert_eq!(methods, ["model/list", "skills/list"]);
+        assert_eq!(methods, ["model/list", "skills/list", "mcpServerStatus/list"]);
         let sent = lines(&found.send("Go on", &[]).0)?;
         assert_eq!(
             (&sent[0]["method"], &sent[0]["params"]["threadId"]),

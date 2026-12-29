@@ -540,7 +540,7 @@ export interface Loaded {
   kind: "memory" | "skill" | "server" | "agent";
   name: string;
   path?: string; // The file it was read from.
-  tokens: number;
+  tokens?: number; // Where the agent tells them.
 }
 
 /** Work an agent runs in the background, which the person may stop. */

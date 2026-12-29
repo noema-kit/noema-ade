@@ -313,7 +313,61 @@ pub struct Loaded {
     /// The file it was read from, where the agent names one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    pub tokens: u64,
+    /// The tokens it takes, where the agent tells.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<u64>,
+}
+
+impl Loaded {
+    /// One the agent tells no tokens of.
+    #[must_use]
+    pub fn named(kind: Loads, name: impl Into<String>, path: Option<String>) -> Self {
+        Self { kind, name: name.into(), path, tokens: None }
+    }
+}
+
+/// What a driver gathers of an agent that tells only how full its context
+/// is: what it loaded, told with every total.
+#[derive(Default)]
+pub struct Gathered {
+    loaded: Vec<Loaded>,
+    /// The total last told, and whether a list changed since it was.
+    total: Option<(u64, u64)>,
+    changed: bool,
+}
+
+impl Gathered {
+    /// Holds `listed` as all that is loaded of `kind`.
+    pub fn list(&mut self, kind: Loads, listed: impl IntoIterator<Item = Loaded>) {
+        self.loaded.retain(|one| one.kind != kind);
+        self.loaded.extend(listed);
+        self.changed = true;
+    }
+
+    /// The names held of `kind`.
+    pub fn names(&self, kind: Loads) -> impl Iterator<Item = &str> {
+        self.loaded.iter().filter(move |one| one.kind == kind).map(|one| one.name.as_str())
+    }
+
+    /// Gives each total among `events` what is loaded, and tells the last
+    /// total anew where a list changed and none is among them.
+    pub fn tell(&mut self, events: &mut Vec<Event>) {
+        let mut told = false;
+        for event in events.iter_mut() {
+            if let Event::Facts(Facts { context: Some(fill), .. }) = event {
+                self.total = Some((fill.used, fill.window));
+                fill.loaded.clone_from(&self.loaded);
+                told = true;
+            }
+        }
+        if std::mem::take(&mut self.changed)
+            && !told
+            && let Some((used, window)) = self.total
+        {
+            let fill = Fill { used, window, parts: Vec::new(), loaded: self.loaded.clone() };
+            events.push(Event::Facts(Facts { context: Some(fill), ..Facts::default() }));
+        }
+    }
 }
 
 /// What kind of thing an agent loaded. Of a server, its tools are told as one.

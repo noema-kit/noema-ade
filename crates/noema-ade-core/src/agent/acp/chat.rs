@@ -36,9 +36,9 @@ use serde_json::{Value, json};
 
 use crate::agent::{Agent, antigravity::chat as antigravity};
 use crate::chat::{
-    About, Answer, Ask, By, Choice, Command, Does, Driver, Event, Facts, Fill, Item, Noted, Offer,
-    Picture, Question, Row, Said, Setting, State, Step, Task, Turn, asked, clipped, diff, line,
-    now, own, request_id, word,
+    About, Answer, Ask, By, Choice, Command, Does, Driver, Event, Facts, Fill, Gathered, Item,
+    Loaded, Loads, Noted, Offer, Picture, Question, Row, Said, Setting, State, Step, Task, Turn,
+    asked, clipped, diff, line, now, own, request_id, word,
 };
 use crate::{control, mcp, mcp::Server};
 
@@ -378,12 +378,18 @@ pub struct Live {
     /// The MCP servers listed in Settings that are on: once the agent said
     /// what it takes, without those reached over HTTP where it takes none.
     listed: Vec<Server>,
+    /// What Antigravity loaded, which it does not tell: read from its
+    /// settings' folder and its own, with those of the session's folder.
+    homes: Option<(PathBuf, PathBuf)>,
+    loaded: Gathered,
 }
 
 impl Live {
     /// The chat of `agent`'s session `id`, or of a new one in `folder`.
     #[must_use]
     pub fn new(agent: Agent, id: Option<&str>, folder: &Path) -> Self {
+        use crate::agent::antigravity::{config, home};
+        let homes = || Some((config().ok()?, home().ok()?));
         Self {
             decoder: Decoder::new(agent),
             rest: String::new(),
@@ -407,7 +413,37 @@ impl Live {
             models: Value::Null,
             asked: 0,
             listed: Vec::new(),
+            homes: (agent == Agent::Antigravity).then(homes).flatten(),
+            loaded: Gathered::default(),
         }
+    }
+
+    /// Holds the rules Antigravity reads for the session, and its servers:
+    /// ADE's own, those of Settings and those its own settings list.
+    fn reads(&mut self) {
+        use crate::agent::antigravity::{rules, servers};
+        let Some((config, _)) = &self.homes else { return };
+        let rules = rules(&self.folder, config).into_iter().map(|file| {
+            let file = file.display().to_string();
+            Loaded::named(Loads::Memory, file.clone(), Some(file))
+        });
+        let ours = control::server(true).map(|_| control::SERVER.to_owned());
+        let handed = self.listed.iter().map(|server| server.name.clone());
+        let runs = ours.into_iter().chain(handed).chain(servers(config));
+        let runs: Vec<Loaded> = runs.map(|name| Loaded::named(Loads::Server, name, None)).collect();
+        self.loaded.list(Loads::Memory, rules);
+        self.loaded.list(Loads::Server, runs);
+    }
+
+    /// Holds the skills among `commands`, which Antigravity tells as one list.
+    fn skilled(&mut self, commands: &[Command]) {
+        let Some((config, home)) = &self.homes else { return };
+        let skills = crate::agent::antigravity::skills(&self.folder, config, home).into_iter();
+        let told = skills.filter(|(name, _)| commands.iter().any(|command| command.name == *name));
+        let told = told.map(|(name, file)| {
+            Loaded::named(Loads::Skill, name, Some(file.display().to_string()))
+        });
+        self.loaded.list(Loads::Skill, told);
     }
 
     /// The line that asks `method` with `params`, under an ID that names what
@@ -676,6 +712,7 @@ impl Live {
         if can["mcpCapabilities"]["http"] != true {
             self.listed.retain(|server| server.url().is_none());
         }
+        self.reads();
         let params = json!({ "cwd": self.folder, "mcpServers": servers(&self.listed) });
         let Some(id) = self.session.clone() else {
             return self.request("session/new", "session", &params);
@@ -1041,6 +1078,14 @@ impl Driver for Live {
                 Err(_) => self.said.keep(&line),
             }
         }
+        let commands = events.iter().rev().find_map(|event| match event {
+            Event::Facts(Facts { commands: Some(commands), .. }) => Some(commands),
+            _ => None,
+        });
+        if let Some(commands) = commands {
+            self.skilled(commands);
+        }
+        self.loaded.tell(&mut events);
         (events, back)
     }
 
@@ -1692,5 +1737,74 @@ mod tests {
         let mut agy = Live::new(Agent::Antigravity, None, Path::new("/work"));
         agy.send("Hello", &[]);
         assert_eq!(agy.titled(), None);
+    }
+
+    #[test]
+    fn what_antigravity_loaded_is_read_from_its_folders_and_told_with_the_total() -> Result<()> {
+        let work = tempfile::tempdir()?;
+        let (folder, config, home) =
+            (work.path().join("work"), work.path().join("config"), work.path().join("home"));
+        let skills = home.join("builtin/skills");
+        for (file, text) in [
+            (folder.join("GEMINI.md"), "Be brief.\n"),
+            // The folder is in no repository, so nothing above it is read.
+            (work.path().join("GEMINI.md"), ""),
+            (config.join("mcp_config.json"), r#"{ "mcpServers": { "docs": {} } }"#),
+            (skills.join("antigravity_guide/SKILL.md"), "---\nname: antigravity-guide\n---\n"),
+            (skills.join("unmounted/SKILL.md"), "---\nname: unmounted\n---\n"),
+        ] {
+            std::fs::create_dir_all(file.parent().context("a folder")?)?;
+            std::fs::write(file, text)?;
+        }
+        let mut live = Live::new(Agent::Antigravity, None, &folder);
+        live.homes = Some((config, home));
+        live.serve(&[Server { name: "notes".into(), run: "notes-mcp".into(), on: true }]);
+        live.open(&json!({}), &mut Vec::new());
+        let update = |update: Value| {
+            let params = json!({ "sessionId": "s1", "update": update });
+            line(&json!({ "jsonrpc": "2.0", "method": "session/update", "params": params }))
+        };
+        // Its commands name the skills it mounted among them.
+        let commands =
+            ["goal", "antigravity-guide"].map(|name| json!({ "name": name, "description": "" }));
+        let commands = update(
+            json!({ "sessionUpdate": "available_commands_update", "availableCommands": commands }),
+        );
+        let usage = update(json!({ "sessionUpdate": "usage_update", "used": 12, "size": 1000 }));
+        let (told, _) = live.take(&(commands + &usage));
+        let fill = told.iter().find_map(|event| match event {
+            Event::Facts(Facts { context: Some(fill), .. }) => Some(fill),
+            _ => None,
+        });
+        let fill = fill.context("how full the context is")?;
+        let loaded: Vec<_> = fill.loaded.iter().map(|one| (one.kind, one.name.clone())).collect();
+        let memory = folder.join("GEMINI.md").display().to_string();
+        let guide = skills.join("antigravity_guide/SKILL.md").display().to_string();
+        assert_eq!(
+            loaded,
+            [
+                (Loads::Memory, memory),
+                (Loads::Server, control::SERVER.to_owned()),
+                (Loads::Server, "notes".to_owned()),
+                (Loads::Server, "docs".to_owned()),
+                (Loads::Skill, "antigravity-guide".to_owned()),
+            ]
+        );
+        assert_eq!(
+            (fill.used, fill.loaded[4].path.as_ref(), fill.loaded[4].tokens),
+            (12, Some(&guide), None)
+        );
+
+        // An agent named in Settings is read nowhere, and tells the total alone.
+        let mut named = Live::new(Agent::Acp, None, &folder);
+        named.open(&json!({}), &mut Vec::new());
+        let (told, _) = named
+            .take(&update(json!({ "sessionUpdate": "usage_update", "used": 12, "size": 1000 })));
+        let bare = Event::Facts(Facts {
+            context: Some(Fill { used: 12, window: 1000, ..Fill::default() }),
+            ..Facts::default()
+        });
+        assert_eq!(told, [bare]);
+        Ok(())
     }
 }

@@ -202,6 +202,13 @@ pub(super) fn top_of(folder: &Path) -> Option<&Path> {
     folder.ancestors().find(|folder| folder.join(".git").exists())
 }
 
+/// `folder`, then each folder above it up to that one: the folders an agent
+/// reads its instructions from. A folder in no repository stands alone.
+pub(crate) fn to_top(folder: &Path) -> impl Iterator<Item = &Path> {
+    let top = top_of(folder).unwrap_or(folder);
+    folder.ancestors().take_while(move |above| above.starts_with(top))
+}
+
 /// A repository as one `rev-parse` sees it from a folder in it.
 struct Head {
     top: PathBuf,

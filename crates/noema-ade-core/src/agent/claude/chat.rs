@@ -1266,7 +1266,7 @@ fn context(usage: &Value) -> Option<Fill> {
     let loaded = |kind, from: &Value, name: &str, path: &str| -> Vec<Loaded> {
         let one = |one: &Value| {
             let path = one[path].as_str().map(str::to_owned);
-            Some(Loaded { kind, name: word(one, name), path, tokens: tokens(one)? })
+            Some(Loaded { kind, name: word(one, name), path, tokens: Some(tokens(one)?) })
         };
         listed(from).filter_map(one).collect()
     };
@@ -1274,7 +1274,7 @@ fn context(usage: &Value) -> Option<Fill> {
     let mut servers: Vec<Loaded> = Vec::new();
     for tool in loaded(Loads::Server, &usage["mcpTools"], "serverName", "") {
         match servers.iter_mut().find(|server| server.name == tool.name) {
-            Some(server) => server.tokens += tool.tokens,
+            Some(server) => server.tokens = server.tokens.zip(tool.tokens).map(|(a, b)| a + b),
             None => servers.push(tool),
         }
     }
@@ -1992,7 +1992,7 @@ mod tests {
             (Loads::Server, "docs", 90),
             (Loads::Agent, "Explore", 40),
         ];
-        assert_eq!(loaded, listed);
+        assert_eq!(loaded, listed.map(|(kind, name, tokens)| (kind, name, Some(tokens))));
         assert_eq!(fill.loaded[0].path.as_deref(), Some("/work/CLAUDE.md"));
         let jobs = work.jobs.as_ref().context("the background work")?;
         let jobs: Vec<_> = jobs.iter().map(|job| (job.id.as_str(), job.does)).collect();

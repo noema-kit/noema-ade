@@ -28,7 +28,6 @@ use std::{
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-pub(crate) use self::written::Written;
 pub use self::{
     choose::{Panel, choose},
     git::{Base, Change, Changes, Commit, Kind, Match, Repo},
@@ -36,6 +35,7 @@ pub use self::{
     scm::{Act, Branch, Status},
     target::Target,
 };
+pub(crate) use self::{git::to_top, written::Written};
 use crate::model::{SessionKey, folder::from_label};
 
 /// The most text an editor opens. A larger file opens in its own app.

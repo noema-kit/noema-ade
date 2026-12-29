@@ -1316,6 +1316,8 @@ body:not(.listed) .group.corner .strip { padding-left: calc(var(--chrome-left) +
 .usage-menu .fills .row, .usage-menu .loaded > summary { display: flex; flex: none; align-items: center; gap: 8px; min-width: 0; height: 24px; }
 /* What a list holds stands under the list's name, past its mark. */
 .usage-menu .fills .rows { padding-left: 16px; }
+/* A long list scrolls by itself, so the lists under it stay in reach. */
+.usage-menu .loaded .rows { max-height: 240px; margin: 0 -6px; padding: 0 6px 0 22px; overflow-y: auto; }
 .usage-menu .fills button.row, .usage-menu .loaded > summary { margin: 0 -6px; padding: 0 6px; }
 .usage-menu .fills button.row { border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; }
 .usage-menu .fills .row i { flex: none; width: 8px; height: 8px; border-radius: 2px; }

@@ -7,6 +7,19 @@
 //! None of these is documented, so only the few fields read here are relied
 //! on. What a conversation's transcript tells as a chat is in `chat`, the
 //! tokens it counts in `usage`, and what was said in `search`.
+//!
+//! Over ACP `agy` tells how full its context is, not what it loaded, so
+//! that is read where its own guide, the built-in skill `agy-customizations`,
+//! says `agy` looks:
+//!
+//! | What | Where |
+//! | --- | --- |
+//! | Rules | `GEMINI.md` and `AGENTS.md` of the session's folder and of each folder above it in its repository; `rules/*.md` of each customization folder |
+//! | Skills | `skills/*/SKILL.md` of each customization folder, and of `<home>/builtin` |
+//! | MCP servers | `mcpServers` of `<config>/mcp_config.json` |
+//!
+//! A customization folder is `.agents`, `.agent`, `_agents` or `_agent` in
+//! one of those folders, or `<config>`, `~/.gemini/config`.
 
 pub(crate) mod chat;
 mod search;
@@ -29,6 +42,7 @@ use super::{
     light_or_dark, opens_interface, option, require_folder, session_folder, tail,
 };
 use crate::{
+    files,
     mcp::Server,
     model::{Session, SessionKey, folder, session::unix_seconds},
     pane::link::file_path,
@@ -189,6 +203,69 @@ fn apps(home: &Path) -> Vec<PathBuf> {
 /// `~/.gemini/antigravity-cli`. `agy` itself always uses the latter.
 pub fn home() -> Result<PathBuf> {
     folder::from_env("NOEMA_ADE_ANTIGRAVITY_HOME", ".gemini/antigravity-cli")
+}
+
+/// Where `agy` keeps its settings, beside its own folder.
+pub fn config() -> Result<PathBuf> {
+    Ok(home()?.parent().context("Antigravity's folder")?.join("config"))
+}
+
+/// The names a project's customization folder goes by.
+const CUSTOM: [&str; 4] = [".agents", ".agent", "_agents", "_agent"];
+
+/// The customization folders `agy` reads for a session in `folder`, the
+/// nearest first, `config` last.
+fn custom(folder: &Path, config: &Path) -> impl Iterator<Item = PathBuf> {
+    let near = files::to_top(folder).flat_map(|above| CUSTOM.map(|name| above.join(name)));
+    near.chain([config.to_owned()])
+}
+
+/// The entries of `dir` by name, or none where it cannot be read.
+fn sorted(dir: &Path) -> Vec<PathBuf> {
+    let mut found = entries(dir).unwrap_or_default();
+    found.sort();
+    found
+}
+
+/// The rule files `agy` reads for a session in `folder`.
+pub(crate) fn rules(folder: &Path, config: &Path) -> Vec<PathBuf> {
+    let beside = files::to_top(folder)
+        .flat_map(|above| ["GEMINI.md", "AGENTS.md"].map(|name| above.join(name)))
+        .filter(|file| file.is_file());
+    let kept = custom(folder, config).flat_map(|custom| sorted(&custom.join("rules")));
+    beside.chain(kept.filter(|file| file.extension().is_some_and(|kind| kind == "md"))).collect()
+}
+
+/// The skills `agy` finds for a session in `folder`, and those built into
+/// `home`, each by the name its `SKILL.md` gives, else its folder's, with
+/// that file. The nearest of a name stands. `agy` mounts only some of the
+/// built-in ones: its commands name those.
+pub(crate) fn skills(folder: &Path, config: &Path, home: &Path) -> Vec<(String, PathBuf)> {
+    let mut skills: Vec<(String, PathBuf)> = Vec::new();
+    for custom in custom(folder, config).chain([home.join("builtin")]) {
+        for kept in sorted(&custom.join("skills")) {
+            let file = kept.join("SKILL.md");
+            let Ok(skill) = fs::read_to_string(&file) else { continue };
+            let front = skill.split("---").nth(1).unwrap_or_default();
+            let given = front.lines().find_map(|line| line.strip_prefix("name:"));
+            let given = given.map(|name| name.trim().trim_matches(['"', '\'']).to_owned());
+            let folder = kept.file_name().and_then(|name| name.to_str()).map(str::to_owned);
+            let name = given.filter(|name| !name.is_empty()).or(folder);
+            if let Some(name) = name.filter(|name| skills.iter().all(|(held, _)| held != name)) {
+                skills.push((name, file));
+            }
+        }
+    }
+    skills
+}
+
+/// The MCP servers `agy`'s settings in `config` list, but for those turned off.
+pub(crate) fn servers(config: &Path) -> Vec<String> {
+    let listed = fs::read_to_string(config.join("mcp_config.json")).ok();
+    let listed: serde_json::Value =
+        listed.and_then(|listed| serde_json::from_str(&listed).ok()).unwrap_or_default();
+    let servers = listed["mcpServers"].as_object().into_iter().flatten();
+    servers.filter(|(_, server)| server["disabled"] != true).map(|(name, _)| name.clone()).collect()
 }
 
 /// Every conversation under the folder `home` that `agy` offers to resume, in
@@ -652,5 +729,68 @@ mod tests {
         );
         assert_eq!(last_conversation(&log).as_deref(), Some(SECOND));
         assert_eq!(last_conversation("nothing open yet"), None);
+    }
+
+    #[test]
+    fn what_agy_loads_is_read_where_its_guide_says_it_looks() -> Result<()> {
+        let work = tempfile::tempdir()?;
+        let work = work.path();
+        let (repo, config, home) = (work.join("repo"), work.join("config"), work.join("home"));
+        let folder = repo.join("app/src");
+        let write = |file: PathBuf, text: &str| -> Result<PathBuf> {
+            fs::create_dir_all(file.parent().context("a folder")?)?;
+            fs::write(&file, text)?;
+            Ok(file)
+        };
+        fs::create_dir_all(repo.join(".git"))?;
+        fs::create_dir_all(&folder)?;
+        // Above the repository nothing is read.
+        write(work.join("GEMINI.md"), "")?;
+        write(repo.join(".agents/rules.json"), "{}")?;
+        write(repo.join(".agents/rules/notes.txt"), "")?;
+        let rules = [
+            write(repo.join("app/GEMINI.md"), "")?,
+            write(repo.join("AGENTS.md"), "")?,
+            write(repo.join(".agents/rules/style.md"), "")?,
+            write(config.join("rules/mine.md"), "")?,
+        ];
+        assert_eq!(super::rules(&folder, &config), rules);
+
+        // The nearest skill of a name stands, by the name its file gives.
+        write(repo.join(".agents/skills/review/SKILL.md"), "---\nname: review\n---\n")?;
+        fs::create_dir_all(config.join("skills/empty"))?;
+        let skills = [
+            (
+                "review",
+                write(
+                    repo.join("app/_agent/skills/check/SKILL.md"),
+                    "---\nname: \"review\"\n---\n",
+                )?,
+            ),
+            (
+                "notes",
+                write(config.join("skills/notes/SKILL.md"), "---\ndescription: Notes.\n---\n")?,
+            ),
+            (
+                "antigravity-guide",
+                write(
+                    home.join("builtin/skills/antigravity_guide/SKILL.md"),
+                    "---\nname: antigravity-guide\n---\n",
+                )?,
+            ),
+        ];
+        assert_eq!(
+            super::skills(&folder, &config, &home),
+            skills.map(|(name, file)| (name.to_owned(), file))
+        );
+
+        // A settings file `agy` left empty lists none.
+        assert_eq!(servers(&config), [""; 0]);
+        write(config.join("mcp_config.json"), "")?;
+        assert_eq!(servers(&config), [""; 0]);
+        let listed = r#"{ "mcpServers": { "docs": { "command": "docs" }, "off": { "command": "off", "disabled": true } } }"#;
+        write(config.join("mcp_config.json"), listed)?;
+        assert_eq!(servers(&config), ["docs"]);
+        Ok(())
     }
 }

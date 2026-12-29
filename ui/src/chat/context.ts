@@ -2,8 +2,9 @@
 // of the usage menu under the plan's limits: how much of the window is taken
 // and a bar of its parts. The row unfolds to the parts by name and to the
 // memory files, skills, servers and agents the agent loaded, each a list
-// that unfolds in turn. Claude Code tells all of that. Codex and Antigravity
-// tell the total alone, which the row then says.
+// that unfolds in turn. Claude Code tells all of that with the tokens each
+// takes. Codex tells its lists and Antigravity's are read from its folders,
+// both without tokens. An agent that tells the total alone has the row say so.
 
 import { el, tokens } from "../shared/dom";
 import { fileIcon } from "../shared/file-icons";
@@ -26,7 +27,8 @@ const GROUPS: [Loaded["kind"], string][] = [
  */
 export function contextRow(fill: ChatFill, unfolded: Set<string>, open?: (path: string) => void) {
   const label = (text: string) => el("span", { className: "label", textContent: text });
-  const count = (text: string | number) => el("span", { className: "count", textContent: String(text) });
+  /** The tokens something takes, where the agent told. */
+  const count = (taken?: number) => (taken === undefined ? null : el("span", { className: "count", textContent: tokens(taken) }));
   const fold = (name: string, className: string, head: (Node | null)[], inside: Node) => {
     const line = el("summary", {}, ...head);
     const node = el("details", { className, open: unfolded.has(name) }, line, inside);
@@ -55,19 +57,23 @@ export function contextRow(fill: ChatFill, unfolded: Set<string>, open?: (path: 
   const part = (one: { name: string; tokens: number }, at: number) => {
     const dot = el("i");
     dot.style.background = tint(at);
-    return el("div", { className: "row" }, dot, label(one.name), count(tokens(one.tokens)));
+    return el("div", { className: "row" }, dot, label(one.name), count(one.tokens));
   };
   const loaded = (one: Loaded) => {
-    if (!one.path) return el("div", { className: "row" }, label(one.name), count(tokens(one.tokens)));
-    const said = [fileIcon(one.path), label(nameOf(one.path)), el("span", { className: "where", textContent: shortPath(parentOf(one.path)) }), count(tokens(one.tokens))];
+    if (!one.path) return el("div", { className: "row" }, label(one.name), count(one.tokens));
+    // A memory file goes by its own name, and what a file defines by the name the agent calls it.
+    const name = one.kind === "memory" ? nameOf(one.path) : one.name;
+    const said = [fileIcon(one.path), label(name), el("span", { className: "where", textContent: shortPath(parentOf(one.path)) }), count(one.tokens)];
     if (!open) return el("div", { className: "row" }, ...said);
     const file = el("button", { type: "button", className: "row", title: shortPath(one.path) }, ...said);
     file.addEventListener("click", () => open(one.path!));
     return file;
   };
+  /** What a list's items take together, where any tells. */
+  const sum = (held: Loaded[]) => (held.some((one) => one.tokens !== undefined) ? held.reduce((sum, one) => sum + (one.tokens ?? 0), 0) : undefined);
   const groups = GROUPS.map(([kind, title]) => [title, (fill.loaded ?? []).filter((one) => one.kind === kind)] as const)
     .filter(([, held]) => held.length)
-    .map(([title, held]) => fold(title, "loaded", [label(title), el("span", { className: "many", textContent: String(held.length) }), count(tokens(held.reduce((sum, one) => sum + one.tokens, 0)))], el("div", { className: "rows" }, ...held.map(loaded))));
+    .map(([title, held]) => fold(title, "loaded", [label(title), el("span", { className: "many", textContent: String(held.length) }), count(sum(held))], el("div", { className: "rows" }, ...held.map(loaded))));
 
   return fold(
     "Context",

@@ -259,6 +259,22 @@ export async function usageOf(chat: HTMLElement, name: string) {
   return used;
 }
 
+/**
+ * What a chat's Context row tells its agent loaded, each list unfolded to
+ * its rows by name, or what the row says in their place. The usage menu is
+ * opened for it and closed after.
+ */
+export async function loadedOf(chat: HTMLElement) {
+  one(".ring", chat).click();
+  const context = await until("the Context row", () => document.querySelector<HTMLDetailsElement>(".usage-menu .context"));
+  const lists = all<HTMLDetailsElement>(".loaded", context);
+  for (const fold of [context, ...lists]) if (!fold.open) one("summary", fold).click();
+  const line = (row: Element) => [...row.children].filter((part) => !part.classList.contains("where")).map((part) => part.textContent).filter(Boolean).join(" ");
+  const told = lists.map((list) => `${line(one("summary", list))}: ${all(".row", list).map(line).join(", ")}`).join("; ");
+  closeMenu();
+  return told || one(".fills", context).textContent;
+}
+
 /** Clicks the choice of a chat's ask that says `label`: a button, or an option of a question, which is then submitted. */
 export function answer(chat: HTMLElement, label: string) {
   const option = all(".option .label", asked(chat)!).find((choice) => choice.textContent === label);

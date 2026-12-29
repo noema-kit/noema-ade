@@ -16,7 +16,7 @@ An agent's record, and what it says when it runs without a terminal, are read in
 - `Ask` is something the agent waits to be answered.
 - `Settled` withdraws an ask the agent settled without the person: Codex's own reviewer allowed it (`serverRequest/resolved`), or Claude Code (`control_cancel_request`) or an ACP agent (`$/cancel_request`) took it back.
 - `Turn` is a turn's end.
-- `Facts` is what the agent says of itself: its commands, what a person may change of it, each setting told whole with its choices and the value in use, how full its context is, with the parts that take it and the memory files, skills, servers and agents it loaded where the agent tells those (Claude Code's `get_context_usage`), and what it runs in the background.
+- `Facts` is what the agent says of itself: its commands, what a person may change of it, each setting told whole with its choices and the value in use, how full its context is, with the parts that take it and the memory files, skills, servers and agents it loaded, and what it runs in the background. Claude Code tells all of the context in its answer to `get_context_usage`. Codex and Antigravity tell the total by itself, so their drivers keep the lists in a `Gathered`, which adds them to every total: Codex's from `instructionSources` of its thread, `skills/list`, `mcpServerStatus/list` with `mcpServer/startupStatus/updated`, and `agents/*.toml` of its `.codex` folders; Antigravity's from the folders `agent/antigravity.rs` names.
 
 Those four come only from an agent as it runs.
 

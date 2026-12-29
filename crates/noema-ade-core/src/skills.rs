@@ -97,11 +97,7 @@ fn home(agent: Agent) -> Result<Option<PathBuf>> {
     Ok(match agent {
         Agent::Claude => Some(claude::config_dir()?.join("skills")),
         Agent::Codex => Some(codex::home()?.join("skills")),
-        // Its settings are beside its own folder, which holds its conversations.
-        Agent::Antigravity => {
-            let own = antigravity::home()?;
-            Some(own.parent().context("Antigravity's folder")?.join("config/skills"))
-        }
+        Agent::Antigravity => Some(antigravity::config()?.join("skills")),
         Agent::Acp => None,
     })
 }

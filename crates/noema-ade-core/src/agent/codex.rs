@@ -14,7 +14,7 @@ mod usage;
 
 use std::{
     collections::HashMap,
-    fs::File,
+    fs::{self, File},
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
 };
@@ -26,12 +26,12 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::{
-    Agent, Launch, Lister, Runs, Sessions, append, clean_title, has_option, is_uuid, listed,
-    opens_interface, require_folder, session_folder,
+    Agent, Launch, Lister, Runs, Sessions, append, clean_title, entries, has_option, is_uuid,
+    listed, opens_interface, require_folder, session_folder,
 };
 use crate::{
     agent::records::{self, Kept},
-    control,
+    control, files,
     mcp::{self, Server},
     model::{Session, SessionKey, folder, session::unix_seconds},
 };
@@ -173,6 +173,36 @@ fn serves(config: &str, name: &str) -> bool {
 /// Codex's own folder: `$CODEX_HOME`, else `~/.codex`.
 pub fn home() -> Result<PathBuf> {
     folder::from_env("CODEX_HOME", ".codex")
+}
+
+/// The agents the person wrote for Codex to hand work to in `folder`, each
+/// with its file: every `agents/*.toml` that names one, in the `.codex` of
+/// `folder` and of each folder above it in its repository, then in `home`,
+/// Codex's own. The nearest of a name stands. Those built into Codex have no
+/// file, and are not told.
+fn roles(folder: &Path, home: &Path) -> Vec<(String, PathBuf)> {
+    let layers = files::to_top(folder).map(|above| above.join(".codex")).chain([home.to_owned()]);
+    let mut roles: Vec<(String, PathBuf)> = Vec::new();
+    for layer in layers {
+        let mut written = entries(&layer.join("agents")).unwrap_or_default();
+        written.retain(|file| file.extension().is_some_and(|kind| kind == "toml"));
+        written.sort();
+        for file in written {
+            let name = fs::read_to_string(&file).ok().and_then(|role| role_name(&role));
+            if let Some(name) = name.filter(|name| roles.iter().all(|(held, _)| held != name)) {
+                roles.push((name, file));
+            }
+        }
+    }
+    roles
+}
+
+/// The `name` a role's file gives at its top, before any table.
+fn role_name(role: &str) -> Option<String> {
+    let top = role.lines().map(str::trim).take_while(|line| !line.starts_with('['));
+    let given = top.filter_map(|line| line.strip_prefix("name")?.trim_start().strip_prefix('='));
+    let name = given.map(|name| name.trim().trim_matches(['"', '\''])).next()?;
+    (!name.is_empty()).then(|| name.to_owned())
 }
 
 /// Remembers each rollout as last read, as Claude Code's listing does.
@@ -615,6 +645,37 @@ mod tests {
         // Its own program runs under `node`, which logs nothing.
         assert_eq!(Codex.running(home.path(), &[76, 77]).as_deref(), Some("resumed"));
         assert_eq!(Codex.running(home.path(), &[76]), None);
+        Ok(())
+    }
+
+    #[test]
+    fn the_agents_a_person_wrote_are_read_by_the_names_their_files_give() -> Result<()> {
+        let work = tempfile::tempdir()?;
+        let (repo, home) = (work.path().join("repo"), work.path().join("home"));
+        let (near, own) = (repo.join(".codex/agents"), home.join("agents"));
+        for folder in [&repo.join(".git"), &repo.join("src"), &near, &own] {
+            fs::create_dir_all(folder)?;
+        }
+        // Above the repository nothing is read.
+        fs::create_dir_all(work.path().join(".codex/agents"))?;
+        fs::write(work.path().join(".codex/agents/outside.toml"), "name = \"outside\"\n")?;
+        fs::write(near.join("review.toml"), "# Reviews.\nname = \"reviewer\"\nmodel = \"m\"\n")?;
+        fs::write(near.join("notes.md"), "name = \"notes\"\n")?;
+        fs::write(own.join("reviewer.toml"), "name = \"reviewer\"\n")?;
+        fs::write(own.join("tidy.toml"), "name='tidy'\n")?;
+        // A file that names no agent is none: Codex takes a name only from its top.
+        fs::write(
+            own.join("unnamed.toml"),
+            "description = \"x\"\n[mcp_servers.a]\nname = \"a\"\n",
+        )?;
+        let roles = roles(&repo.join("src"), &home);
+        assert_eq!(
+            roles,
+            [
+                ("reviewer".to_owned(), near.join("review.toml")),
+                ("tidy".to_owned(), own.join("tidy.toml"))
+            ]
+        );
         Ok(())
     }
 }

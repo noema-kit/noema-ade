@@ -35,8 +35,9 @@ pub(crate) use self::{
 };
 pub use self::{
     event::{
-        About, Answer, Ask, Asked, By, Choice, Command, Does, Event, Facts, Fill, Hunk, Item, Job,
-        Loaded, Loads, Noted, Offer, Part, Question, Row, Setting, State, Step, Task, Turn,
+        About, Answer, Ask, Asked, By, Choice, Command, Does, Event, Facts, Fill, Gathered, Hunk,
+        Item, Job, Loaded, Loads, Noted, Offer, Part, Question, Row, Setting, State, Step, Task,
+        Turn,
     },
     record::{Stretches, fork_point, picture, read, read_in},
 };
