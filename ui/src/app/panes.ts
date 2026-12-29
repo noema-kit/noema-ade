@@ -15,7 +15,7 @@ import { KNOWN, Status } from "../terminal/status";
 import { carriable } from "./carry";
 import { converse, listen, showChat } from "./chats";
 import { asDrawn, dressOf, foreign, restyle, toneOf } from "./dress";
-import { findBar, openFind } from "./find";
+import { paneFind } from "./find";
 import { agentMark, AGENTS, icon } from "./icons";
 import { followLink, pastePaths, textLinks } from "./links";
 import { moodOf, seen, tick } from "./moods";
@@ -330,7 +330,7 @@ export function addPane(name: string, folder: string | null | undefined, key: st
   // and no more for several signs that draw as one.
   pane.term.loadAddon(new UnicodeGraphemesAddon());
   pane.term.open(body);
-  pane.find = findBar(pane);
+  pane.find = paneFind(pane);
   body.append(pane.find.node);
   const live = () => pane.id !== null && !pane.ended;
 
@@ -405,7 +405,7 @@ export function addPane(name: string, folder: string | null | undefined, key: st
     fit: () => fitPane(pane),
     // A program on the alternate screen draws all of it, and keeps what it drew.
     clear: () => !pane.reads && pane.term.buffer.active.type === "normal" && pane.term.clear(),
-    find: () => !pane.reads && openFind(pane),
+    find: () => !pane.reads && pane.find.open(),
     drop: (paths) => (pane.reads ? pane.chat!.drop(paths) : pastePaths(pane, paths)),
     restyle: (turned) => restyle(pane, turned),
     foreign: () => foreign(pane),

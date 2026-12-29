@@ -1782,8 +1782,8 @@ body.foldered #side { animation: none; }
 .markdown .tok-typeName, .markdown .tok-className, .markdown .tok-namespace { color: var(--syntax-type); }
 .markdown .tok-meta, .markdown .tok-tagName { color: var(--syntax-tag); }
 
-/* Finding text: a small bar over the pane's top right, as in Terminal. */
-.pane .find {
+/* Finding text: a small bar over the top right of what is in front, as in Terminal. */
+.find {
   position: absolute;
   top: 8px;
   right: 18px;
@@ -1791,6 +1791,7 @@ body.foldered #side { animation: none; }
   display: flex;
   align-items: center;
   gap: 2px;
+  max-width: calc(100% - 26px);
   height: 34px;
   padding: 0 4px 0 10px;
   border: 1px solid var(--line);
@@ -1799,13 +1800,13 @@ body.foldered #side { animation: none; }
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.14);
   animation: settle 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.pane .find input { width: 180px; height: 28px; padding: 0; border: 0; background: none; color: var(--ink); font: 13px var(--font-ui); }
-.pane .find input:focus-visible { border: 0; }
-.pane .find.missing input { color: var(--danger); }
-.pane .find .count { min-width: 64px; margin-right: 4px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-.pane .find button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
-.pane .find button:hover { background: var(--raised); color: var(--ink); }
-.pane .find button svg { width: 16px; height: 16px; stroke-width: 1.4; }
+.find input { width: 180px; min-width: 0; height: 28px; padding: 0; border: 0; background: none; color: var(--ink); font: 13px var(--font-ui); }
+.find input:focus-visible { border: 0; }
+.find.missing input { color: var(--danger); }
+.find .count { min-width: 64px; margin-right: 4px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.find button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+.find button:hover { background: var(--raised); color: var(--ink); }
+.find button svg { width: 16px; height: 16px; stroke-width: 1.4; }
 /* The room around the text is the terminal's own padding. A terminal is
    fitted to its pane's body less that padding, so on the body it would pass
    for room for text, and the last row and columns would be cut off. Whole

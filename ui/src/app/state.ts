@@ -11,6 +11,7 @@ import type { IMarker, Terminal } from "@xterm/xterm";
 import type { Chat } from "../chat/chat";
 import { MapView } from "../map/map";
 import { $, kept } from "../shared/dom";
+import type { FindBar } from "../shared/find";
 import type { Agent, ChatEvent, DomainId, PaneId, SessionKey, Snapshot } from "../shared/types";
 import type { Status } from "../terminal/status";
 import type { Tone } from "../terminal/turn";
@@ -80,7 +81,8 @@ export interface TermPane extends Pane {
   term: Terminal;
   fit: FitAddon;
   search: SearchAddon;
-  find: { node: HTMLElement; input: HTMLInputElement; count: HTMLElement; colours?: string };
+  find: FindBar;
+  findColours?: string; // What its find bar's matches were last marked in.
   watch: ResizeObserver;
   drawer?: WebglAddon | null; // What draws it on the graphics card while it has that, or null once the card took it back.
   replaying?: boolean; // Whether it is drawing what its keeper kept, whose questions are long answered.
