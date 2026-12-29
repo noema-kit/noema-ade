@@ -57,7 +57,7 @@ Noema ADE puts the session at the centre. It adds one idea, **domains**, to sort
 | **Domains** | Nested, with several parents · on the map, size shows how many sessions and colour how recent · drag to assign |
 | **Chat** | Smooth streaming · work folded per reply · tasks, sub-agents and questions answered in place · `/` commands, `@` files and pictures · fork from any turn · plan limits and what fills the context |
 | **Terminal** | The agent's own CLI in tabs and tiles · drag to split · shells that run on in the background · reopened on start |
-| **Side panel** | For each pane: changes against any base, with line notes for the agent · files with Markdown preview and Vim keys · served pages |
+| **Side panel** | For each pane: changes against any base, with line notes for the agent · files with Markdown preview and Vim keys, PDFs, tables, pictures and film · served pages |
 | **Folders** | A folder's files in the middle, its sessions beside · on the rail: Files, Source Control, Links and Search |
 | **Source Control** | Stage, discard and commit · switch branch or add a worktree · the history as a graph |
 | **Scheduled** | Prompts on a schedule, said in words or as `cron` · each run a new chat in its domain · a missed time runs once ADE is back |

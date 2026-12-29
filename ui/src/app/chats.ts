@@ -10,7 +10,7 @@ import { agentMark, agentName, icon, type ICONS } from "./icons";
 import { moodOf, seen, tick } from "./moods";
 import { activate, begin, launch, openShell, showPane } from "./panes";
 import { fitPane } from "./redraw";
-import { paneCall, send, showOutside } from "./requests";
+import { paneCall, pictureAt, send, showOutside } from "./requests";
 import { rememberSoon } from "./restore";
 import { forkable, forkSession } from "./sessions";
 import { run } from "./snapshot";
@@ -73,7 +73,7 @@ export async function showChat(pane: TermPane, on: boolean) {
         terminal: () => showChat(pane, false),
         quit: pane.shell ? () => quit(pane) : undefined,
         names: here ? async () => (await send<FilesReply>("files", { command: "names", args: { folder } })).names ?? [] : undefined,
-        file: async (path) => (await send<FilesReply>("files", { command: "read", args: { path } }).catch(() => null))?.file?.picture ?? null,
+        file: pictureAt,
         picture: async (row, nth, from) => {
           const found = (await send<ChatReply>("chat", { command: "picture", args: { session: session(), row, nth, from } }).catch(() => null))?.picture;
           return found ? `data:${found.kind};base64,${found.data}` : null;

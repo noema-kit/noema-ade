@@ -3,8 +3,9 @@
 //! the repository a pane works in against a base, each with its text before,
 //! the repositories and worktrees to compare in, and the files a session's
 //! agent wrote; a repository's state and branches, and what Source Control
-//! does there; and a note's links both ways. The system's own panel chooses
-//! a folder or a file.
+//! does there; and a note's links both ways. A picture, a PDF, sound and film
+//! are loaded by the page itself, from an address given for each. The
+//! system's own panel chooses a folder or a file.
 //!
 //! ADE keeps none of it. A file is read when asked for and written only when
 //! the person saves it, and only if nothing else changed it since it was read;
@@ -16,6 +17,7 @@ mod git;
 mod links;
 mod manage;
 mod scm;
+mod shown;
 mod target;
 pub(crate) mod written;
 
@@ -33,6 +35,7 @@ pub use self::{
     git::{Base, Change, Changes, Commit, Kind, Match, Repo},
     links::{Links, Mention, Outgoing},
     scm::{Act, Branch, Status},
+    shown::{Answer, Shows, answer},
     target::Target,
 };
 pub(crate) use self::{git::to_top, written::Written};
@@ -40,8 +43,8 @@ use crate::model::{SessionKey, folder::from_label};
 
 /// The most text an editor opens. A larger file opens in its own app.
 const TEXT_MOST: u64 = 4 << 20;
-/// The largest picture shown.
-const PICTURE_MOST: u64 = 8 << 20;
+/// The most text a table is drawn from, of which only the rows in view are.
+const TABLE_MOST: u64 = 64 << 20;
 /// The most entries a folder lists. A folder of more says how many it left out.
 const ENTRIES_MOST: usize = 2000;
 /// How far into a file a zero byte marks it as not text, as Git looks.
@@ -55,7 +58,7 @@ const HIDDEN: [&str; 2] = [".git", ".DS_Store"];
 pub enum Request {
     /// The entries of each folder, folders first.
     List { folders: Vec<String> },
-    /// A file's text, or its picture.
+    /// A file's text, or the address the page loads it by.
     Read { path: String },
     /// When each file last changed, to notice a change made elsewhere. A file
     /// that is gone answers null.
@@ -215,19 +218,23 @@ pub struct Entry {
     pub ignored: bool,
 }
 
-/// A file as an editor opens it: its text, or its picture as a `data:`
-/// address, or neither when it is too large or not text.
+/// A file as the page opens it: its text, or what it is shown as and the
+/// address to load it by, both for a picture that is text, or neither when it
+/// is too large or not text.
 #[derive(Debug, Default, PartialEq, Eq, Serialize)]
 pub struct File {
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub picture: Option<String>,
+    pub shows: Option<Shows>,
+    /// Where the page loads it, which [`answer`] answers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
     pub stamp: Option<Stamp>,
-    /// Whether it is neither text nor a picture.
+    /// Whether it is neither text nor shown as anything else.
     pub binary: bool,
-    /// Whether it is too large to open.
+    /// Whether it is too large to edit. A table's text comes all the same.
     pub large: bool,
     /// Whether the person may save it: text that reads back as it was, in a
     /// file they can write.
@@ -384,35 +391,45 @@ fn stamp(path: &Path) -> Option<Stamp> {
     Some(Stamp { modified: u64::try_from(since.as_millis()).ok()?, size: meta.len() })
 }
 
-/// The file at `path` as an editor opens it.
+/// The file at `path` as the page opens it.
 fn read(path: &Path) -> Result<File> {
     let meta = fs::metadata(path).with_context(|| format!("Nothing is at {}", path.display()))?;
     if meta.is_dir() {
         bail!("{} is a folder", path.display());
     }
-    let mut file = File { path: path.display().to_string(), stamp: stamp(path), ..File::default() };
-    if let Some(kind) = picture_kind(path) {
-        if meta.len() > PICTURE_MOST {
-            file.large = true;
-        } else {
-            let bytes = fs::read(path).with_context(|| format!("Read {}", path.display()))?;
-            file.picture = Some(format!("data:{kind};base64,{}", base64(&bytes)));
-        }
-        return Ok(file);
+    // Reading a pipe or a device would wait for ever.
+    if !meta.is_file() {
+        bail!("{} is not a file", path.display());
     }
-    if meta.len() > TEXT_MOST {
-        file.large = true;
+    let mut file = File { path: path.display().to_string(), stamp: stamp(path), ..File::default() };
+    if let (Some((shows, _)), Some(stamp)) = (shown::kind(path), file.stamp) {
+        file.shows = Some(shows);
+        file.address = Some(shown::address(path, stamp));
+        // An SVG is text as well, to read and edit as such.
+        if !ends(path, &["svg"]) {
+            return Ok(file);
+        }
+    }
+    file.large = meta.len() > TEXT_MOST;
+    if file.large && (!ends(path, &["csv", "tsv"]) || meta.len() > TABLE_MOST) {
         return Ok(file);
     }
     let bytes = fs::read(path).with_context(|| format!("Read {}", path.display()))?;
     match text_of(bytes) {
         Some((text, exact)) => {
-            file.writable = exact && !meta.permissions().readonly();
+            file.writable = exact && !file.large && !meta.permissions().readonly();
             file.text = Some(text);
         }
         None => file.binary = true,
     }
     Ok(file)
+}
+
+/// Whether the name of the file at `path` ends in one of `endings`, in either case.
+fn ends(path: &Path, endings: &[&str]) -> bool {
+    path.extension()
+        .and_then(|ending| ending.to_str())
+        .is_some_and(|ending| endings.iter().any(|one| one.eq_ignore_ascii_case(ending)))
 }
 
 /// `bytes` as text, and whether it reads back as the same bytes, or `None`
@@ -463,20 +480,9 @@ fn diff(path: &Path, from: Option<&str>, base: Base, against: Option<&str>) -> R
     Ok(Diff { before, binary, file })
 }
 
-/// The media type a picture of this kind is shown as, if it is one.
+/// The media type of the picture at `path`, by its name's ending, if it is one.
 pub(crate) fn picture_kind(path: &Path) -> Option<&'static str> {
-    let kind = path.extension()?.to_str()?.to_ascii_lowercase();
-    Some(match kind.as_str() {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "bmp" => "image/bmp",
-        "ico" => "image/x-icon",
-        // Shown as a picture, in which its scripts do not run.
-        "svg" => "image/svg+xml",
-        _ => return None,
-    })
+    shown::kind(path).filter(|(shows, _)| *shows == Shows::Picture).map(|(_, kind)| kind)
 }
 
 /// `bytes` in standard Base64, for a `data:` address.
@@ -550,7 +556,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_opens_as_text_a_picture_or_neither() -> Result<()> {
+    fn a_file_opens_as_text_by_an_address_or_as_neither() -> Result<()> {
         let folder = tempfile::tempdir()?;
         let base = folder.path();
         fs::write(base.join("note.md"), "# Note\n")?;
@@ -561,13 +567,31 @@ mod tests {
         let note = read(&base.join("note.md"))?;
         assert_eq!((note.text.as_deref(), note.writable), (Some("# Note\n"), true));
         assert!(read(&base.join("data.bin"))?.binary);
-        assert_eq!(
-            read(&base.join("dot.png"))?.picture.as_deref(),
-            Some("data:image/png;base64,iVBORw==")
-        );
+        let dot = read(&base.join("dot.png"))?;
+        assert_eq!((dot.shows, dot.text, dot.binary), (Some(Shows::Picture), None, false));
+        let given = answer(&dot.address.unwrap_or_default(), None);
+        assert_eq!((given.status, given.body), (200, vec![0x89, b'P', b'N', b'G']));
+        // A drawing written as text is both.
+        fs::write(base.join("line.SVG"), "<svg/>")?;
+        let line = read(&base.join("line.SVG"))?;
+        assert_eq!((line.shows, line.text.as_deref()), (Some(Shows::Picture), Some("<svg/>")));
+        assert!(line.writable);
         let latin = read(&base.join("latin.txt"))?;
         assert!(latin.text.is_some() && !latin.writable, "saving would change its bytes");
         assert!(read(base).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_table_is_read_past_what_an_editor_opens() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let long = "1,2\n".repeat(usize::try_from(TEXT_MOST)? / 4 + 1);
+        for (name, text) in [("long.csv", Some(long.as_str())), ("long.log", None)] {
+            let path = folder.path().join(name);
+            fs::write(&path, &long)?;
+            let file = read(&path)?;
+            assert_eq!((file.text.as_deref(), file.large, file.writable), (text, true, false));
+        }
         Ok(())
     }
 

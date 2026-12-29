@@ -8,7 +8,7 @@ How an agent, or a person, asks things of the running ADE from a pane: one set o
 | --- | --- | --- |
 | `guide` | `noema-ade guide [PAGE]` | The guide to these tools, or one of its pages, read without the window |
 | `context` | `noema-ade context` | The caller's pane: what it runs, its folder and session, whether the person is looking at it, the ports it serves and the servers its folder names |
-| `show` | `noema-ade show PATH[:LINE[:COLUMN]]`, `--changes`, `--url ADDRESS`, `--focus` | Opens a file, the changes or a page served on this Mac as a tab of the caller's own side panel, and tells whether the person sees it now |
+| `show` | `noema-ade show PATH[:LINE[:COLUMN]]`, `--changes`, `--url ADDRESS`, `--focus` | Opens a file, the changes or a page served on this Mac as a tab of the caller's own side panel, a PDF at the page its line names, and tells whether the person sees it now |
 | `page` | `noema-ade page URL`, `--text`, `--dark`, `--width`, `--height` | Draws a page served on this Mac in a headless Chrome of its own, which opens no window: a screenshot, 1280×800 or as wide and tall as asked, as 390 for a phone, saved under the system's temporary folder and sent over MCP as a picture, or the page's text, either as a system set to dark shows it |
 | `visual` | None | Nothing in the window: the chat draws the call itself, its HTML or SVG in a shadow root, without scripts, handlers, frames or outside addresses |
 | `plan` | None | Nothing in the window: the chat draws the call as the task list, the steps above the one in hand checked off |

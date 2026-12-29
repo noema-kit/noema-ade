@@ -6,8 +6,9 @@
 // by element from the parse. HTML in the file is read into a document that
 // runs and loads nothing, and only plain elements and attributes are copied
 // from it, as GitHub does, so nothing a file holds can run.
-// Links never navigate the page, and pictures come through the core as
-// `data:` addresses, so nothing outside the app is fetched.
+// Links never navigate the page, and pictures come from the core, so nothing
+// outside the app is fetched. What else a note shows within it is drawn by
+// `embeds.ts`.
 
 import type { SyntaxNode } from "@lezer/common";
 import { LanguageDescription } from "@codemirror/language";
@@ -16,21 +17,34 @@ import { classHighlighter, highlightCode } from "@lezer/highlight";
 import { GFM, parser as commonMark } from "@lezer/markdown";
 import { icon } from "../app/icons";
 import { el } from "../shared/dom";
+import { embedFile, widthOf } from "./embeds";
 import { DIRECTIVE, formula, Vault } from "./extend";
+import { drawnFrom, goTo, placeIn } from "./place";
 import { decode, nameOf } from "../shared/path";
+import type { OpenedFile } from "../shared/types";
 
 /** What a rendered file needs of the page. */
 export interface Links {
-  /** Opens a path, made full from the file's own folder, at a line if one is named. */
-  open(path: string, line: number | null): void;
+  /** The note itself, by its path, after those it is shown within, so what was made of it before is known. */
+  note: string;
+  /** Opens a path, made full from the file's own folder, at a line, or a PDF's page, or at a heading if one is named. */
+  open(path: string, line: number | null, heading?: string): void;
   /** Opens a web address in the browser. */
   web(address: string): void;
-  /** A picture at a full path, as a `data:` address, or null. */
-  picture(path: string): Promise<string | null>;
-  /** The full path of the file an Obsidian link names, as `note` or `folder/note.md`, or null. */
+  /** The file at a full path, to show within this one, or null. `changed` is called once it is another. */
+  file(path: string, changed: () => void): Promise<Shown | null>;
+  /** The full path of the file an Obsidian link names, as `note` or `folder/note.md`, or of this one for no name, or null. */
   resolve(name: string): Promise<string | null>;
+  /** The links of the note at `path`, to show `part` of it within this one, or null where notes would show each other without end. */
+  within?(path: string, part: string): Links | null;
   /** Runs a shell block's commands in a shell beside, where the page offers that. */
   run?(code: string): void;
+}
+
+/** A file to show within another: what shows it, where the page loads it from, and its text where it has some. */
+export interface Shown extends Pick<OpenedFile, "shows" | "text"> {
+  address: string;
+  size: number;
 }
 
 /** The languages a block of shell commands is named by. */
@@ -53,7 +67,7 @@ const CALLOUTS: Record<string, string> = {
   failure: "danger", fail: "danger", missing: "danger", danger: "danger", error: "danger", bug: "danger",
   example: "example", quote: "quote", cite: "quote",
 };
-export const PICTURE = /\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i;
+const PICTURE = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico|heic|heif|tiff?|jxl)$/i;
 const page = () => document.documentElement;
 
 /** The HTML elements a file may use, and the attributes kept on them. */
@@ -76,7 +90,7 @@ function attributes(text: string) {
  * A heading's anchor, as GitHub makes them, and the ID it takes on the page,
  * set apart from the window's own IDs.
  */
-const anchor = (text: string) => `md-${text.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s+/g, "-")}`;
+export const anchor = (text: string) => `md-${text.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s+/g, "-")}`;
 
 /** A property's value: words, or a list of them. */
 type Value = string | string[];
@@ -162,6 +176,7 @@ const sources = new WeakMap<Element, string>();
 export function render(into: HTMLElement, text: string, folder: string, links: Links, still = false, before?: HTMLElement) {
   const { properties, body } = frontMatter(text);
   const page = el("article", { className: "markdown" });
+  drawnFrom.set(page, { from: text.length - body.length, to: text.length });
   if (properties.length) page.append(drawProperties(properties, folder, links));
   const tree = parse(body);
   const writer = new Writer(body, folder, links, still, [...(before?.querySelectorAll(".diagram") ?? [])]);
@@ -179,6 +194,27 @@ export function render(into: HTMLElement, text: string, folder: string, links: L
     heading.id = count ? `${base}-${count}` : base;
   }
   return headings.map((heading) => ({ id: heading.id, text: heading.textContent ?? "", level: Number(heading.tagName[1]) }));
+}
+
+/**
+ * What a note shows of itself within another: its text without properties, or
+ * the section under `heading`, with the footnotes and addresses the rest
+ * defines. Null where it has no such heading.
+ */
+export function sectionOf(text: string, heading: string) {
+  const { body } = frontMatter(text);
+  if (!heading) return body;
+  const blocks: SyntaxNode[] = [];
+  for (let node = parse(body).topNode.firstChild; node; node = node.nextSibling) blocks.push(node);
+  const words = ({ from, to }: SyntaxNode) => body.slice(from, to);
+  const level = ({ name }: SyntaxNode) => Number(/Heading(\d)$/.exec(name)?.[1] ?? 7);
+  // A heading's own marks come off: `##` before it, maybe after it, or a line under it.
+  const first = blocks.findIndex((node) => level(node) < 7 && anchor(words(node).replace(/^#+|\s#+\s*$|\n[=-]+\s*$/g, "")) === anchor(heading));
+  if (first < 0) return null;
+  const next = blocks.find((node, at) => at > first && level(node) <= level(blocks[first]));
+  const [from, to] = [blocks[first].from, next?.from ?? body.length];
+  const defined = blocks.filter((node) => /^(FootnoteDefinition|LinkReference)$/.test(node.name) && (node.from < from || node.from >= to));
+  return [body.slice(from, to), ...defined.map(words)].join("\n\n");
 }
 
 /** Reads entities such as `&amp;`: a text area's content is text, so nothing in it runs or loads. */
@@ -223,7 +259,7 @@ class Writer {
         const writer = new Writer(said, this.folder, this.links);
         writer.blocks(parse(said).topNode, item);
         const back = el("a", { className: "back", textContent: "↩", title: "Back to where it is cited" });
-        back.addEventListener("click", () => into.querySelector(`#${CSS.escape(`md-cite-${label}`)}`)?.scrollIntoView({ block: "center" }));
+        back.addEventListener("click", () => placeIn(into, `md-cite-${label}`)?.scrollIntoView({ block: "center" }));
         (item.lastElementChild ?? item).append(" ", back);
       }
       list.append(item);
@@ -232,7 +268,11 @@ class Writer {
   }
 
   blocks(parent: SyntaxNode, into: Node) {
-    for (let node = parent.firstChild; node; node = node.nextSibling) this.block(node, into);
+    for (let node = parent.firstChild; node; node = node.nextSibling) {
+      const last = into.lastChild;
+      this.block(node, into);
+      if (into.lastChild && into.lastChild !== last) drawnFrom.set(into.lastChild, { from: node.from, to: node.to });
+    }
   }
 
   block(node: SyntaxNode, into: Node) {
@@ -462,7 +502,7 @@ class Writer {
         const to = close ? close.from : node.to;
         const label = node.getChild("LinkLabel");
         const href = this.#of(node.getChild("URL")).replace(/^<|>$/g, "") || this.#defined.get((label ? this.#of(label).slice(1, -1) : this.text.slice(from, to)).toLowerCase()) || "";
-        if (node.name === "Image") return into.appendChild(this.picture(href, this.text.slice(from, to)));
+        if (node.name === "Image") return into.appendChild(shown(href, this.text.slice(from, to), this.folder, this.links));
         // Brackets that lead nowhere are only brackets, as a shell's `[ -f … ]` in what a command printed.
         if (!href && !node.getChild("URL")) {
           into.appendChild(document.createTextNode(this.text.slice(node.from, from)));
@@ -488,8 +528,11 @@ class Writer {
         return into.appendChild(made);
       }
       case "WikiLink":
-      case "WikiEmbed":
-        return into.appendChild(this.wiki(node));
+      case "WikiEmbed": {
+        const embed = node.name === "WikiEmbed";
+        const [target, words] = this.#of(node).slice(embed ? 3 : 2, -2).split("|");
+        return into.appendChild((embed ? embedded : wiki)(target, words, this.links));
+      }
       case "Remark":
       case "Comment":
         return;
@@ -503,13 +546,13 @@ class Writer {
         if (!this.#cited.includes(label)) this.#cited.push(label);
         const number = this.#cited.indexOf(label) + 1;
         const link = el("a", { textContent: String(number), title: this.#notes.has(label) ? "" : "No such footnote" });
-        link.addEventListener("click", () => link.closest(".markdown")?.querySelector(`#${CSS.escape(`md-note-${label}`)}`)?.scrollIntoView({ block: "center" }));
+        link.addEventListener("click", () => placeIn(link.closest(".markdown"), `md-note-${label}`)?.scrollIntoView({ block: "center" }));
         return into.appendChild(el("sup", { className: "cite", id: `md-cite-${label}` }, link));
       }
       case "Citation": {
         // A file Codex cites stands by its name, with the page it names.
         const { path, page_number: at } = attributes(this.#of(node));
-        return into.appendChild(path ? this.file(path, at ? `${nameOf(path)}, p. ${at}` : nameOf(path)) : document.createTextNode(""));
+        return into.appendChild(path ? this.file(path, at ? `${nameOf(path)}, p. ${at}` : nameOf(path), Number(at) || null) : document.createTextNode(""));
       }
       case "Escape":
         return into.appendChild(document.createTextNode(this.#of(node).slice(1)));
@@ -556,24 +599,6 @@ class Writer {
     }
     const what = DID[name] ?? name.replace(/-/g, " ").replace(/^./, (first) => first.toUpperCase());
     return el("p", { className: "directive" }, el("span", { className: "what", textContent: what }), said.title ? ` ${said.title}` : "");
-  }
-
-  /** An Obsidian link to a note, as `[[note#heading|words]]`, or an embed, as `![[picture.png|300]]`. */
-  wiki(node: SyntaxNode) {
-    const embed = node.name === "WikiEmbed";
-    const inner = this.#of(node).slice(embed ? 3 : 2, -2);
-    const [target, words] = inner.split("|");
-    const [name, heading] = target.split("#");
-    if (embed && PICTURE.test(name)) return embedded(name, words, this.links);
-    const made = el("a", { className: embed ? "wiki embed" : "wiki", textContent: words ?? (heading && !name ? heading : target), title: target });
-    made.addEventListener("click", async (event) => {
-      event.preventDefault();
-      if (!name && heading) return made.closest(".markdown")?.querySelector(`#${CSS.escape(anchor(heading))}`)?.scrollIntoView({ block: "start" });
-      const path = await this.links.resolve(name);
-      if (path) this.links.open(path, null);
-      else made.classList.add("missing");
-    });
-    return made;
   }
 
   /** Plain elements copied from `text`, read as HTML into a document that runs and loads nothing. */
@@ -625,7 +650,8 @@ class Writer {
     link.addEventListener("click", (event) => {
       event.preventDefault();
       if (!href.startsWith("#")) return go(href, this.folder, this.links);
-      link.closest(".markdown")?.querySelector(`#${CSS.escape(`md-${decode(href.slice(1))}`)}`)?.scrollIntoView({ block: "start" });
+      const heading = decode(href.slice(1));
+      if (!jump(link, `md-${heading}`)) openNamed(`#${heading}`, this.links);
     });
   }
 
@@ -634,15 +660,55 @@ class Writer {
   }
 }
 
-/** A picture Obsidian embeds by its name, as `![[picture.png|300]]`, `words` its width; one not found shows as its name. */
-export function embedded(name: string, words: string | undefined, links: Links) {
-  const made = el("img", { alt: name, title: name });
-  if (words && /^\d+(x\d+)?$/.test(words)) made.width = Number(words.split("x")[0]);
-  links.resolve(name).then((path) => (path ? links.picture(path) : null)).then((data) => {
-    if (data) made.src = data;
-    else made.replaceWith(el("span", { className: "picture-away", textContent: name }));
+/** Goes to the element with `id` in the note `link` is in. Answers whether it is there. */
+function jump(link: Element, id: string) {
+  const place = placeIn(link.closest(".markdown"), id);
+  if (place) goTo(place);
+  return Boolean(place);
+}
+
+/** Opens the file at `path` where a link leads after its `#`: at a line as `L12`, a PDF's page as `page=12`, or a heading. */
+function openAt(path: string, place: string, links: Links) {
+  const at = /^(?:L|page=)(\d+)(?=$|[-&C])/.exec(place)?.[1];
+  links.open(path, at ? Number(at) : null, at ? undefined : place || undefined);
+}
+
+/** The name and the place an Obsidian link holds, as `note#heading`; of headings one within another, the last. */
+const parts = (target: string) => [target.split("#")[0], target.split("#").slice(1).at(-1) ?? ""] as const;
+
+/** Opens what an Obsidian link names, as `note`, `note#heading` or `paper.pdf#page=3`. Answers whether it is there. */
+export async function openNamed(target: string, links: Links) {
+  const [name, place] = parts(target);
+  const path = await links.resolve(name);
+  if (path) openAt(path, place, links);
+  return Boolean(path);
+}
+
+/** An Obsidian link, as `[[note#heading|words]]`. */
+function wiki(target: string, words: string | undefined, links: Links) {
+  const [name, place] = parts(target);
+  const made = el("a", { className: "wiki", textContent: words ?? (place && !name ? place : target), title: target });
+  made.addEventListener("click", async (event) => {
+    event.preventDefault();
+    if (!name && jump(made, anchor(place))) return;
+    if (!(await openNamed(target, links))) made.classList.add("missing");
   });
   return made;
+}
+
+/** What Obsidian embeds by its name, as `![[picture.png|300]]`, where `words` may be its width, or `![[note#heading]]`. */
+export function embedded(target: string, words: string | undefined, links: Links) {
+  const [name, place] = parts(target);
+  const find = () => links.resolve(name);
+  const width = widthOf(words);
+  if (!PICTURE.test(name)) {
+    const link = wiki(target, width ? undefined : words, links);
+    link.classList.add("embed");
+    return embedFile({ source: target, words, place, find, link }, links);
+  }
+  const made = el("img", { alt: name, title: name });
+  if (width) made.width = Number(width);
+  return load(made, find, el("span", { className: "picture-away", textContent: name }), links);
 }
 
 /** Opens where `href`, in a file in `folder`, leads: the browser, or a file in ADE. */
@@ -650,24 +716,43 @@ export function go(href: string, folder: string, links: Links) {
   if (/^(https?:|mailto:)/i.test(href)) return links.web(href);
   // A file's name with a line, as agents link `cluster_task.go:1215`, reads as no scheme; a `file:` URL, as Antigravity links, as its path.
   if (/^[a-z][\w+.-]*:/i.test(href) && !/^[^:/]+\.\w+:\d+/.test(href) && !FILE.test(href)) return;
-  const [path, fragment] = href.replace(FILE, "").split("#");
+  const [path, place = ""] = href.replace(FILE, "").split("#");
   if (!path) return;
-  // The line after the path, as `src/main.rs:12` or `:12:5`, or in a fragment, as `#L12`.
-  const [, file, after] = /^(.*?)(?::(\d+)(?::\d+)?)?$/.exec(decode(path))!;
-  const line = after ?? /^L(\d+)/.exec(fragment ?? "")?.[1];
-  links.open(full(file, folder), line ? Number(line) : null);
+  // The line may stand after the path too, as `src/main.rs:12` or `:12:5`.
+  const [, file, line] = /^(.*?)(?::(\d+)(?::\d+)?)?$/.exec(decode(path))!;
+  openAt(full(file, folder), line ? `L${line}` : decode(place), links);
+}
+
+/** Whether `source` lies outside this machine's files. */
+const isAway = (source: string) => !source || (/^[a-z][\w+.-]*:/i.test(source) && !FILE.test(source));
+/** The full path of the file `source`, in a file in `folder`, names, whatever follows it. */
+const pathOf = (source: string, folder: string) => full(decode(source.replace(FILE, "").split(/[?#]/)[0]), folder);
+
+/** What `![alt](source)`, in a file in `folder`, shows: a picture, or another file as Obsidian embeds it. */
+export function shown(source: string, alt: string, folder: string, links: Links) {
+  const path = pathOf(source, folder);
+  if (isAway(source) || PICTURE.test(path)) return picture(source, alt, folder, links);
+  const link = el("a", { className: "file", textContent: alt || nameOf(path), title: source });
+  link.addEventListener("click", (event) => (event.preventDefault(), go(source, folder, links)));
+  return embedFile({ source, words: alt, place: decode(source.split("#")[1] ?? ""), find: async () => path, link }, links);
 }
 
 /** A picture from a file in `folder`, read through the core; one elsewhere shows as its words. */
 export function picture(source: string, alt: string, folder: string, links: Links) {
-  const away = () => el("span", { className: "picture-away", textContent: alt || source, title: source });
-  if (!source || (/^[a-z][\w+.-]*:/i.test(source) && !FILE.test(source))) return away();
-  const made = el("img", { alt, title: alt });
-  links.picture(full(decode(source.replace(FILE, "").split(/[?#]/)[0]), folder)).then((data) => {
-    if (data) made.src = data;
-    else made.replaceWith(away());
-  });
-  return made;
+  const away = el("span", { className: "picture-away", textContent: alt || source, title: source });
+  return isAway(source) ? away : load(el("img", { alt, title: alt }), async () => pathOf(source, folder), away, links);
+}
+
+/** Has `image` show the file `find` leads to, again whenever that changes, and `away` stand for it while there is none. */
+function load(image: HTMLImageElement, find: () => Promise<string | null>, away: HTMLElement, links: Links) {
+  const draw = async () => {
+    const path = await find();
+    const file = path && (await links.file(path, draw));
+    if (file && file.shows === "picture") (image.src = file.address), away.replaceWith(image);
+    else image.replaceWith(away);
+  };
+  draw();
+  return image;
 }
 
 /** The start of a `file:` URL, before the path it names on this machine. */

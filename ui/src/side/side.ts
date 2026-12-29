@@ -299,9 +299,11 @@ export function sideChoices(inFolders: boolean): Choice[] {
 const openTerminal = () => shared.lent.shell(folderShown() ?? undefined);
 
 /** Puts the keys in the Search list, which finds a file by its name. */
-export const focusFilter = () => shared.lent.showList("search");
+const focusFilter = () => shared.lent.showList("search");
 
 const frontFile = () => (shared.panel.front?.kind === "file" ? (shared.panel.front as FileView) : undefined);
+/** Finds in what is in front, where it can be found in, or else a file: the Search list takes the keys. */
+export const sideFind = () => (frontFile()?.viewer?.find ?? focusFilter)();
 /** Saves the file in front. */
 export const saveDoc = () => saveFile(frontFile());
 /** Reads or edits the Markdown file in front. */
@@ -341,13 +343,14 @@ const TAB_KEYS: Record<string, () => unknown> = {
 /**
  * What a shortcut does while the keys are in the panel: `undefined` when they
  * are not or it is not the panel's, `null` to leave the key to an editor
- * there, else what to do. ⌘F finds in an editor, or else opens the Search
- * list, and the keys for tabs close, cycle and pick the panel's own.
+ * there, else what to do. ⌘F finds in an editor, a PDF or a table, or else
+ * opens the Search list, and the keys for tabs close, cycle and pick the
+ * panel's own.
  */
 export function sideKey(target: Element | null, action: string | null): (() => unknown) | null | undefined {
   if (!target?.closest?.("#side")) return undefined;
   // In the panel, searching finds in what it shows, as finding does.
-  if (action === "find" || action === "search") return target.closest(".cm-editor") ? null : focusFilter;
+  if (action === "find" || action === "search") return target.closest(".cm-editor") ? null : sideFind;
   return TAB_KEYS[action ?? ""];
 }
 

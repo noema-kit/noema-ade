@@ -7,7 +7,7 @@ The `files` route lists folders, reads, stats and writes files, asks Git about a
 | Request | Answer |
 | --- | --- |
 | `list` | Each folder's entries, folders first, up to 2,000, without `.git` and `.DS_Store`, and which of them their repository ignores, from one `git check-ignore` for each repository asked about |
-| `read` | Text up to 4 MB, a picture up to 8 MB as a `data:` address, or neither for what is larger or not text: a zero byte in the first 8,000, as Git judges. Text that does not read back as the same bytes cannot be saved |
+| `read` | Text up to 4 MB; for a picture, a PDF, sound or film, by its name's ending, what it is and the [address](#files-by-address) the page loads it by, with the text too of an SVG; a CSV or TSV up to 64 MB, which past 4 MB cannot be saved; or none of these for what is larger or not text: a zero byte in the first 8,000, as Git judges. Text that does not read back as the same bytes cannot be saved |
 | `stat` | Each file's modification time, to the millisecond, and length |
 | `write` | Saves over the file in place, keeping its permissions and links, unless its time or length differs from when it was read; then it answers `conflict` and writes nothing, unless told to `force` |
 | `changes` | Against a base, a branch's since any branch named, or a commit's against the commit before, one `git diff --raw --numstat -M`, with the files Git does not track yet where the work tree counts: the repository's name, its branch, and each change, its kind and lines added and removed, up to 1,000. With a session, the files its agent wrote |
@@ -55,6 +55,24 @@ Each session's records are kept apart, and each read again only when it changes,
 
 An agent that works through its shell writes nothing its records name, so `repos` also asks which folders its commands ran in: the folder Claude Code and Codex record each command as run in, and for all three, those a command goes to with `cd` or names with `-C`. A folder since removed counts as the nearest one left above it. Only `repos` asks, as a menu opens, not the look every few seconds.
 
+## Files by address
+
+The page loads pictures, PDFs, sound and film itself, in parts where it can, so a book of 200 MB opens at once and a player asks only for what it plays. `read` gives an address, `KEY/MODIFIED-SIZE/path`, and `files::shown` answers a request for it as HTTP does: whole up to 256 MB, or the part a `Range` names, up to 4 MB at a time, from where the page asks on. The window asks through a scheme of its own, `ade-file`, answered off the window's thread, and a browser with `GET /file/…` from the [local server](README.md#local-server).
+
+- **The key** is made anew each run and told to ADE's own page alone, as any page in a browser can ask this machine for a picture. Without it nothing is answered, nor is a file of any other kind with it.
+- **The time and length** are those the file was read at, so the parts of one address are never of two versions. Once the file is another, its address answers 404.
+- **Each answer** is marked `sandbox` and `nosniff`, so an SVG opened by itself runs nothing. The window's content security policy lets its page load pictures, sound, film and requests from the scheme, and nothing else.
+
+## Viewers
+
+`side/file.ts` shows what is neither an editor's nor a note through a viewer of `viewers/`, each made for one version of a file: what draws it, its own controls and choices, how to find in it and how to go to a place in it. Once the file changes, the next viewer is laid out unseen over the one that shows until it has drawn, and one that cannot be read, as a PDF half written, is let go of. The panel's look waits for no file to load.
+
+- **PDFs** are drawn by PDF.js (`pdf.ts`), in its build for older browsers, as a macOS behind the latest has an older WebKit. Each PDF has a worker of its own, so one that takes long holds up no other, and closing it frees all it took. `pdf-file.ts` reads 256 KB at a time, and the rest of a PDF of up to 32 MB once it shows. ADE's own style rules stand in for PDF.js's. The letters' maps, typefaces, colour profiles and decoders PDF.js asks for come with the page, in `pdfjs/`, but for the engine that would run a PDF's scripts, and forms cannot be filled in.
+- **A page in a note** (`pdf-page.ts`) is a canvas at the width it shows, drawn one at a time as each comes near the view and let go of far from it, as each takes megabytes.
+- **Where a PDF was left**, its page, the point at the view's corner and its size, is kept in local storage by its path, for the last 200, and follows a file renamed or moved in the tree.
+- **Tables** (`table.ts`) stay the text they came as, with where each value begins, by the rules of RFC 4180. Only the rows and columns in view are drawn. WebKit draws nothing past about 33 million pixels, so rows taller than 15 million together move by more than the scroll does.
+- **Pictures, sound and film** (`media.ts`) are the web view's own to draw and play.
+
 ## Web
 
 The `pane` route's `served` answers the ports that a pane's process, and everything started under it, listen on: `ps -A -o pid=,ppid=` gives the processes under it, and `lsof -nP -iTCP -sTCP:LISTEN -Fpn` what each listens on, in about a tenth of a second, asked while Web shows. The workspace forbids `unsafe`, which reading a socket's TCP state through `libproc` would take. The window's content security policy lets a frame show `localhost` and `127.0.0.1` on any port, over HTTP or HTTPS, and nothing else.
@@ -63,7 +81,7 @@ The `pane` route's `served` answers the ports that a pane's process, and everyth
 
 The editor is CodeMirror 6 with `@codemirror/language-data`, which loads each language as a file of that kind first opens, and `@codemirror/merge`, whose unified view shows the text before inline. A comparison wraps its lines, so a narrow panel shows each change whole. Changes makes a file's comparison only as it scrolls near the view, and again only when the file's stamp, kind or counts change, but not for the file a Revert just wrote; a Revert writes the whole file with the stamp it was read at, one after another.
 
-Live preview is the same editor with `@codemirror/lang-markdown` and ADE's Markdown extensions. `live.ts` draws each element of the parse in place from a state field, which may stand a formula or a picture in for whole lines, and leaves an element's marks shown where the selection touches it; a move of the cursor alone draws again only the blocks it left and entered. Front matter at the head stays as written.
+Live preview is the same editor with `@codemirror/lang-markdown` and ADE's Markdown extensions. `live.ts` draws each element of the parse in place from a state field, which may stand a formula or a picture in for whole lines, and leaves an element's marks shown where the selection touches it; a move of the cursor alone draws again only the blocks it left and entered. Front matter at the head stays as written. What the note embeds is made once while it is open, as the editor lets go of all that is out of view, and tells the editor how tall it last was, by which the editor finds its way past what it has not drawn.
 
 ## Markdown
 
@@ -71,7 +89,11 @@ Markdown is parsed with `@lezer/markdown`, the grammar CodeMirror's Markdown sup
 
 TeX is drawn by KaTeX with `trust` off, and diagrams by Mermaid in strict mode, which cleans every label; both load only with the first formula or diagram, so the window starts as before, though they make up most of the app's interface by size.
 
-HTML in a file is read with `DOMParser`, which runs and loads nothing, and only plain elements and a few attributes are copied from it. Links never navigate the page: a web address goes to the browser, a path opens in ADE. Pictures come through the core as `data:` addresses; one elsewhere shows as its words. Code blocks are coloured by their language's grammar.
+HTML in a file is read with `DOMParser`, which runs and loads nothing, and only plain elements and a few attributes are copied from it. Links never navigate the page: a web address goes to the browser, a path opens in ADE. Pictures come [by address](#files-by-address); one elsewhere shows as its words. Code blocks are coloured by their language's grammar.
+
+What else a note embeds (`embeds.ts`) is a link until it comes within 600 px of the view, and stays one where only a tab can show it. Notes within notes end four deep, or at one already shown on the way there, which would go on without end. The panel's look asks about the files embedded as it does about the note's own, and draws again only what changed.
+
+**The reader's place** (`place.ts`). What loads above the view moves all that is under it, and WebKit does not make up for that. So the note keeps the block the view starts in where it is, lifted as [the chat](chat.md#the-page) lifts its column, by the same `shared/lift.ts`. What a link or the outline went to is held at the top until nothing has changed for 1.5 s or the person scrolls. Each block is known by where in the text it was drawn from, so preview and Live preview start at the same place.
 
 ## Opened from elsewhere
 

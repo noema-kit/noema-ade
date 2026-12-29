@@ -14,6 +14,8 @@ import type { Change, ChangeKind, Changes, Commit, FilesReply, Repo, SessionKey 
 /** What the page lends the panel. A pane is named by its own number, and null names none. */
 export interface SideLent {
   files(command: string, args: object): Promise<FilesReply>;
+  /** Where the page loads the file the core gave `address` for. */
+  source(address: string): string;
   toast(message: string, action?: { label: string; act: () => unknown }): void;
   /** The sessions' search: `begin` as one starts, and `found` for the rows of those `query` finds, `draw` running once what was said in them is read. */
   sessions: { begin(): void; found(query: string, draw: () => void): HTMLElement[] };

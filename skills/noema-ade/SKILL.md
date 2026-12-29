@@ -98,7 +98,8 @@ among the tools in one.
 When you finish something the person will want to see, show it rather than
 naming a path or a URL:
 
-- a file, at the line that matters: `show` with `path` as `src/app.ts:42`;
+- a file, at the line that matters: `show` with `path` as `src/app.ts:42`, or
+  a PDF at a page, as `paper.pdf:3`;
 - what you changed: `show` with `changes`;
 - a page served here: `show` with `url` as `localhost:3000/login`. Only pages
   on this Mac show.

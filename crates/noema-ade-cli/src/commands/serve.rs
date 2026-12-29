@@ -3,7 +3,9 @@
 //! A pane can type into an agent, so requests are held to two rules. The page
 //! must be this server's own, which a page reached under another name is not.
 //! And a request must be JSON, which a page from another site cannot send here
-//! without asking first, and this server never grants that.
+//! without asking first, and this server never grants that. A file the page
+//! loads by itself, as a picture is, comes only under the address the core
+//! gave for it.
 //!
 //! `scripts/test.mjs` serves the page this way to a headless browser, with
 //! `NOEMA_ADE_TEST` naming a suite of tests: the page then runs it and tells
@@ -11,6 +13,7 @@
 //! once the suite has ended.
 
 use std::{
+    fmt::Write as _,
     fs,
     io::{BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
@@ -22,7 +25,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
-use noema_ade_core::{Ade, routine::Preview};
+use noema_ade_core::{Ade, files, routine::Preview};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 
@@ -74,19 +77,25 @@ struct Request {
     method: String,
     path: String,
     host: String,
+    /// The part of a file asked for, if not the whole.
+    range: Option<String>,
     is_json: bool,
     body: Vec<u8>,
 }
 
 struct Response {
     status: &'static str,
-    kind: &'static str,
+    headers: Vec<(&'static str, String)>,
     body: Vec<u8>,
 }
 
 impl Response {
+    fn new(status: &'static str, kind: &str, body: Vec<u8>) -> Self {
+        Self { status, headers: vec![("Content-Type", kind.to_owned())], body }
+    }
+
     fn text(status: &'static str) -> Self {
-        Self { status, kind: "text/plain", body: status.into() }
+        Self::new(status, "text/plain", status.into())
     }
 }
 
@@ -94,14 +103,15 @@ impl Server {
     fn serve(&self, mut stream: TcpStream) -> Result<()> {
         stream.set_read_timeout(Some(Duration::from_secs(2)))?;
         let response = self.answer(&read(&stream)?);
-        write!(
-            stream,
-            "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n\
-             Cache-Control: no-store\r\nConnection: close\r\n\r\n",
+        let mut head = format!(
+            "HTTP/1.1 {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n",
             response.status,
-            response.kind,
             response.body.len()
-        )?;
+        );
+        for (name, value) in &response.headers {
+            let _ = write!(head, "{name}: {value}\r\n");
+        }
+        write!(stream, "{head}\r\n")?;
         stream.write_all(&response.body)?;
         Ok(())
     }
@@ -114,13 +124,16 @@ impl Server {
         match (request.method.as_str(), request.path.as_str()) {
             ("POST", "/test") if self.suite.is_some() && request.is_json => tested(&request.body),
             ("POST", route) if request.is_json => match self.call(route, &request.body) {
-                Ok(Some(body)) => Response { status: "200 OK", kind: "application/json", body },
+                Ok(Some(body)) => Response::new("200 OK", "application/json", body),
                 Ok(None) => Response::text("400 Bad Request"),
                 Err(error) => {
                     let body = json!({ "error": format!("{error:#}") }).to_string().into();
-                    Response { status: "400 Bad Request", kind: "application/json", body }
+                    Response::new("400 Bad Request", "application/json", body)
                 }
             },
+            ("GET", path) if let Some(address) = path.strip_prefix("/file/") => {
+                shown(address, request.range.as_deref())
+            }
             ("GET", path) if !path.contains("..") => self.file(path),
             _ => Response::text("400 Bad Request"),
         }
@@ -153,21 +166,35 @@ impl Server {
         let kind = match Path::new(name).extension().and_then(|extension| extension.to_str()) {
             Some("html") => "text/html; charset=utf-8",
             Some("css") => "text/css",
-            Some("js") => "text/javascript",
+            Some("js" | "mjs") => "text/javascript",
             Some("svg") => "image/svg+xml",
             Some("json") => "application/json",
+            Some("wasm") => "application/wasm",
             _ => "application/octet-stream",
         };
         match fs::read(self.ui.join(name)) {
             // The page runs its suite once it has loaded, as the desktop
             // window has it do.
             Ok(html) if let (Some(suite), "index.html") = (&self.suite, name) => {
-                Response { status: "200 OK", kind, body: testing::page(&html, suite) }
+                Response::new("200 OK", kind, testing::page(&html, suite))
             }
-            Ok(body) => Response { status: "200 OK", kind, body },
+            Ok(body) => Response::new("200 OK", kind, body),
             Err(_) => Response::text("404 Not Found"),
         }
     }
+}
+
+/// A file a person opened, or the `range` of it a player asks for.
+fn shown(address: &str, range: Option<&str>) -> Response {
+    let files::Answer { status, headers, body } = files::answer(address, range);
+    let status = match status {
+        200 => "200 OK",
+        206 => "206 Partial Content",
+        413 => "413 Content Too Large",
+        416 => "416 Range Not Satisfiable",
+        _ => return Response::text("404 Not Found"),
+    };
+    Response { status, headers, body }
 }
 
 /// A request's body, as the route takes it.
@@ -195,7 +222,7 @@ fn read(stream: &TcpStream) -> Result<Request> {
     let (method, target) = (words.next().unwrap_or_default(), words.next().unwrap_or_default());
     let path = target.split('?').next().unwrap_or_default().to_owned();
 
-    let (mut host, mut is_json, mut length) = (String::new(), false, 0);
+    let (mut host, mut range, mut is_json, mut length) = (String::new(), None, false, 0);
     loop {
         line.clear();
         reader.read_line(&mut line)?;
@@ -205,6 +232,7 @@ fn read(stream: &TcpStream) -> Result<Request> {
         let value = value.trim();
         match name.to_ascii_lowercase().as_str() {
             "host" => value.clone_into(&mut host),
+            "range" => range = Some(value.to_owned()),
             "content-type" => is_json = value.starts_with("application/json"),
             "content-length" => length = value.parse()?,
             _ => {}
@@ -213,5 +241,5 @@ fn read(stream: &TcpStream) -> Result<Request> {
     ensure!(length <= BODY_LIMIT, "The request is too large");
     let mut body = vec![0; length];
     reader.read_exact(&mut body)?;
-    Ok(Request { method, path, host, is_json, body })
+    Ok(Request { method, path, host, range, is_json, body })
 }

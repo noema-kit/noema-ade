@@ -562,7 +562,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
   let pinned: HTMLElement | null = null; // What was sent last, held at the top of the view with room beneath it.
   let flowFrame = 0;
   let render: typeof import("../markdown/markdown").render | null = null;
-  const links: Links = { open: (path, line) => lent.open?.(path, line), web: lent.web, picture: async () => null, resolve: async () => null, run: lent.run };
+  const links: Links = { note: "", open: (path, line) => lent.open?.(path, line), web: lent.web, file: async () => null, resolve: async () => null, run: lent.run };
 
   /** A path as the transcript shows it: from the session's folder when it lies in it. The folder may be told from `~`. */
   const home = folder ? slash(shortPath(folder)) : null;

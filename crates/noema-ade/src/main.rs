@@ -37,7 +37,7 @@ use tauri::menu::{
     AboutMetadata, HELP_SUBMENU_ID, Menu, MenuItem, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID,
 };
 use tauri::{
-    AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent,
+    AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent, http,
     webview::PageLoadEvent,
 };
 use tauri_plugin_dialog::{DialogExt, FilePath};
@@ -119,6 +119,21 @@ fn panel(window: &WebviewWindow, folder: bool, start: &Path) -> Result<Option<Pa
     let dialog = window.dialog().file().set_directory(start).set_parent(window);
     let chosen = if folder { dialog.blocking_pick_folder() } else { dialog.blocking_pick_file() };
     Ok(chosen.map(FilePath::into_path).transpose()?)
+}
+
+/// A file a person opened, or the part of it a player asks for, under the
+/// address the core gave for it. Only the window's own page may read it.
+fn shown(request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
+    let address = request.uri().path().trim_start_matches('/');
+    let range = request.headers().get("Range").and_then(|range| range.to_str().ok());
+    let files::Answer { status, headers, body } = files::answer(address, range);
+    let mut response = http::Response::builder()
+        .status(status)
+        .header("Access-Control-Allow-Origin", "tauri://localhost");
+    for (name, value) in headers {
+        response = response.header(name, value);
+    }
+    response.body(body).unwrap_or_default()
 }
 
 /// Files and folders other programs asked the window to show, which the page
@@ -228,6 +243,10 @@ fn main() -> Result<()> {
     });
     let app = builder
         .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol("ade-file", |_, request, responder| {
+            // Asked for on the window's own thread, which reading a file would hold up.
+            tauri::async_runtime::spawn_blocking(move || responder.respond(shown(&request)));
+        })
         .manage(ade)
         .manage(Opened::default())
         .on_page_load(move |webview, payload| {

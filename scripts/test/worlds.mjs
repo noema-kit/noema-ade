@@ -7,6 +7,8 @@ import { appendFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { shelf } from "./shelf.mjs";
+
 const here = dirname(fileURLToPath(import.meta.url));
 const lines = (records) => records.map((record) => `${JSON.stringify(record)}\n`).join("");
 
@@ -14,8 +16,9 @@ const lines = (records) => records.map((record) => `${JSON.stringify(record)}\n`
  * The world the suites drive: three Claude Code sessions, one Codex session
  * and one Antigravity conversation, each agent with a reply's tokens and its
  * plan's limits, a small folder tree, a small Git repository, a host in an
- * `ssh` config, a skill and a memory file of Claude Code's, and `scripts/stand-ins` for the agents, `ssh`, the Keychain,
- * the program that opens links, the system's panel and the Trash.
+ * `ssh` config, a skill and a memory file of Claude Code's, a file of each kind
+ * that opens in no editor, and `scripts/stand-ins` for the agents, `ssh`, the
+ * Keychain, the program that opens links, the system's panel and the Trash.
  */
 export function small(work) {
   const write = (path, text) => {
@@ -48,6 +51,7 @@ export function small(work) {
   git("commit", "-q", "-m", "First");
   writeFileSync(join(repo, "notes.md"), "One\nTwo, changed\nThree\n");
   write("repo/new.md", "New\n");
+  shelf(join(work, "shelf"));
 
   // Alpha: a reply that took 1,000 tokens, the note its agent edited, and a
   // turn that reads as a chat: a wide picture and a tall one came with what was

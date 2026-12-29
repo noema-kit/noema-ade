@@ -33,6 +33,26 @@ export async function send<Reply = unknown>(route: string, request: unknown): Pr
   return body;
 }
 
+/** Where the page loads the file the core gave `address` for: by the window's own scheme, or from the server a browser reached. */
+export const sourceOf = (address: string) => (tauri ? `ade-file://localhost/${address}` : `/file/${address}`);
+
+const PICTURE_MOST = 8 << 20; // The largest picture read to be sent to an agent, in bytes.
+
+/** The picture at `path` as a `data:` address, to send to an agent, or null for what is none or too large to send. */
+export async function pictureAt(path: string): Promise<string | null> {
+  const file = (await send<FilesReply>("files", { command: "read", args: { path } }).catch(() => null))?.file;
+  if (file?.shows !== "picture" || file.stamp!.size > PICTURE_MOST) return null;
+  const answer = await fetch(sourceOf(file.address!)).catch(() => null);
+  if (!answer?.ok) return null; // It changed since it was looked at.
+  const picture = await answer.blob();
+  return new Promise((done) => {
+    const reader = new FileReader();
+    reader.onload = () => done(reader.result as string);
+    reader.onerror = () => done(null);
+    reader.readAsDataURL(picture);
+  });
+}
+
 export const paneCall = (command: string, args: object) => send<PaneReply>("pane", { command, args });
 
 /** Each path as the system names it, with `~` and links followed, so two spellings of one folder compare equal; as given where that fails. */

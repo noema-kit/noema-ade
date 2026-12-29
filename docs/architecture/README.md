@@ -13,7 +13,7 @@ How ADE is built. [Design](../design/README.md) says what it does.
 | [Driving](driving.md) | Speaking to each agent a chat runs: Claude Code, Codex and ACP |
 | [Routines](routines.md) | Prompts on a schedule: their records, the look each minute, and how a run is followed |
 | [Hosts](hosts.md) | Machines reached over SSH: connections, passwords, sessions and readings |
-| [Files](files.md) | Folders, files and Git for the side panel, served pages, the editor and Markdown |
+| [Files](files.md) | Folders, files and Git for the side panel, files loaded by address and their viewers, served pages, the editor and Markdown |
 | [Usage](usage.md) | Tokens from the agents' records, and plan limits |
 | [Search](search.md) | What was said in each session |
 | [Monitor](monitor.md) | What the machine is doing |
@@ -56,7 +56,7 @@ flowchart LR
 | `chat`, `chat::event`, `chat::record`, `chat::decode` | A session as a chat, and the driver that speaks to an agent. `chat::event` holds the few events an agent's record, and what it says when it runs without a terminal, are read into. `chat::record` reads a record a stretch at a time, here or on a host, through `Stretches`, and finds its pictures and fork points. `chat::decode` holds what the agents' decoders and drivers share. |
 | `usage`, `usage::limits` | The tokens each agent's records hold, added up by day, model and session. `usage::limits` asks each agent how much of its plan is used. |
 | `search` | What was said in each session, and the sessions that hold a phrase. |
-| `files`, `files::git`, `files::written`, `files::target` | Folders, files to read and save, every file's name and where text occurs, a repository's changes against a base, its worktrees, the files a session's agent wrote, and what other programs ask the window to show. |
+| `files`, `files::git`, `files::written`, `files::shown`, `files::target` | Folders, files to read and save, every file's name and where text occurs, a repository's changes against a base, its worktrees, the files a session's agent wrote, those the page loads by address, and what other programs ask the window to show. |
 | `system`, `system::monitor`, `system::processes`, `system::fonts` | This machine. `system::monitor` and `system::processes` hold what the machine is doing: processors, memory, graphics, disks and network, every process, and what each pane's processes add up to. `system::fonts` holds the installed typefaces, read once: which share one width, and which draw prompt icons. |
 | `host`, `host::ssh`, `host::config`, `host::record`, `host::monitor`, `host::secret` | The machines reached over SSH: the hosts of the person's `ssh` config and those added in ADE, the commands that open a shell or run an agent there, scripts asked of a host in the background, and a host's readings for the Monitor. `host::ssh` runs `ssh`, `host::config` reads the person's `ssh` config, `host::record` reads a Claude Code record on a host, `host::monitor` takes a host's readings, and `host::secret` keeps its password. |
 | `mcp` | The MCP servers of Settings, and each as an agent takes it, as [Tools](tools.md#giving-agents-the-server) tells. |
@@ -75,11 +75,12 @@ flowchart LR
 | `map/` | `map.ts` runs the map and hands its drawing to the theme's painter |
 | `chat/` | `chat.ts` and `compose.ts`: a session's chat and its composer, with `context.ts` for what fills the context, in the usage menu |
 | `side/` | `side.ts` runs the side panel, one for each pane and one for each folder of the Folders view, which draws the same panel in the window's middle, with `file.ts`, `changes.ts` and `web.ts` for its tabs, `folders.ts` for the lists about a folder, which are `tree.ts`, `source.ts`, `links.ts`, `search.ts` and `history.ts`, `editor.ts` its editor, `live.ts` its Markdown live preview, `menus.ts` for what a right click offers and does to files, and `panel.ts` for what they share |
-| `markdown/` | `markdown.ts` draws Markdown, with `extend.ts` for what Obsidian and Pandoc add, `math.ts` for TeX and `diagram.ts` for Mermaid, each loaded when first needed |
+| `viewers/` | What shows a file in neither an editor nor a preview: `pdf.ts` a PDF, with `pdf-file.ts` to read one, `pdf-page.ts` for a page of one in a note and `places.ts` for where each was left; `table.ts` a CSV; and `media.ts` a picture, sound or film. `viewer.ts` holds what they share |
+| `markdown/` | `markdown.ts` draws Markdown, with `extend.ts` for what Obsidian and Pandoc add, `embeds.ts` for the files a note shows within it, `place.ts` for the place of its reader, `math.ts` for TeX and `diagram.ts` for Mermaid, the last two loaded when first needed |
 | `monitor/` | `monitor.ts` draws the Monitor view |
 | `settings/` | `settings.ts` and `theme.ts` put on and change the look, `usage.ts` draws the Usage and Profile pages, `profile.ts` keeps the name and picture, `agents.ts` names agents speaking ACP and `servers.ts` MCP servers, both through the list page of `listed.ts`, `skills.ts` lists and lends skills, and `hosts.ts` draws the hosts in the list, the palette that connects to one and their page |
 | `terminal/` | `status.ts` reads what the programs in panes say they are doing, `turn.ts` turns a program's colours over for the other mode and softens them to a theme's tone, and `xterm.ts` names the parts of xterm.js that it does not publish |
-| `shared/` | `types.ts` mirrors what the core answers, `dom.ts` finds the page's elements, makes new ones and fills a list while keeping the rows that show the same, `path.ts` reads and matches paths, `file-icons.ts` draws a file's sign by its name, `menu.ts` opens small menus, `keys.ts` holds the shortcuts and `tip.ts` shows tooltips |
+| `shared/` | `types.ts` mirrors what the core answers, `dom.ts` finds the page's elements, makes new ones and fills a list while keeping the rows that show the same, `path.ts` reads and matches paths, `file-icons.ts` draws a file's sign by its name, `menu.ts` opens small menus, `find.ts` makes the bar that finds text, `lift.ts` keeps what is read in place while what is above it grows, `keys.ts` holds the shortcuts and `tip.ts` shows tooltips |
 | `test/` | What `scripts/test.mjs` runs inside the page: `harness.ts` runs a suite and reports each case, `page.ts` reads the page and acts on it as a person would, `suites/` holds the cases for each part of the window, and `perf/` the measures |
 
 `ui/public` holds what is served as written. Each theme is a folder in `ui/themes/`, as [Themes](../themes.md) tells.
@@ -103,4 +104,4 @@ Every rule lives in the core: a refused link, a domain's count, which sessions a
 
 ## Local server
 
-`noema-ade serve` gives the same interface to a browser. It listens on this machine only. Because a pane can type into an agent, it answers only its own page and only JSON requests, which a page from another site cannot send. With `NOEMA_ADE_TEST` naming a suite, the page runs it, and the server prints each case as it ends and exits with the outcome.
+`noema-ade serve` gives the same interface to a browser. It listens on this machine only. Because a pane can type into an agent, it answers only its own page and only JSON requests, which a page from another site cannot send. A file the page loads by itself comes only by [an address](files.md#files-by-address) that page was told. With `NOEMA_ADE_TEST` naming a suite, the page runs it, and the server prints each case as it ends and exits with the outcome.

@@ -63,7 +63,7 @@ pub const TOOLS: [&[&str]; 22] = [
 /// person sees it now, or it is marked there until they come to the pane.
 #[derive(Args, Serialize)]
 pub struct Show {
-    /// A file or folder, relative to the working directory or absolute, with an optional line and column, as `src/main.rs:12:5`.
+    /// A file or folder, relative to the working directory or absolute, with an optional line and column, as `src/main.rs:12:5`, or a PDF's page, as `paper.pdf:3`.
     pub path: Option<String>,
     /// Show the uncommitted changes of the pane's repository instead.
     #[arg(long, conflicts_with_all = ["path", "url"])]

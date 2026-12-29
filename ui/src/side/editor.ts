@@ -29,6 +29,10 @@ export interface Editor {
   /** Marks the text as it stands as saved. */
   saved(): void;
   goTo(line: number, column?: number): void;
+  /** The place in the text of what is at the top of the view: a count of letters, which may end part of the way through one, */
+  top(): number;
+  /** and brings one there. */
+  toTop(at: number): void;
   destroy(): void;
 }
 
@@ -281,6 +285,19 @@ export function makeEditor(parent: HTMLElement, options: Options): Editor {
       const at = doc.line(Math.max(1, Math.min(line, doc.lines)));
       const pos = Math.min(at.from + Math.max(0, column - 1), at.to);
       view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+    },
+    top() {
+      const edge = view.scrollDOM.getBoundingClientRect().top - view.documentTop;
+      if (edge <= 0) return 0;
+      const { from, to, length, top, height } = view.lineBlockAtHeight(edge + 1);
+      // A blank line has no height in a note as it reads, so what comes under it is at the top.
+      return length ? from + (Math.max(0, edge - top) / height) * length : Math.min(to + 1, view.state.doc.length);
+    },
+    toTop(at) {
+      view.lineBlockAtHeight(0); // Measures the lines it draws at first, where it has not yet.
+      const { from, length, top, height } = view.lineBlockAt(Math.min(Math.floor(at), view.state.doc.length));
+      // Its own way to a place ends at a letter's top, which in a line that shows a picture or a note is well below the line's.
+      view.scrollDOM.scrollTop = view.documentPadding.top + top + (length && ((at - from) / length) * height);
     },
     destroy() {
       editors.delete(view);

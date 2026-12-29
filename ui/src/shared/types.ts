@@ -305,11 +305,12 @@ export interface Listing {
   missing: boolean;
 }
 
-/** A file as the editor opens it: its text, or its picture, or neither when it is too large or not text. */
+/** A file as it opens: its text, or what it is shown as and the address it is loaded by, both for a drawing kept as text, or neither when it is too large or not text. */
 export interface OpenedFile {
   path: string;
   text?: string;
-  picture?: string;
+  shows?: "picture" | "audio" | "video" | "pdf";
+  address?: string;
   stamp: Stamp | null;
   binary: boolean;
   large: boolean;

@@ -6,7 +6,7 @@ import { closeSettings, openSettings } from "../settings/settings";
 import { $, targetOf } from "../shared/dom";
 import { actionFor, ACTIONS, display, keyOf as keyOn } from "../shared/keys";
 import { shortPath } from "../shared/path";
-import { focusFilter, openBrowser, folderShown, inEditor, readingDoc, saveDoc, sideCarry, sideChoices, sideClose, sideKey, sideTab, sideTabAt, toggleChanges, toggleSide } from "../side/side";
+import { openBrowser, folderShown, inEditor, readingDoc, saveDoc, sideCarry, sideChoices, sideClose, sideFind, sideKey, sideTab, sideTabAt, toggleChanges, toggleSide } from "../side/side";
 import { showChat } from "./chats";
 import { closeCommands, openCommands, setupCommands } from "./commands";
 import { closeNamer } from "./domains";
@@ -50,7 +50,7 @@ const SHORTCUTS: Record<string, () => unknown> = {
   new_shell: () => openShell(folderShown()),
   connect: () => openConnect(),
   clear: () => state.active?.face.clear(),
-  find: () => (onFolder() ? focusFilter() : paned() && state.active?.face.find()),
+  find: () => (onFolder() ? sideFind() : paned() && state.active?.face.find()),
   // A sheet in front closes first; out of the terminal there is no pane to close.
   close_pane: () => closeFront() || (onFolder() ? sideClose() : paned() && state.active && stopPane(state.active)),
   background: () => paned() && state.active && sendAway(state.active),
@@ -91,12 +91,12 @@ const SHORTCUTS: Record<string, () => unknown> = {
 
 /**
  * What a key press asks of ADE, if anything. A terminal lets these keys
- * through, the side panel takes ⌘F and ⌘W for itself, and the bar that finds
- * in a pane ⇧⌘G, its match before.
+ * through, the side panel takes ⌘F and ⌘W for itself, and a bar that finds
+ * ⇧⌘G, its match before.
  */
 export function shortcut(event: KeyboardEvent) {
   const target = targetOf(event);
-  if (event.code === "KeyG" && target?.closest?.(".pane .find")) return null;
+  if (event.code === "KeyG" && target?.closest?.(".find")) return null;
   const action = actionFor(event, Boolean(target?.closest?.(".pane")));
   const side = sideKey(target, action);
   return side === undefined ? (SHORTCUTS[action ?? ""] ?? null) : side;

@@ -20,7 +20,7 @@
   - [Driving](architecture/driving.md): speaking to the agents a chat runs
   - [Routines](architecture/routines.md): records, the look each minute and following a run
   - [Hosts](architecture/hosts.md): `ssh`, passwords, sessions and readings
-  - [Files](architecture/files.md): the `files` route, Git, Web, the editor and Markdown
+  - [Files](architecture/files.md): the `files` route, Git, viewers, Web, the editor and Markdown
   - [Usage](architecture/usage.md): tokens and plan limits
   - [Search](architecture/search.md): what was said
   - [Monitor](architecture/monitor.md): what the machine is doing

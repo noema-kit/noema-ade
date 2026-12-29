@@ -1611,14 +1611,118 @@ body.foldered #side-wide, body.foldered #side-scope { display: none; }
 .file-view { position: relative; }
 .file-tools { position: absolute; top: 8px; right: 16px; z-index: 3; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: color-mix(in srgb, var(--surface) 88%, transparent); opacity: 0; transition: opacity 120ms; }
 .file-view:hover > .file-tools, .file-tools:focus-within { opacity: 1; }
+/* They let go of what lies under them while it scrolls, until the pointer moves, and while a find bar is open, which has the corner. */
+.file-view.scrolled > .file-tools:not(:hover, :focus-within) { opacity: 0; pointer-events: none; }
+.file-view:has(.find:not([hidden])) > .file-tools { display: none; }
+/* A viewer's own lie over what it draws. */
+.file-tools:has(> :first-child > *) { background: var(--surface); box-shadow: 0 0 0 1px var(--line), 0 2px 8px rgb(0 0 0 / 0.08); }
+.file-tools > span, .viewer-tools { display: flex; align-items: center; gap: 2px; }
 .file-tools button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
 .file-tools button:hover { background: var(--raised); color: var(--ink); }
 .file-tools svg { width: 15px; height: 15px; }
 .file-banner { display: flex; flex: none; align-items: center; gap: 8px; padding: 7px 10px 7px 16px; background: var(--danger-wash); font-size: 12.5px; }
 .file-banner span { flex: 1; }
 .file-banner button { height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 12px; }
-.file-view .picture { display: grid; place-items: center; height: 100%; padding: 16px; overflow: auto; background: repeating-conic-gradient(var(--field) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
-.file-view .picture img { max-width: 100%; max-height: 100%; object-fit: contain; }
+/* What replaces a viewer whose file changed is laid out unseen over it until it has drawn. */
+.file-view .doc > .coming { visibility: hidden; }
+
+/* A picture, over a pattern where it lets the ground through. Shown larger than the tab it scrolls. */
+.picture { position: absolute; inset: 0; display: flex; padding: 16px; overflow: auto; overscroll-behavior: contain; outline: none; }
+.picture img { flex: none; margin: auto; background: repeating-conic-gradient(var(--field) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
+/* It fits from its first bytes on, before its size is known for anything else. */
+.picture img:not([style]) { max-width: 100%; max-height: 100%; }
+.picture img.larger { cursor: zoom-in; }
+.picture img.smaller { cursor: zoom-out; }
+.file-tools .size { padding: 0 6px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A table: its heads and its rows' numbers stay as it scrolls. */
+.csv, .csv-box { position: absolute; inset: 0; }
+.csv-box { overflow: auto; overscroll-behavior: contain; outline: none; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.csv .head { position: sticky; top: 0; z-index: 2; box-shadow: 0 1px var(--line); font-weight: 600; }
+.csv .all { position: relative; }
+.csv .rows { position: absolute; inset: 0 0 auto; }
+.csv .row { position: relative; height: 28px; background: var(--surface); line-height: 28px; }
+.csv .rows .row { box-shadow: inset 0 -1px var(--field); }
+.csv .rows .row:hover { background: var(--field); }
+.csv .row.gone, .csv .row.gone:hover { background: var(--accent-wash); }
+.csv .number { position: sticky; left: 0; z-index: 1; display: block; box-sizing: border-box; width: var(--gutter); height: 100%; padding-right: 10px; background: inherit; color: var(--muted); font-size: 11.5px; text-align: right; -webkit-user-select: none; user-select: none; }
+.csv .cell { position: absolute; top: 0; height: 100%; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.csv .cell.figure { text-align: right; }
+.csv .cell.found { background: var(--accent-wash); }
+.csv .cell.found.on { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.csv .whole { position: absolute; z-index: 3; max-width: min(520px, calc(100% - 16px)); max-height: min(320px, calc(100% - 16px)); padding: 5px 12px; overflow: auto; overscroll-behavior: contain; border-radius: 6px; outline: none; background: var(--surface); box-shadow: 0 0 0 1px var(--accent-line), 0 4px 14px rgb(0 0 0 / 0.14); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+.player { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; color: var(--muted); font-size: 13px; }
+.player p { max-width: 100%; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player audio { width: min(420px, 100%); outline: none; }
+.player video { max-width: 100%; max-height: 100%; border-radius: 6px; outline: none; }
+
+/* A PDF: its pages one under another on the panel's ground. PDF.js sizes and
+   fills them, by the variables and with the elements these rules are for. */
+.pdf, .pdf-box { position: absolute; inset: 0; }
+.pdf { --mark: var(--accent); background: var(--field); }
+/* Paper is white in the dark too, and takes the marks of the light. */
+:root[data-mode="dark"]:not(.pdf-matched) .pdf { --mark: color-mix(in srgb, var(--accent) 55%, #000); }
+.pdf-box { overflow: auto; overscroll-behavior: contain; outline: none; }
+/* One with nothing to scroll would have PDF.js scroll what holds it. */
+.pdfViewer { --scale-factor: 1; min-height: calc(100% + 1px); padding-top: 10px; }
+.pdfViewer .page {
+  --user-unit: 1;
+  --total-scale-factor: calc(var(--scale-factor) * var(--user-unit));
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  position: relative;
+  isolation: isolate;
+  margin: 0 auto 10px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line);
+  direction: ltr;
+}
+.canvasWrapper { width: 100%; height: 100%; overflow: hidden; }
+.canvasWrapper canvas { position: absolute; top: 0; left: 0; display: block; width: 100%; height: 100%; contain: content; }
+.canvasWrapper .detailView { image-rendering: pixelated; }
+/* The text lies over its drawing unseen, to be selected and found. What is selected is drawn as one shape beneath it. */
+.canvasWrapper .selection { position: absolute; inset: 0; background: color-mix(in srgb, var(--mark) 34%, transparent); pointer-events: none; }
+.canvasWrapper .selection svg { display: block; }
+.textLayer { --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); position: absolute; inset: 0; z-index: 0; overflow: clip; outline: none; line-height: 1; text-align: initial; transform-origin: 0 0; -webkit-text-size-adjust: none; text-size-adjust: none; }
+.textLayer span, .textLayer br { position: absolute; color: transparent; white-space: pre; cursor: text; transform-origin: 0 0; -webkit-user-select: text; user-select: text; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { --font-height: 0; --scale-x: 1; --rotate: 0deg; z-index: 1; font-size: calc(var(--text-scale-factor) * var(--font-height)); transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.textLayer .markedContent { display: contents; }
+.textLayer span[role="img"] { cursor: default; -webkit-user-select: none; user-select: none; }
+.textLayer ::selection { background: transparent; color: transparent; }
+.textLayer .endOfContent { position: absolute; inset: 100% 0 0; z-index: 0; display: block; cursor: default; -webkit-user-select: none; user-select: none; }
+.textLayer.selecting .endOfContent { top: 0; }
+.textLayer .highlight { margin: -0.1em; padding: 0.1em; border-radius: 0.2em; background: color-mix(in srgb, var(--mark) 28%, transparent); }
+.textLayer .highlight.appended { position: initial; }
+.textLayer .highlight.selected { background: color-mix(in srgb, var(--mark) 38%, transparent); box-shadow: 0 0 0 1.5px var(--mark); scroll-margin-top: 25vh; }
+/* Its links, and the notes put on it. */
+.annotationLayer { position: absolute; top: 0; left: 0; pointer-events: none; transform-origin: 0 0; }
+.annotationLayer section { position: absolute; box-sizing: border-box; pointer-events: auto; text-align: initial; transform-origin: 0 0; -webkit-user-select: none; user-select: none; }
+.annotationLayer .overlaidText { position: absolute; width: 0; height: 0; overflow: hidden; }
+.annotationLayer .linkAnnotation > a { position: absolute; inset: 0; border-radius: 2px; }
+.annotationLayer .linkAnnotation > a:hover { background: color-mix(in srgb, var(--mark) 22%, transparent); }
+.textLayer.selecting ~ .annotationLayer section { pointer-events: none; }
+.annotationLayer .textAnnotation img { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.annotationLayer .popupAnnotation { width: max-content; max-width: 45%; pointer-events: none; }
+.annotationLayer .popup { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 4px 14px rgb(0 0 0 / 0.14); color: var(--ink); font: 12.5px/1.45 var(--font-ui); pointer-events: auto; -webkit-user-select: text; user-select: text; }
+.annotationLayer .popup .title { font-weight: 600; }
+.annotationLayer .popupDate { margin-left: 6px; color: var(--muted); }
+.annotationLayer .popupContent, .annotationLayer .richText > * { white-space: pre-wrap; }
+.annotationLayer section svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.annotationLayer svg.quadrilateralsContainer { z-index: -1; width: 0; height: 0; contain: strict; }
+/* A page kept turned in its file: what lies over its drawing is turned with it. */
+.pdfViewer [data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.pdfViewer [data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.pdfViewer [data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+/* In the theme's colours: the paper takes the page's ground, and in the dark its light and dark change places, the hues staying. */
+.pdf-matched :is(.pdfViewer .page, .pdf-page) { background: var(--surface); }
+.pdf-matched :is(.canvasWrapper, .pdf-page) canvas { mix-blend-mode: multiply; }
+.pdf-matched[data-mode="dark"] :is(.canvasWrapper, .pdf-page) canvas { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
+/* The page it is at, to type another, of how many. */
+.viewer-tools .pages { display: flex; align-items: center; gap: 4px; padding: 0 6px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.viewer-tools .pages input { width: 3ch; height: 22px; padding: 0 2px; border-color: transparent; border-radius: 5px; background: none; color: var(--ink); font: inherit; text-align: right; }
+.viewer-tools .pages input:hover { background: var(--raised); }
+.viewer-tools .pages input:focus-visible { border-color: var(--accent-line); background: var(--surface); }
+.pdf-lock { position: absolute; inset: 0; background: var(--surface); }
+.pdf-lock input { width: 220px; height: 32px; margin-top: 6px; }
 
 /* The tree, and what a search finds. */
 .side-list { flex: 1; min-height: 0; margin: 0; padding: 2px 8px 32px; overflow: auto; list-style: none; overscroll-behavior: contain; }
@@ -1681,7 +1785,9 @@ body.foldered #side-wide, body.foldered #side-scope { display: none; }
 body.foldered #side { animation: none; }
 
 /* A Markdown file as it reads. */
-.preview { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; }
+/* The note keeps its reader's place itself, as the chat does. */
+.preview { position: absolute; inset: 0; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; }
+.preview.lifted { overscroll-behavior: none; }
 .markdown { max-width: 760px; margin: 0 auto; padding: 24px 28px 80px; color: var(--ink); font-size: 15px; line-height: 1.65; overflow-wrap: break-word; }
 .markdown > :first-child { margin-top: 0; }
 .markdown h1, .markdown h2, .markdown h3, .markdown h4 { margin: 1.6em 0 0.6em; font-family: var(--font-display); font-weight: 600; line-height: 1.25; scroll-margin-top: 12px; }
@@ -1754,7 +1860,7 @@ body.foldered #side { animation: none; }
 .markdown details.callout[open] > summary.callout-title::after { transform: rotate(90deg); }
 .markdown .callout-title .mark { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tint); }
 .markdown .callout-content > :first-child { margin-top: 8px; }
-.markdown .callout-content > :last-child { margin-bottom: 0; }
+.markdown .callout-content > :last-child, .markdown .callout-content > :last-child > .embedded:last-child { margin-bottom: 0; }
 .markdown .callout-content > :is(p, ul, ol, blockquote) { margin-bottom: 0.6em; }
 .markdown .callout-content :is(ul, ol) { padding-left: 1.25em; }
 .markdown .callout-content li + li { margin-top: 0.15em; }
@@ -1765,6 +1871,21 @@ body.foldered #side { animation: none; }
 .markdown th { background: var(--field); font-weight: 600; }
 .markdown img { max-width: 100%; border-radius: 6px; }
 .markdown .picture-away { color: var(--muted); font-style: italic; }
+/* What a note shows within it: a player, a PDF's page, or another note beside a line of its own. */
+.embedded { white-space: normal; }
+.embedded[data-kind]:not([data-kind=""]) { display: block; margin: 0 0 1em; }
+.embedded .source { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; color: var(--muted); font: 500 12px/1.5 var(--font-ui); text-decoration: none; cursor: pointer; }
+.embedded .source:hover { color: var(--ink); }
+.embedded .source .file-icon { flex: none; width: 14px; height: 14px; }
+.embedded img, .embedded video { display: block; max-width: 100%; border-radius: 6px; }
+.embedded audio { display: block; width: 100%; max-width: 420px; height: 36px; margin-top: 6px; }
+.embedded .why { display: block; color: var(--muted); font-size: 13px; }
+.embedded[data-kind="note"] { padding-left: 16px; border-left: 2px solid var(--accent-line); }
+.embedded[data-kind="note"] > .source { margin-bottom: 8px; }
+.embedded > .markdown { max-width: none; margin: 0; padding: 0; font-size: inherit; }
+.embedded > .markdown > :last-child { margin-bottom: 0; }
+.pdf-page { max-width: 100%; aspect-ratio: 1 / 1.414; margin-bottom: 6px; overflow: hidden; isolation: isolate; border-radius: 4px; background: #fff; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.pdf-page canvas { display: block; width: 100%; height: 100%; }
 /* A note's properties, as Obsidian lists them: a muted name with its kind's icon, and the value beside it. */
 .markdown .properties { display: grid; grid-template-columns: minmax(90px, max-content) 1fr; gap: 2px 18px; margin: 0 0 1.6em; padding-bottom: 1.1em; border-bottom: 1px solid var(--line); font-size: 0.9em; line-height: 1.5; }
 .markdown .properties dt { display: flex; align-items: center; gap: 8px; min-height: 28px; color: var(--muted); white-space: nowrap; }

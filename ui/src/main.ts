@@ -14,7 +14,7 @@ import { tick } from "./app/moods";
 import { answerCalls } from "./app/control";
 import { inside, slash } from "./shared/path";
 import { closePane, contextOf, openSession, openShell, runAway, serverIn, showPane } from "./app/panes";
-import { choose, paneCall, realPaths, revealOutside, send, showOutside, tauri } from "./app/requests";
+import { choose, paneCall, realPaths, revealOutside, send, showOutside, sourceOf, tauri } from "./app/requests";
 import { findStrays, rememberSoon, reopen } from "./app/restore";
 import { paneName, readable } from "./app/sessions";
 import { run } from "./app/snapshot";
@@ -200,6 +200,7 @@ steadyMotion();
 const numbered = (serial: number | null) => panes.find((pane) => pane.serial === serial) ?? null;
 setupSide({
   files: (command, args) => send<FilesReply>("files", { command, args }),
+  source: sourceOf,
   sessions: { begin: beginSearch, found: foundSessions },
   toast,
   icon: (name) => icon(name as keyof typeof ICONS),

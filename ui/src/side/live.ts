@@ -1,8 +1,8 @@
 // Markdown drawn as it reads while it is written, as Obsidian's Live Preview
 // and Typora show it: headings, emphasis, links, lists, tasks, quotes, code,
-// tables, math and pictures take their look in place, and the marks that
-// make each show again where the selection touches it. It is the editor's
-// own text, so Vim's keys, undo and saving work as in the source.
+// tables, math, pictures and embeds take their look in place, and the marks
+// that make each show again where the selection touches it. It is the
+// editor's own text, so Vim's keys, undo and saving work as in the source.
 //
 // The decorations come from a state field rather than a view plugin, so a
 // formula or a picture may stand in for whole lines. A move of the cursor
@@ -15,8 +15,9 @@ import { type EditorState, type Extension, Prec, type Range, type SelectionRange
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { el } from "../shared/dom";
+import { heightOf } from "../markdown/embeds";
 import { formula, Vault } from "../markdown/extend";
-import { embedded, go, type Links, PICTURE, picture } from "../markdown/markdown";
+import { embedded, go, type Links, openNamed, shown } from "../markdown/markdown";
 
 /** Front matter at the head of a note, which reads as YAML, not as Markdown. */
 const FRONT = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
@@ -82,17 +83,26 @@ class Formula extends WidgetType {
   }
 }
 
-/** A picture, by a path from the note's folder or, embedded as Obsidian does, by its name. */
-class Picture extends WidgetType {
-  constructor(readonly source: string, readonly alt: string, readonly embed: boolean, readonly folder: string, readonly links: Links) {
+/** What shows what a note embeds, by `![words](source)`, or by `![[source|words]]` where `named`. */
+interface Embeds {
+  make(source: string, words: string, named: boolean, view: EditorView): HTMLElement;
+  /** How tall one was that has shown before, by which the editor finds its way past what it has not drawn. */
+  tall(source: string, words: string): number | undefined;
+}
+
+/** What a note shows within it: a picture, a player, a PDF's page or another note. */
+class Embed extends WidgetType {
+  constructor(readonly source: string, readonly words: string, readonly named: boolean, readonly embeds: Embeds) {
     super();
   }
-  eq(other: Picture) {
-    return other.source === this.source && other.alt === this.alt;
+  eq(other: Embed) {
+    return other.source === this.source && other.words === this.words && other.named === this.named;
   }
-  toDOM() {
-    const shown = this.embed ? embedded(this.source, this.alt, this.links) : picture(this.source, this.alt, this.folder, this.links);
-    return el("span", { className: "cm-md-picture" }, shown);
+  get estimatedHeight() {
+    return this.embeds.tall(this.source, this.words) ?? -1;
+  }
+  toDOM(view: EditorView) {
+    return this.embeds.make(this.source, this.words, this.named, view);
   }
 }
 
@@ -100,7 +110,7 @@ class Picture extends WidgetType {
  * The decorations for `state` from `from` to `to`, the ends of blocks: each
  * element drawn, its marks shown only where the selection touches it.
  */
-function draw(state: EditorState, folder: string, links: Links, from = 0, to = state.doc.length) {
+function draw(state: EditorState, embeds: Embeds, from = 0, to = state.doc.length) {
   const { doc, selection } = state;
   const found: Range<Decoration>[] = [];
   const touches = (from: number, to: number) => selection.ranges.some((range) => range.from <= to && range.to >= from);
@@ -207,7 +217,7 @@ function draw(state: EditorState, folder: string, links: Links, from = 0, to = s
           const marks = node.getChildren("LinkMark");
           if (!url) return false;
           const alt = marks.length > 1 ? doc.sliceString(marks[0].to, marks[1].from) : "";
-          const widget = new Picture(text(url), alt, false, folder, links);
+          const widget = new Embed(text(url).replace(/^<|>$/g, ""), alt, false, embeds);
           found.push(touches(from, to) ? Decoration.widget({ widget, side: 1 }).range(to) : Decoration.replace({ widget }).range(from, to));
           return false;
         }
@@ -216,8 +226,8 @@ function draw(state: EditorState, folder: string, links: Links, from = 0, to = s
           const embed = name === "WikiEmbed";
           const open = from + (embed ? 3 : 2);
           const [target, words = ""] = doc.sliceString(open, to - 2).split("|");
-          if (embed && PICTURE.test(target)) {
-            const widget = new Picture(target, words, true, folder, links);
+          if (embed) {
+            const widget = new Embed(target, words, true, embeds);
             found.push(touches(from, to) ? Decoration.widget({ widget, side: 1 }).range(to) : Decoration.replace({ widget }).range(from, to));
             return false;
           }
@@ -300,7 +310,9 @@ const theme = Prec.highest(
     ".cm-md-table span": { color: "var(--ink)" },
     ".cm-md-table .cm-md-faint": { color: "var(--muted)" },
     ".cm-md-math.display": { display: "block", textAlign: "center", overflowX: "auto" },
-    ".cm-md-picture img": { display: "block", maxWidth: "100%", borderRadius: "6px", margin: "4px 0" },
+    ".cm-md-embed": { display: "inline-block", maxWidth: "100%" },
+    ".cm-md-embed:has(> img, > [data-kind]:not([data-kind='']))": { display: "block" },
+    ".cm-md-embed > img": { display: "block", maxWidth: "100%", borderRadius: "6px", margin: "4px 0" },
   }),
 );
 
@@ -309,18 +321,30 @@ const theme = Prec.highest(
  * open with ⌘ or Control held, as a click alone puts the cursor in them.
  */
 export function live(folder: string, links: Links): Extension {
-  // A picture is read through the core once while the note is open.
-  const pictures = new Map<string, Promise<string | null>>();
-  const cached: Links = { ...links, picture: (path) => pictures.get(path) ?? (pictures.set(path, links.picture(path)), pictures.get(path)!) };
+  // What the note shows is made once while it is open, as the editor lets go of all that is out of view.
+  const made = new Map<string, HTMLElement>();
+  const embeds: Embeds = {
+    make(source, words, named, view) {
+      const name = `${named}|${source}|${words}`;
+      const kept = made.get(name);
+      if (kept && !kept.isConnected) return kept;
+      const node = el("span", { className: "cm-md-embed" }, named ? embedded(source, words || undefined, links) : shown(source, words, folder, links));
+      // The editor places clicks and the cursor by the height it last measured, and hears of no change in what a widget holds.
+      new ResizeObserver(() => view.requestMeasure()).observe(node);
+      made.set(name, node);
+      return node;
+    },
+    tall: (source, words) => heightOf(links, source, words),
+  };
   const field = StateField.define<DecorationSet>({
-    create: (state) => Decoration.set(draw(state, folder, cached), true),
+    create: (state) => Decoration.set(draw(state, embeds), true),
     update(drawn, tr) {
-      if (tr.docChanged || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return Decoration.set(draw(tr.state, folder, cached), true);
+      if (tr.docChanged || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return Decoration.set(draw(tr.state, embeds), true);
       if (!tr.selection) return drawn;
       // Only the blocks the selection left or entered change their look.
       const { from, to } = blocksOf(tr.state, [...tr.startState.selection.ranges, ...tr.state.selection.ranges]);
       if (from > to) return drawn;
-      return drawn.update({ filterFrom: from, filterTo: to, filter: (start) => start < from || start > to, add: draw(tr.state, folder, cached, from, to), sort: true });
+      return drawn.update({ filterFrom: from, filterTo: to, filter: (start) => start < from || start > to, add: draw(tr.state, embeds, from, to), sort: true });
     },
     provide: (field) => EditorView.decorations.from(field),
   });
@@ -332,7 +356,7 @@ export function live(folder: string, links: Links): Extension {
       event.preventDefault();
       const { href, wiki } = link.dataset;
       if (href) go(href, folder, links);
-      else if (wiki) links.resolve(wiki.split("#")[0]).then((path) => path && links.open(path, null));
+      else if (wiki) openNamed(wiki, links);
       return true;
     },
   });
