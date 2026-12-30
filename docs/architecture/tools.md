@@ -75,6 +75,8 @@ sequenceDiagram
 
 The core queues each call for the page, which takes them down the `control` route, as it reads a pane: the request waits up to 20 seconds for a call. A call no page takes within five seconds is answered that no window is open; one taken has ten minutes for its answer.
 
+A page that stops while its window is hidden takes no call. The window is made with `backgroundThrottling` set to `disabled` in `tauri.conf.json`, which asks WebKit to keep a hidden page running.
+
 ## Which pane asks
 
 Each pane's program runs with:

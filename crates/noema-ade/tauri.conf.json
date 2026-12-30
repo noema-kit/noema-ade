@@ -17,6 +17,7 @@
         "height": 820,
         "minWidth": 900,
         "minHeight": 560,
+        "backgroundThrottling": "disabled",
         "trafficLightPosition": {
           "x": 16,
           "y": 20
