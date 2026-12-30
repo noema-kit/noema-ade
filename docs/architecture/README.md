@@ -40,7 +40,7 @@ flowchart LR
 | --- | --- |
 | `noema-ade-core` | Everything ADE knows and does. No window, no arguments, no printing. |
 | `noema-ade-cli` | The commands, what they print, and a local server that gives the interface to a browser. The commands are in `src/commands/`: `sessions`, `domains`, `routines`, `usage`, `monitor`, `serve`, the local server, `door`, the server [a phone](phone.md) comes in by, and `mcp`, the tools' MCP server. At the crate's root, `cli.rs` holds the arguments, `tools.rs` the [tools](tools.md) agents use, `find.rs` finds the domain or session a person named, and `print.rs` what the commands print. |
-| `noema-ade` | The Tauri window. Given a command, it hands it to the CLI library, so one program is both the app and the command-line tool. It opens the door for paired phones where Settings says. Its `notify` tells macOS, under ADE's own name, of an agent that waits or finished while the window was away; a page in a browser uses the web's notifications instead. |
+| `noema-ade` | The Tauri window. Given a command, it hands it to the CLI library, so one program is both the app and the command-line tool. It opens the door for paired phones where Settings says. Run outside an app, as when built from source, it gives its own file the logo for an icon, which macOS then shows for it in Mission Control and the app switcher. Its `notify` tells macOS, under ADE's own name, of an agent that waits or finished while the window was away; a page in a browser uses the web's notifications instead. |
 | `ui/` | HTML, CSS and TypeScript with no framework, which Vite builds into `ui/dist`. [Interface files](#interface-files) lists them. |
 
 ## Core modules

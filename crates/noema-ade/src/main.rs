@@ -265,6 +265,8 @@ fn main() -> Result<()> {
         return noema_ade_cli::run(cli.store.as_deref(), command, cli.json);
     }
 
+    #[cfg(target_os = "macos")]
+    wear_logo();
     let ade = Ade::open(cli.store.as_deref())?;
     ade.schedule();
     // Without calls the window still works, so a socket it cannot take is only told of.
@@ -405,5 +407,51 @@ fn menu<R: tauri::Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 fn tell_full_screen(app: &AppHandle, label: &str) {
     if let Some(window) = app.get_webview_window(label) {
         let _ = window.emit("fullscreen", window.is_fullscreen().unwrap_or(false));
+    }
+}
+
+/// Gives this program's file the logo for its icon, where it runs outside an
+/// app, as one built from source does. macOS shows a program in Mission
+/// Control and the app switcher by its app's icon, and for a bare program by
+/// its file's, which has none. Done before the window is made, it holds for
+/// this run.
+#[cfg(target_os = "macos")]
+fn wear_logo() {
+    use objc2::AllocAnyThread;
+    use objc2_app_kit::{NSImage, NSWorkspace, NSWorkspaceIconCreationOptions};
+    use objc2_foundation::{NSData, NSString};
+
+    let Ok(program) = std::env::current_exe() else { return };
+    if program.ancestors().any(|folder| folder.extension().is_some_and(|kind| kind == "app")) {
+        return;
+    }
+    let logo = NSData::with_bytes(include_bytes!("../icons/icon.png"));
+    let Some(logo) = NSImage::initWithData(NSImage::alloc(), &logo) else { return };
+    NSWorkspace::sharedWorkspace().setIcon_forFile_options(
+        Some(&logo),
+        &NSString::from_str(&program.to_string_lossy()),
+        NSWorkspaceIconCreationOptions(0),
+    );
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use std::process::Command;
+
+    #[test]
+    fn a_program_outside_an_app_is_given_the_logo_for_its_files_icon() -> anyhow::Result<()> {
+        let program = std::env::current_exe()?;
+        let icon = || {
+            Command::new("/usr/bin/xattr")
+                .arg("-p")
+                .arg("com.apple.ResourceFork")
+                .arg(&program)
+                .output()
+        };
+        let _ = Command::new("/usr/bin/xattr").arg("-c").arg(&program).status()?;
+        assert!(!icon()?.status.success());
+        super::wear_logo();
+        assert!(icon()?.status.success());
+        Ok(())
     }
 }
