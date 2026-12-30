@@ -13,19 +13,21 @@ import { showChat } from "./chats";
 import { AGENTS, agentName } from "./icons";
 import { waits } from "../terminal/status";
 import { moodOf } from "./moods";
-import { closePane, contextOf, openShell, serverIn, showPane, startSession } from "./panes";
+import { behind, closePane, contextOf, openShell, serverIn, showPane, startSession } from "./panes";
+import { asked } from "./phone";
 import { paneCall, realPaths, send } from "./requests";
 import { paneName } from "./sessions";
 import { type Pane, paned, panes, sessionByKey, state, type TermPane } from "./state";
 import { screenText } from "./terminal";
 import type { Agent, SessionKey } from "../shared/types";
 
-/** A call waiting for the page: the tool, what it was given, and the pane of the agent that made it, by its keeper's name. */
+/** A call waiting for the page: the tool, what it was given, and the pane of the agent that made it, by its keeper's name; or what a paired phone asks, which the core marks so. */
 interface Waiting {
   id: number;
   pane: string | null;
   tool: string;
   args: Record<string, unknown>;
+  phone?: boolean;
 }
 
 type Reply = { text: string } & Record<string, unknown>;
@@ -43,8 +45,8 @@ export async function answerCalls() {
   }
 }
 
-async function answer({ id, pane, tool, args }: Waiting) {
-  const reply = await run(pane, tool, args).then(
+async function answer({ id, pane, tool, args, phone }: Waiting) {
+  const reply = await (phone ? asked(tool, args) : run(pane, tool, args)).then(
     (ok) => ({ id, ok }),
     (error: Error) => ({ id, error: error.message }),
   );
@@ -229,14 +231,6 @@ const TOOLS: Record<string, (args: any, caller: Pane | null) => Promise<Reply>> 
     return { text: `${nameOf(pane)} · ${paneName(pane)}`, said: pane.chat.spoken() };
   },
 };
-
-/** Opens what `open` opens, then brings back the pane the person looked at: a tab an agent opens is theirs to turn to. */
-async function behind<Opened>(open: () => Promise<Opened>) {
-  const front = state.active;
-  const opened = await open();
-  if (front && panes.includes(front)) showPane(front);
-  return opened;
-}
 
 /** The pane that runs the session whose ID starts with `typed`. A server an earlier ADE started for an agent still gives the session's whole key. */
 function runs(typed: string | SessionKey) {

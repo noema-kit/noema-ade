@@ -1,6 +1,8 @@
 //! One running ADE: the map, the shell panes, the routines it runs and the
 //! machine's activity, shared by every window and connection.
 
+mod door;
+mod phone;
 mod routines;
 
 use std::{
@@ -9,7 +11,7 @@ use std::{
     path::Path,
     sync::{Arc, Weak},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, bail, ensure};
@@ -20,11 +22,13 @@ use crate::{
     agent::{self, Agent, Homes, claude},
     chat,
     control::{self, Answer, Call, Desk, Waiting},
+    door::Offer,
     files::{self, Written},
     host,
     map::{self, Map, Snapshot},
     model::{Session, SessionKey, folder},
     pane::{self, Attached, Kind, PaneId, Panes, login_environment},
+    phone::Standing,
     search::{Hit, Query, Texts},
     store,
     system::monitor::{self, Monitor, Sample},
@@ -52,6 +56,9 @@ pub struct Ade {
     written: Mutex<Written>,
     /// The panes that run an agent as a chat, each with its driver.
     chats: Mutex<HashMap<PaneId, Box<dyn chat::Driver>>>,
+    /// What each of those chats told in its turn under way, for the readers
+    /// besides the window's page.
+    feeds: Mutex<HashMap<PaneId, Arc<chat::Feed>>>,
     /// The program each chat on this machine runs its agent as, which is let
     /// go at rest once a newer build of that program is installed.
     programs: Mutex<HashMap<PaneId, String>>,
@@ -69,6 +76,11 @@ pub struct Ade {
     looking: Mutex<()>,
     /// The calls other programs made, waiting for the page.
     desk: Desk,
+    /// How the sessions open in the window stand, as its page last told,
+    /// and when it did.
+    standing: Mutex<Option<(Instant, Vec<Standing>)>>,
+    /// The code to pair a phone with, while Settings shows one.
+    offer: Mutex<Option<Offer>>,
 }
 
 impl Ade {
@@ -96,6 +108,7 @@ impl Ade {
             watched: Mutex::default(),
             written: Mutex::default(),
             chats: Mutex::default(),
+            feeds: Mutex::default(),
             programs: Mutex::default(),
             running: Mutex::default(),
             joined: Mutex::default(),
@@ -104,6 +117,8 @@ impl Ade {
             following: Mutex::default(),
             looking: Mutex::default(),
             desk: Desk::default(),
+            standing: Mutex::default(),
+            offer: Mutex::default(),
         });
         // So Settings opens on figures at hand: the agents' records are read,
         // and the agents asked for their limits, while nobody is waiting.
@@ -149,6 +164,10 @@ impl Ade {
             control::Request::Take => self.desk.take(READ_WAIT),
             control::Request::Answer { id, answer } => {
                 self.desk.answer(id, answer);
+                Vec::new()
+            }
+            control::Request::Stand { board } => {
+                *self.standing.lock() = Some((Instant::now(), board));
                 Vec::new()
             }
         }
@@ -300,16 +319,21 @@ impl Ade {
                 let (line, told) =
                     self.driving(pane, |driver| Ok(driver.send(&text, &pictures)))?;
                 self.panes.write(pane, line.as_bytes())?;
+                self.feed(pane, &told);
                 reply.events = Some(told);
             }
             pane::Request::Set { pane, setting, value } => {
                 let (line, told) = self.driving(pane, |driver| driver.set(&setting, &value))?;
                 self.panes.write(pane, line.as_bytes())?;
+                self.feed(pane, &told);
                 reply.events = Some(told);
             }
             pane::Request::Answer { pane, ask, answer } => {
                 let (line, told) = self.driving(pane, |driver| driver.answer(&ask, answer))?;
                 self.panes.write(pane, line.as_bytes())?;
+                // The chat that answered drops the ask itself; every other reader is told to.
+                self.feed(pane, &[chat::Event::Settled { id: ask }]);
+                self.feed(pane, &told);
                 reply.events = Some(told);
             }
             pane::Request::Interrupt { pane } => self.tell(pane, |driver| Ok(driver.stop()))?,
@@ -381,6 +405,7 @@ impl Ade {
     /// Stops a pane's process and forgets the pane.
     fn close(&self, pane: PaneId) -> Result<()> {
         self.chats.lock().remove(&pane);
+        self.unfeed(pane);
         self.programs.lock().remove(&pane);
         self.running.lock().remove(&pane);
         self.panes.close(pane);
@@ -611,7 +636,12 @@ impl Ade {
         } else {
             self.programs.lock().insert(pane, launch.program);
         }
-        self.greet(pane, driver)
+        self.greet(pane, driver)?;
+        // What a keeper found again kept is told to the other readers too.
+        if let Some(events) = &reply.events {
+            self.feed(pane, events);
+        }
+        Ok(())
     }
 
     /// Starts a new session in a new pane, as [`pane::Request::Start`] asks.
@@ -700,7 +730,12 @@ impl Ade {
             (events, back, driver.started())
         };
         // What the agent told is taken already, so it goes back whatever follows.
-        reply.events = Some(self.overhear(pane, events, exited));
+        let told = self.overhear(pane, events, exited);
+        self.feed(pane, &told);
+        if exited {
+            self.unfeed(pane);
+        }
+        reply.events = Some(told);
         // An agent that has just ended takes no answer.
         if !back.is_empty() && !exited {
             let _ = self.panes.write(pane, back.as_bytes());
@@ -731,6 +766,7 @@ impl Ade {
     fn greet(&self, pane: PaneId, mut driver: Box<dyn chat::Driver>) -> Result<()> {
         let hello = driver.hello();
         self.chats.lock().insert(pane, driver);
+        self.feeds.lock().insert(pane, Arc::default());
         self.panes.write(pane, hello.as_bytes())
     }
 

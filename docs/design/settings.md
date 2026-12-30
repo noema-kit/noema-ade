@@ -10,6 +10,7 @@ Settings open with ⌘, or from the foot of the list, which shows your name and 
 | Terminal | Font, size and line height, with a preview |
 | Shortcuts | Every keyboard shortcut. Click a key, then press the new one. A key in use is refused, and Reset puts one back. |
 | Hosts | Every host, with where it is, whether it comes from your `ssh` config and whether a password is kept. Each row connects, tests, edits and deletes or hides, and its menu holds the rest. The page explains nothing at length: a label and a placeholder say what a field takes |
+| Phone | Whether paired phones may reach this ADE and at which address, the code that pairs one, and the phones paired, as [Phone](phone.md#pairing) tells |
 | Usage | Overview: each agent's plan limits. Analytics: the tokens the agents used on this machine |
 | About | Version, source and licence |
 

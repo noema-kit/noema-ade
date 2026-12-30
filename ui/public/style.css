@@ -921,7 +921,7 @@ body:not(.listed) .group.corner .strip { padding-left: calc(var(--chrome-left) +
    said on its own side; the agent's work between two replies folded to one
    quiet line; and the composer, the one raised thing, at the foot. A row out
    of sight is not laid out, so a long transcript costs what shows of it. */
-.pane .chat {
+:is(.pane, .phone) .chat {
   --measure: var(--chat-width, 880px);
   --gutter: 40px;
   /* Plates for what you said, wells for code, and the composer's lift, with hairline edges: in light the theme's own, the lift lighter than the page; in the dark mixed from its ink and ground. */
@@ -936,7 +936,7 @@ body:not(.listed) .group.corner .strip { padding-left: calc(var(--chrome-left) +
   flex-direction: column;
   min-height: 0;
 }
-:root[data-mode="dark"] .pane .chat {
+:root[data-mode="dark"] :is(.pane, .phone) .chat {
   --plate: color-mix(in srgb, var(--ink) 8%, var(--surface));
   --well: color-mix(in srgb, var(--ink) 3.5%, var(--surface));
   --edge: color-mix(in srgb, var(--ink) 10%, transparent);
@@ -2016,6 +2016,20 @@ body.foldered #side { animation: none; }
 .field.host .note.reached { color: var(--live); }
 .field.host .note.refused { color: var(--danger); }
 #hosts-none { margin: 8px 0; }
+/* Settings › Phone. The code to pair with stands on a white plate whatever the theme, as a phone's camera wants it. */
+[data-page="phone"] :is(select, input) { flex: none; width: 260px; height: 36px; margin: 0; border-radius: 8px; }
+.field.pairing { gap: 16px; }
+.field.pairing > div:first-child { margin-right: auto; }
+.field.pairing > button { flex: none; height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.field.pairing > button:hover:not(:disabled) { border-color: var(--accent-line); background: var(--raised); }
+.field.pairing > button:disabled { opacity: 0.4; }
+#phone-devices .field > div { flex: 1; min-width: 0; }
+#phone-devices .name { display: block; width: 100%; height: 26px; margin: 0 0 0 -7px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-weight: 500; text-overflow: ellipsis; }
+#phone-devices .name:hover { border-color: var(--line); }
+#phone-devices .name:focus { border-color: var(--accent-line); outline: none; background: var(--surface); }
+#phone-code { flex: none; width: 132px; height: 132px; padding: 4px; border-radius: 10px; background: #fff; }
+#phone-code svg { display: block; width: 100%; height: 100%; }
+#phone-trouble { margin: 12px 0 0; color: var(--danger); }
 .actions .plain { margin-left: auto; border-color: transparent; background: none; color: var(--muted); }
 .side-menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line); }
 .side-menu .item.danger { color: var(--danger); }

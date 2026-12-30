@@ -24,6 +24,9 @@ interface Parts {
   "host-port": HTMLInputElement;
   "host-folder": HTMLInputElement;
   "host-password": HTMLInputElement;
+  "phone-link": HTMLInputElement;
+  "phone-listen": HTMLSelectElement;
+  "phone-offer": HTMLButtonElement;
   "routine-name": HTMLInputElement;
   "routine-folder": HTMLInputElement;
   "routine-minute": HTMLInputElement;

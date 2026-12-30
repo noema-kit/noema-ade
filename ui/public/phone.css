@@ -1,0 +1,68 @@
+/* The page a paired phone is given: one column, as tall as the screen leaves
+   above the keyboard. It follows `style.css`, whose chat it shows as it is,
+   and a theme follows it, so the colours are the window's own. */
+
+body.phone { display: flex; flex-direction: column; height: var(--tall, 100dvh); background: var(--surface); -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+#phone { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+#phone > section { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+
+/* The bar over each view: what shows, and from a chat the way back. */
+.phone .bar { display: flex; flex: none; align-items: center; gap: 8px; height: 48px; padding: 0 16px; }
+.phone .bar h1 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 17px; font-weight: 600; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
+.phone .talk .bar { padding: 0 16px 0 6px; }
+.phone .talk .bar h1 { font-size: 15px; }
+.phone .back { display: grid; flex: none; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); }
+.phone .back:active { background: var(--field); }
+.phone .back svg { width: 18px; height: 18px; }
+
+/* The sessions: those that call for the person first, each part under its name. */
+.phone .list { flex: 1; min-height: 0; padding: 0 8px calc(16px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+.phone .band { margin: 0; padding: 14px 8px 4px; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 16px; }
+.phone .list .row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 8px 8px calc(8px + var(--depth, 0) * 22px); border: 0; border-radius: 10px; background: none; text-align: left; }
+.phone .list .row:active { background: var(--field); }
+.phone .list .row svg.agent { flex: none; width: 18px; height: 18px; }
+.phone .list .row .text { flex: 1; min-width: 0; }
+.phone .list .row .title, .phone .list .row .more { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone .list .row .title { font-size: 15px; line-height: 21px; }
+.phone .list .row .more { color: var(--muted); font-size: 12.5px; line-height: 17px; }
+.phone .list .row .dot { width: 9px; height: 9px; margin-right: 4px; }
+/* A domain is a folder of its subdomains and its own sessions, each a step in under it. */
+.phone .list .row.domain { min-height: 44px; gap: 10px; }
+.phone .list .row.domain > svg { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.phone .list .row.domain .title { flex: 1; min-width: 0; font-weight: 500; }
+.phone .list .row.domain .count { margin-right: 4px; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.phone .list .row.domain.empty .title { color: var(--muted); font-weight: 400; }
+.phone .list .row.rest { min-height: 40px; color: var(--muted); font-size: 13px; }
+.phone .bar .add { display: grid; flex: none; place-items: center; width: 40px; height: 40px; margin-right: -8px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); }
+.phone .bar .add:active { background: var(--field); }
+.phone .bar .add svg { width: 18px; height: 18px; }
+
+/* New session: what the window's own form asks, one under the other. Fields are 16 px, as what is typed in a chat is. */
+.phone .starting .bar { padding: 0 16px 0 6px; }
+.phone .starting .form { display: flex; flex-direction: column; gap: 12px; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); overflow-y: auto; }
+.phone .starting .segmented { display: flex; }
+.phone .starting .segmented button { flex: 1; height: 36px; padding: 0; }
+.phone .starting select, .phone .starting input, .phone .starting textarea { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; font-size: 16px; }
+.phone .starting textarea { height: auto; padding: 10px 12px; resize: none; line-height: 22px; outline: none; -webkit-user-select: text; user-select: text; }
+.phone .starting textarea:focus { border-color: var(--accent); }
+.phone .starting .begin { height: 44px; border: 1px solid var(--primary-line); border-radius: 10px; background: var(--primary-fill); color: var(--primary-ink); font-size: 15px; font-weight: 600; }
+.phone .starting .begin:disabled { opacity: 0.4; }
+.phone .notice { flex: none; margin: 0 16px 4px; padding: 10px 12px; border-radius: 10px; background: var(--field); color: var(--muted); font-size: 13px; }
+.phone .sessions.unpaired { display: none; }
+
+/* Pairing, where the Mac does not know this phone. */
+.phone .pair { justify-content: center; gap: 8px; padding: 0 28px; text-align: center; }
+.phone .pair h1 { margin: 0; font-size: 19px; font-weight: 600; }
+.phone .pair p { margin: 0; color: var(--muted); font-size: 14px; line-height: 20px; }
+
+/* A session as a chat: the window's chat in the column, with narrower margins.
+   What is typed is 16 px, under which a phone's browser zooms the page to it. */
+.phone .talk .chat { --gutter: 14px; }
+.phone .talk .chat .column { padding-top: 8px; }
+.phone .talk .chat .you { max-width: 88%; }
+.phone .talk .chat .composer textarea { font-size: 16px; }
+.phone .talk .chat .foot { padding-bottom: env(safe-area-inset-bottom); }
+.phone .talk .bar .dot { width: 9px; height: 9px; }
+
+/* A word to the person, over whatever shows. */
+.phone .word { position: absolute; right: 16px; bottom: calc(88px + env(safe-area-inset-bottom)); left: 16px; margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--tip); color: var(--tip-ink); font-size: 13px; line-height: 18px; text-align: center; }

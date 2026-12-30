@@ -20,6 +20,7 @@ libproc.workspace = true
 ttf-parser.workspace = true
 parking_lot.workspace = true
 portable-pty.workspace = true
+qrcode.workspace = true
 rusqlite.workspace = true
 zstd.workspace = true
 serde.workspace = true

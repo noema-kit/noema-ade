@@ -62,6 +62,7 @@ Noema ADE puts the session at the centre. It adds one idea, **domains**, to sort
 | **Source Control** | Stage, discard and commit · switch branch or add a worktree · the history as a graph |
 | **Scheduled** | Prompts on a schedule, said in words or as `cron` · each run a new chat in its domain · a missed time runs once ADE is back |
 | **Hosts** | Your `ssh` config · one shared connection · Keychain passwords · Claude Code chats and the monitor on a host |
+| **Phone** | A page the app serves to a paired phone: the sessions by domain, one as a chat to tell, answer or stop, and a new one · paired by a code to scan |
 | **Search** | Session titles and everything said, files and text, in one list |
 | **Monitor and usage** | Processors, memory, disks and network, per pane · plan limits · tokens by day, model and session |
 | **Agent tools** | An MCP server and `noema-ade` commands in every chat: show a file, the changes or a page, run dev servers, read, start and message other panes and sessions |

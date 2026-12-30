@@ -13,11 +13,16 @@ use std::{
 
 use anyhow::Result;
 use clap::Parser;
-use noema_ade_cli::{Cli, testing};
+use noema_ade_cli::{
+    Cli, Files,
+    door::{self, Door, Keeps},
+    testing,
+};
 use noema_ade_core::{
     Ade, Snapshot,
     chat::{Reply as ChatReply, Request as ChatRequest},
     control::{Request as ControlRequest, Waiting},
+    door::{Request as DoorRequest, State as DoorState, Wanted},
     files::{self, Reply as FilesReply, Request as FilesRequest, Target},
     host::{Reply as HostReply, Request as HostRequest},
     map::Request as MapRequest,
@@ -157,6 +162,46 @@ async fn monitor(ade: State<'_, Arc<Ade>>, request: MonitorRequest) -> Result<Sa
     waiting(&ade, move |ade| ade.monitor(&request)).await
 }
 
+/// The door paired phones come in by, while Settings has it open, with where
+/// it listens.
+#[derive(Default)]
+struct Doors(Mutex<Option<(Wanted, Door)>>);
+
+/// What Settings asks of the door paired phones come in by. The door then
+/// stands as Settings left it, and the answer says why where it could not.
+#[tauri::command]
+async fn door(
+    app: AppHandle,
+    ade: State<'_, Arc<Ade>>,
+    request: DoorRequest,
+) -> Result<DoorState, String> {
+    let mut state = waiting(&ade, move |ade| ade.door(request)).await?;
+    state.trouble = stand_door(&app, &ade).err().map(|error| format!("{error:#}"));
+    Ok(state)
+}
+
+/// Opens the door where Settings says, with the phone's page as the window
+/// carries it, or shuts it. One that stands so already is left as it is.
+fn stand_door(app: &AppHandle, ade: &Arc<Ade>) -> Result<()> {
+    let wanted = ade.door_wanted()?;
+    let doors = app.state::<Doors>();
+    let mut open = doors.0.lock();
+    if open.as_ref().map(|(at, _)| at) == wanted.as_ref() {
+        return Ok(());
+    }
+    // The door that stood is shut first, so the next may take its port.
+    *open = None;
+    if let Some(wanted) = wanted {
+        let carried = app.asset_resolver();
+        let files = Files::Carried(Arc::new(move |name| {
+            carried.get(name.to_owned()).map(|asset| asset.bytes)
+        }));
+        let door = door::open(Arc::clone(ade) as Arc<dyn Keeps>, files, &wanted)?;
+        *open = Some((wanted, door));
+    }
+    Ok(())
+}
+
 /// Runs `work` on the runtime's threads for blocking work.
 async fn waiting<T: Send + 'static>(
     ade: &Arc<Ade>,
@@ -242,6 +287,7 @@ fn main() -> Result<()> {
         })
         .manage(ade)
         .manage(Opened::default())
+        .manage(Doors::default())
         .on_page_load(move |webview, payload| {
             if payload.event() == PageLoadEvent::Finished {
                 tell_full_screen(webview.app_handle(), webview.label());
@@ -254,9 +300,13 @@ fn main() -> Result<()> {
         })
         .invoke_handler(tauri::generate_handler![
             map, pane, chat, control, usage, limits, search, monitor, hosts, files, opened, fonts,
-            schedule, notify, tested
+            schedule, notify, tested, door
         ])
         .build(tauri::generate_context!())?;
+    // Without the door the window still works, so one that cannot open is only told of.
+    if let Err(error) = stand_door(app.handle(), &app.state::<Arc<Ade>>()) {
+        eprintln!("{error:#}");
+    }
     app.run(|app, event| match event {
         // The Finder's Open With hands the window `file://` addresses, and
         // `noema-ade open` and links elsewhere hand it ADE's own.

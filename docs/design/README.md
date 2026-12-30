@@ -11,6 +11,7 @@ Noema ADE is an agentic development environment for the age of agents, built aro
 | [Chat](chat.md) | A session as a chat: typing, asks, rows, forks and following |
 | [Routines](routines.md) | Prompts given to an agent on a schedule, each run a new session |
 | [Hosts](hosts.md) | Machines reached over SSH |
+| [Phone](phone.md) | A paired phone's page: the sessions, one as a chat, and a new one |
 | [Monitor](monitor.md) | What the machine or a host is doing, and what panes cost |
 | [Settings](settings.md) | Settings' pages, Profile, Usage and themes |
 
@@ -45,3 +46,4 @@ Noema ADE is an agentic development environment for the age of agents, built aro
 - Links between sessions: fork, reference and handoff
 - On hosts: Codex and Antigravity sessions, files and changes, and programs that outlive a dropped connection
 - Holding what was typed for a chat's next turn while ADE is closed
+- On a phone: pictures, notices of a session that waits, and the Mac's theme

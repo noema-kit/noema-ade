@@ -46,12 +46,12 @@ export interface ChatLent {
   answer(ask: string, answer: ChatAnswer): void;
   /** Asks the agent to change one of the settings it told of. */
   set(name: string, value: string): void;
-  /** Ends the session's program in its terminal, so the chat can run it. */
-  take(): void;
+  /** Ends the session's program in its terminal, so the chat can run it, where the chat has a terminal beside it. */
+  take?(): void;
   /** Tries again to run a session another app ran: another ADE, or the Codex app. */
-  retry(): void;
-  /** Turns the tab to the session's terminal. */
-  terminal(): void;
+  retry?(): void;
+  /** Turns the tab to the session's terminal, where it has one. */
+  terminal?(): void;
   /** Ends the session and gives its tab back to the shell it was typed in, for one typed there. */
   quit?(): void;
   /** Every file's name under the session's folder, from there, where its files are this Mac's. */
@@ -65,8 +65,8 @@ export interface ChatLent {
   tell(message: string): void;
   /** Everything a sub-agent the session ran keeps in its own record. */
   subagent(id: string): Promise<ChatReply>;
-  /** Stops work the agent runs in the background. */
-  halt(job: string): void;
+  /** Stops work the agent runs in the background, where the chat can. */
+  halt?(job: string): void;
   /**
    * What the record holds of the rows the agent tells as it runs: the same
    * rows under the same IDs, read while it runs too; or its own, read only
@@ -77,8 +77,14 @@ export interface ChatLent {
   fork?(row: string, text: string, settings: Record<string, string>): void;
   /** Puts the files the agent changed back as they were before the row `row`, where the agent can. */
   restore?(row: string): void;
-  /** Runs a shell block's commands in a shell beside the chat. */
-  run(code: string): void;
+  /** Runs a shell block's commands in a shell beside the chat, where there is one. */
+  run?(code: string): void;
+  /**
+   * Whether what is typed goes at once, though the agent works: another chat
+   * acts for this one, as the window's for a phone's, and holds what waits for
+   * a turn's end.
+   */
+  direct?: boolean;
 }
 
 export interface Chat {
@@ -98,6 +104,10 @@ export interface Chat {
   hold(): () => void;
   /** Sends `text` to the agent, once it is free. Answers whether it went now. */
   say(text: string): boolean;
+  /** Answers what the agent asks under `ask`, as the card's own buttons do. Answers whether it was still asked. */
+  answer(ask: string, given: ChatAnswer): boolean;
+  /** Stops the agent's turn, as the composer's button does. */
+  stop(): void;
   /** What the person and the agent said in it, in order. */
   spoken(): { by: "you" | "agent"; text: string }[];
   /** Starts its agent again once in sight, with what the person chose in it, as the agent ended at rest for a newer build of itself. */
@@ -1493,7 +1503,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     // What is typed while the agent asks leave goes with a refusal.
     const message = ask ? null : composer.take();
     if (!message) return;
-    if (working && !now) queue.push(message);
+    if (working && !now && !lent.direct) queue.push(message);
     else return send(message);
     drawFoot();
   }
@@ -1689,9 +1699,9 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       const begun = since.get(one.id) ?? Date.now();
       const time = el("span", { className: "since", textContent: lasted(Date.now() - begun) });
       time.dataset.since = `${begun}`;
-      return job(one, time, button("", lent.icon("stop"), "Stop", () => lent.halt(one.id)));
+      return job(one, time, lent.halt ? button("", lent.icon("stop"), "Stop", () => lent.halt!(one.id)) : null);
     });
-    const all = jobs.length > 1 ? button("all", "Stop all", "Stop all the background work", () => jobs.forEach((one) => lent.halt(one.id))) : null;
+    const all = jobs.length > 1 && lent.halt ? button("all", "Stop all", "Stop all the background work", () => jobs.forEach((one) => lent.halt!(one.id))) : null;
     const head = el("div", { className: "head" }, el("span", { textContent: `Running ${jobs.length}` }), all);
     const done = finished.length
       ? el("details", { className: "finished" }, el("summary", { textContent: `Finished ${finished.length}` }), ...finished.map((one) => job(one, el("span", { className: "since", textContent: lasted(one.took) }), null)))
@@ -1776,8 +1786,8 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       { className: "handed" },
       lent.icon("shell"),
       el("span", { className: "what", textContent: "Running in its terminal" }),
-      button("show", "Show terminal", "Turn to the terminal", () => lent.terminal()),
-      button("take", "Continue here", "End it in the terminal, and go on in the chat", () => lent.take()),
+      lent.terminal ? button("show", "Show terminal", "Turn to the terminal", () => lent.terminal!()) : null,
+      lent.take ? button("take", "Continue here", "End it in the terminal, and go on in the chat", () => lent.take!()) : null,
     ),
     // While another app runs the session, as Codex's own app says: close it there, try again, or branch off.
     el(
@@ -1785,11 +1795,13 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       { className: "handed elsewhere" },
       lent.icon("lock"),
       el("span", { className: "what" }, el("strong", { textContent: "Open in another app" }), el("span", { textContent: "Close it there to continue here." })),
-      button("retry", "Retry", "Try again to continue here", () => {
-        elsewhere = false;
-        drawFoot();
-        lent.retry();
-      }),
+      lent.retry
+        ? button("retry", "Retry", "Try again to continue here", () => {
+            elsewhere = false;
+            drawFoot();
+            lent.retry!();
+          })
+        : null,
       lent.fork ? button("branch", "Branch chat", "Start a new chat from this conversation", () => lent.fork?.("", "", composer.values())) : null,
     ),
   );
@@ -1928,6 +1940,12 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     },
     draft: () => composer.text(),
     drop: (paths) => void (held || composer.drop(paths)),
+    answer(id, given) {
+      const ask = asks.find((ask) => ask.id === id);
+      if (ask) answer(ask, given);
+      return Boolean(ask);
+    },
+    stop,
     say(text) {
       const now = !working;
       if (now) send({ text, pictures: [] });

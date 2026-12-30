@@ -241,6 +241,37 @@ pub struct Profile {
     pub avatar: Option<String>,
 }
 
+/// Phone access, as Settings keeps it: whether the door is open, where it
+/// listens, and the phones that may pass.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Phone {
+    pub on: bool,
+    /// The address the door listens on: one of this machine's own, or
+    /// 127.0.0.1 where a proxy stands in front.
+    pub listen: String,
+    /// The port it listens on, or 0 for the usual one.
+    pub port: u16,
+    /// The address phones are given where it is not the one listened on, as
+    /// a proxy in front serves it: `https://name`.
+    pub link: Option<String>,
+    pub devices: Vec<Device>,
+}
+
+/// A phone the person paired.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Device {
+    pub id: u32,
+    pub name: String,
+    /// What the phone shows to pass, kept as written: the store is the
+    /// person's own file, as the keepers' sockets beside it are.
+    pub token: String,
+    /// When it was paired, in Unix seconds.
+    pub paired: i64,
+    /// When it last asked anything, to within the hour.
+    pub seen: i64,
+}
+
 /// The largest picture kept, in bytes of its `data:` URL.
 const AVATAR_LIMIT: usize = 400_000;
 
@@ -430,6 +461,16 @@ impl Store {
 
     pub fn set_profile(&self, profile: Profile) -> Result<()> {
         self.set_json("profile", &profile.checked()?)
+    }
+
+    /// Phone access. What an older or newer ADE wrote and this one cannot
+    /// read is none, with no phone paired.
+    pub fn phone(&self) -> Result<Phone> {
+        self.json("phone")
+    }
+
+    pub fn set_phone(&self, phone: &Phone) -> Result<()> {
+        self.set_json("phone", phone)
     }
 
     /// The setting `name` as JSON, or the default when it is unset or this

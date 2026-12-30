@@ -14,6 +14,8 @@
 //! | [`routine`] | Prompts given to an agent on a schedule, and how each run went |
 //! | [`chat`] | A session as a chat: the events an agent's records and frames are read into |
 //! | [`control`] | What other programs ask of a running ADE: `noema-ade` commands and an agent's tools |
+//! | [`phone`] | What a phone asks of a running ADE: the sessions, a chat as it runs, and what to tell it |
+//! | [`door`] | The door paired phones come in by: where it listens, which phones pass, and pairing one |
 //! | [`usage`] | The tokens the agents used, and how much of each plan |
 //! | [`search`] | Sessions found by what was said in them |
 //! | [`pane`] | Shell panes on pseudoterminals, each held by a keeper |
@@ -25,11 +27,13 @@ pub mod ade;
 pub mod agent;
 pub mod chat;
 pub mod control;
+pub mod door;
 pub mod files;
 pub mod host;
 pub mod map;
 pub mod model;
 pub mod pane;
+pub mod phone;
 pub mod routine;
 pub mod search;
 pub mod store;

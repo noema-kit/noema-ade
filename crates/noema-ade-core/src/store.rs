@@ -9,7 +9,8 @@ mod schema;
 mod settings;
 
 pub use self::settings::{
-    Appearance, Direction, KeptSession, Layout, Mode, OpenPane, OpenPanes, Profile, Shortcuts,
+    Appearance, Device, Direction, KeptSession, Layout, Mode, OpenPane, OpenPanes, Phone, Profile,
+    Shortcuts,
 };
 
 use std::{

@@ -8,6 +8,7 @@
   - [Chat](design/chat.md): a session as a chat
   - [Routines](design/routines.md): prompts on a schedule
   - [Hosts](design/hosts.md): machines over SSH
+  - [Phone](design/phone.md): a paired phone's page
   - [Monitor](design/monitor.md): the machine and the panes
   - [Settings](design/settings.md): Settings, Profile, Usage and themes
 - [Architecture](architecture/README.md): how it is built. Crates, core modules, interface files, requests and the local server.
@@ -20,6 +21,7 @@
   - [Driving](architecture/driving.md): speaking to the agents a chat runs
   - [Routines](architecture/routines.md): records, the look each minute and following a run
   - [Hosts](architecture/hosts.md): `ssh`, passwords, sessions and readings
+  - [Phone](architecture/phone.md): the door, pairing, a chat's feed and what the window does
   - [Files](architecture/files.md): the `files` route, Git, viewers, Web, the editor and Markdown
   - [Usage](architecture/usage.md): tokens and plan limits
   - [Search](architecture/search.md): what was said

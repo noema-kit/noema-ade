@@ -43,6 +43,8 @@ function kept(): Plugin {
 export default defineConfig({
   plugins: [kept()],
   build: {
+    // The window's page, and the one a paired phone is given.
+    rolldownOptions: { input: ["index.html", "phone.html"] },
     target: "esnext", // The page runs as written, in the system's WebKit or a current browser.
     modulePreload: { polyfill: false },
     // xterm.js is most of one chunk, and Mermaid's layout engine another that loads with a diagram; both come from the app itself.

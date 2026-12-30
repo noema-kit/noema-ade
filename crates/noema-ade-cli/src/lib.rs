@@ -20,6 +20,7 @@ use noema_ade_core::{Ade, Map, control, files::Target};
 
 pub use self::cli::{Cli, Command, DomainCommand, RoutineCommand};
 use self::commands::{domains, mcp, monitor, routines, serve, sessions, usage};
+pub use self::commands::{door, serve::Files};
 
 /// Carries out one command against the store at `store`, or the per-user one.
 /// A tool prints what it answers, as JSON where `json` asks.

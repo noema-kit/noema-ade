@@ -533,6 +533,23 @@ export interface ChatReply {
   picture?: Picture;
 }
 
+/** The door paired phones come in by, as Settings shows it. */
+export interface Door {
+  on: boolean;
+  /** The address it listens on: one of this Mac's, or 127.0.0.1 behind a proxy. */
+  listen: string;
+  port: number;
+  /** The address phones are given, where a proxy in front serves another. */
+  link: string | null;
+  devices: { id: number; name: string; paired: number; seen: number }[];
+  /** This Mac's own addresses, each with what it is on. */
+  addresses: { address: string; name: string }[];
+  /** The code to pair with, while one is good: its link, the link as a QR picture in SVG, and until when, in Unix seconds. */
+  offer: { link: string; picture: string; until: number } | null;
+  /** Why the door could not open, where it could not. */
+  trouble: string | null;
+}
+
 /** A file or folder another program asked the window to show. */
 export interface Target {
   path: string;

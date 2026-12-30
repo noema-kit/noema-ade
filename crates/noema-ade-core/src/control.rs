@@ -38,7 +38,7 @@ use parking_lot::{Condvar, Mutex};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Ade, store};
+use crate::{Ade, phone::Standing, store};
 
 /// The variable naming the pane a program runs in, by its keeper's name.
 pub const PANE: &str = "NOEMA_ADE_PANE";
@@ -122,6 +122,10 @@ pub struct Call {
     pub tool: String,
     #[serde(default)]
     pub args: Value,
+    /// Whether a paired phone makes it, through [`Ade::phone`]. No call read
+    /// from the socket says so, so no program in a pane can pass for one.
+    #[serde(default, skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
+    pub phone: bool,
 }
 
 /// What a call is answered with: what the tool gives, or why it could not.
@@ -152,6 +156,9 @@ pub enum Request {
         #[serde(flatten)]
         answer: Answer,
     },
+    /// Tells how the sessions open in the window stand, for a phone to read:
+    /// whenever that changes, and every few seconds while it does not.
+    Stand { board: Vec<Standing> },
 }
 
 /// The calls waiting for the page, and those it took, until it answers.
@@ -429,7 +436,12 @@ mod tests {
     use super::*;
 
     fn show() -> Call {
-        Call { pane: Some("p".into()), tool: "show".into(), args: json!({ "path": "a.rs" }) }
+        Call {
+            pane: Some("p".into()),
+            tool: "show".into(),
+            args: json!({ "path": "a.rs" }),
+            phone: false,
+        }
     }
 
     #[test]

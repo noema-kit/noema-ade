@@ -3,7 +3,9 @@
 
 import { drawHosts, openConnect } from "../settings/hosts";
 import { openSettings } from "../settings/settings";
+import { ago } from "../shared/ago";
 import { $, button, type Child, el, fillRows, indent, keep, type Row, targetOf, type Wanted } from "../shared/dom";
+import { nest } from "../shared/domains";
 import { display, keyOf as keyOn } from "../shared/keys";
 import type { Domain, DomainId, Session } from "../shared/types";
 import { menu, menuItem, menuRule } from "../shared/menu";
@@ -12,13 +14,13 @@ import { addDomain, openNamer } from "./domains";
 import { agentMark, icon } from "./icons";
 import { tick } from "./moods";
 import { openSession, openShell, showPane, stopPane } from "./panes";
-import { ago, clicks, rename, typingIn } from "./rows";
+import { clicks, rename, typingIn } from "./rows";
 import { hitOf, matches, saidLine, seek } from "./search";
 import { drawRoutines } from "./routines";
 import { paneName, readable, renamer, sessionMenu, unassign } from "./sessions";
 import { run } from "./snapshot";
 import { openHere } from "./starter";
-import { domainById, keyOf, map, type Pane, panes, type Part, PARTS, sessionByKey, shown, state } from "./state";
+import { keyOf, map, type Pane, panes, type Part, PARTS, sessionByKey, shown, state } from "./state";
 import { focus, freeLeft, freeRight, show } from "./views";
 
 /** What a row shows of a session, or of a shell, which has only a title and a folder. */
@@ -82,21 +84,7 @@ const sessionRow = (session: Listed, pane: Pane | undefined, depth: number, doma
 ];
 
 /** How the domains nest, and each one's own sessions, most recent first. */
-function treeOf() {
-  const { domains, links, sessions } = state.snapshot;
-  const byName = (a: Domain, b: Domain) => a.name.localeCompare(b.name);
-  const kids = new Map<DomainId, Domain[]>(domains.map((domain) => [domain.id, []]));
-  const below = new Set<DomainId>();
-  for (const [parent, child] of links) {
-    kids.get(parent)?.push(domainById(child)!);
-    below.add(child);
-  }
-  for (const list of kids.values()) list.sort(byName);
-  const own = new Map<DomainId, Session[]>(domains.map((domain) => [domain.id, []]));
-  for (const session of sessions) for (const id of session.domains) own.get(id)?.push(session);
-  for (const list of own.values()) list.sort((a, b) => b.updated - a.updated);
-  return { roots: domains.filter((domain) => !below.has(domain.id)).sort(byName), kids, own };
-}
+const treeOf = () => nest(state.snapshot.domains, state.snapshot.links, state.snapshot.sessions);
 
 /** The path of every domain that holds something to unfold. */
 function foldable({ roots, kids, own } = treeOf()) {

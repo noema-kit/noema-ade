@@ -38,6 +38,7 @@ fontdb = "0.24"
 libproc = "0.15"
 parking_lot = "0.12"
 portable-pty = "0.9"
+qrcode = { version = "0.15", default-features = false, features = ["std", "svg"] }
 rusqlite = { version = "0.39", features = ["bundled"] }
 zstd = { version = "0.13", default-features = false }
 serde = { version = "1", features = ["derive"] }

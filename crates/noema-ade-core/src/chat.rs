@@ -17,6 +17,7 @@
 
 mod decode;
 mod event;
+mod feed;
 mod record;
 
 use std::path::{Path, PathBuf};
@@ -31,6 +32,7 @@ pub(crate) use self::{
         Said, answers, asked, clipped, diff, effort_label, line, lines, millis, now, own, planned,
         question, request_id, whole_lines, word,
     },
+    feed::Feed,
     record::compressed,
 };
 pub use self::{
@@ -39,6 +41,7 @@ pub use self::{
         Item, Job, Loaded, Loads, Noted, Offer, Part, Question, Row, Setting, State, Step, Task,
         Turn,
     },
+    feed::Heard,
     record::{Stretches, fork_point, picture, read, read_in},
 };
 use crate::{agent::Launch, model::SessionKey};

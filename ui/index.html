@@ -418,6 +418,9 @@
         <button type="button" data-page="hosts">
           <svg viewBox="0 0 16 16"><rect x="2" y="2.8" width="12" height="4.4" rx="1.4"/><rect x="2" y="8.8" width="12" height="4.4" rx="1.4"/><path d="M4.6 5h.1M4.6 11h.1"/></svg>Hosts
         </button>
+        <button type="button" data-page="phone">
+          <svg viewBox="0 0 16 16"><rect x="4.5" y="1.8" width="7" height="12.4" rx="1.8"/><path d="M7.2 11.8h1.6"/></svg>Phone
+        </button>
         <button type="button" data-page="usage">
           <svg viewBox="0 0 16 16"><path d="M2.5 13.5h11M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Usage
         </button>
@@ -609,6 +612,31 @@
               <button id="host-cancel" type="button">Cancel</button>
             </div>
           </fieldset>
+        </section>
+
+        <section data-page="phone" aria-label="Phone" hidden>
+          <div class="field">
+            <div><h4>Phone access</h4><p class="note">Paired phones follow sessions and answer them.</p></div>
+            <div id="phone-on" class="segmented" role="group" aria-label="Phone access">
+              <button type="button" data-value="on">On</button>
+              <button type="button" data-value="off">Off</button>
+            </div>
+          </div>
+          <div class="field">
+            <div><h4>Reach it at</h4><p id="phone-address" class="note"></p></div>
+            <select id="phone-listen" aria-label="Reach it at"></select>
+          </div>
+          <div id="phone-proxy" class="field" hidden>
+            <div><h4>Link</h4><p class="note">As the proxy in front serves it.</p></div>
+            <input id="phone-link" placeholder="https://mac.example.ts.net" aria-label="Link" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field pairing">
+            <div><h4>Pair a phone</h4><p id="phone-offer-note" class="note"></p></div>
+            <div id="phone-code" hidden></div>
+            <button id="phone-offer" type="button"></button>
+          </div>
+          <ul id="phone-devices" class="hosts"></ul>
+          <p id="phone-trouble" class="note" hidden></p>
         </section>
 
         <section data-page="about" aria-label="About">

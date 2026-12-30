@@ -3,7 +3,8 @@
 import { $, el, fillRows, type Wanted } from "../shared/dom";
 import type { DomainId } from "../shared/types";
 import { agentChoice, agentMark, agentName } from "./icons";
-import { ago, chips, shownOf } from "./rows";
+import { ago } from "../shared/ago";
+import { chips, shownOf } from "./rows";
 import { beginSearch, hitOf, matches, saidLine, seek } from "./search";
 import { run } from "./snapshot";
 import { domainById, keyOf, refOf, sessionByKey, state } from "./state";

@@ -73,6 +73,14 @@ const runIn = (session: Session) =>
     .flatMap((routine) => routine.runs ?? [])
     .find((run) => run.keeper && run.session && keyOf(run.session) === keyOf(session) && ["running", "asks"].includes(run.outcome));
 
+/** Opens what `open` opens, then brings back the pane the person looked at: a tab an agent or a phone opens is theirs to turn to. */
+export async function behind<Opened>(open: () => Promise<Opened>) {
+  const front = state.active;
+  const opened = await open();
+  if (front && panes.includes(front)) showPane(front);
+  return opened;
+}
+
 /**
  * Opens a session in a tab, or brings its tab forward. To `read`, or where
  * sessions open so, it shows as a chat, and a session not yet open then runs

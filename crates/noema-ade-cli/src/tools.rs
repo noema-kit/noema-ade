@@ -304,7 +304,7 @@ pub struct Awaited {
 /// store at `store`, and answers what it gives.
 pub fn answer(store: Option<&Path>, pane: Option<&str>, command: Command) -> Result<Value> {
     let window = |tool: &str, args: Value| {
-        let call = Call { pane: pane.map(Into::into), tool: tool.into(), args };
+        let call = Call { pane: pane.map(Into::into), tool: tool.into(), args, phone: false };
         control::call(&control::socket(store)?, &call)
     };
     match command {

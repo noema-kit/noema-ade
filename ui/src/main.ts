@@ -9,9 +9,10 @@ import { showChat } from "./app/chats";
 import { agentMark, AGENTS, icon, type ICONS } from "./app/icons";
 import { arrangeParts, foundSessions, hostPanes, partsFrom } from "./app/list";
 import { beginSearch } from "./app/search";
-import { ago } from "./app/rows";
+import { ago } from "./shared/ago";
 import { tick } from "./app/moods";
 import { answerCalls } from "./app/control";
+import { tellStanding } from "./app/phone";
 import { inside, slash } from "./shared/path";
 import { closePane, contextOf, openSession, openShell, runAway, serverIn, showPane } from "./app/panes";
 import { choose, paneCall, realPaths, revealOutside, send, showOutside, sourceOf, tauri } from "./app/requests";
@@ -25,6 +26,7 @@ import { toast } from "./app/toast";
 import { fit, pickList, setWidth, show, showList, toggleMap, toggleMonitor, ZOOMS, zoomTo } from "./app/views";
 import { restyleMonitor, setupMonitor, watchHost } from "./monitor/monitor";
 import { listedHosts, setupHosts } from "./settings/hosts";
+import { setupPhone } from "./settings/phone";
 import { setupProfile } from "./settings/profile";
 import { closeSettings, openSettings, setupSettings } from "./settings/settings";
 import { look, watch } from "./settings/theme";
@@ -138,6 +140,7 @@ setupSettings({
   },
 });
 setupProfile((profile) => run("set_profile", { profile }));
+setupPhone((command, args) => send("door", args ? { command, args } : { command }));
 setupUsage({
   usage: () => send("usage", {}),
   limits: (request) => send("limits", request),
@@ -272,6 +275,7 @@ if ((await run("snapshot")) && map.fresh) fit();
 reopen().then(findStrays);
 // What agents ask of the window, through `noema-ade` in their panes.
 answerCalls();
+tellStanding();
 // The chat and its Markdown load once the window has settled, so the first chat opens as fast as the next.
 setTimeout(() => import("./chat/chat").then(() => import("./markdown/markdown")).catch(() => {}), 2000);
 
