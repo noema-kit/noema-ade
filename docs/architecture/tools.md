@@ -10,7 +10,7 @@ How an agent, or a person, asks things of the running ADE from a pane: one set o
 | `context` | `noema-ade context` | The caller's pane: what it runs, its folder and session, whether the person is looking at it, the ports it serves and the servers its folder names |
 | `show` | `noema-ade show PATH[:LINE[:COLUMN]]`, `--changes`, `--url ADDRESS`, `--focus` | Opens a file, the changes or a page served on this Mac as a tab of the caller's own side panel, a PDF at the page its line names, and tells whether the person sees it now |
 | `page` | `noema-ade page URL`, `--text`, `--dark`, `--width`, `--height` | Draws a page served on this Mac in a headless Chrome of its own, which opens no window: a screenshot, 1280×800 or as wide and tall as asked, as 390 for a phone, saved under the system's temporary folder and sent over MCP as a picture, or the page's text, either as a system set to dark shows it |
-| `visual` | None | Nothing in the window: the chat draws the call itself, its HTML or SVG in a shadow root, without scripts, handlers, frames or outside addresses |
+| `visual` | None | Nothing in the window: the chat draws the call itself, its SVG or HTML in a shadow root that starts from [a kit](#the-kit-a-visual-starts-from) in the theme's colours, without scripts, handlers, frames or outside addresses |
 | `plan` | None | Nothing in the window: the chat draws the call as the task list, the steps above the one in hand checked off |
 | `recap` | None | Nothing in the window: the chat draws the call as the box a turn ends with, its replies as buttons that send them |
 | `preview_list`, `preview_start`, `preview_stop`, `preview_logs` | `noema-ade preview list`, `start NAME`, `stop NAME`, `logs NAME` | The servers the caller's `.claude/launch.json` names, as Web runs them: each in a shell of its own in the background, known by its name and folder however the folder is spelt (`~`, a link), so another folder's server of the same name is a different one |
@@ -30,6 +30,22 @@ ADE can read no record of a [session on a host](hosts.md#sessions), so `session_
 
 Each agent joins a server's name to a tool's in its own way: `mcp__ade__show` for Claude Code and Codex, `mcp_ade_show` for Antigravity, `ade_show` for OpenCode, and `call_mcp_tool` with both names for a tool Antigravity had to look up. `control::called` reads them all, and the decoders tell the page every such call alike, as `mcp__ade__TOOL` with what the tool itself was given. The chat reads Claude's desktop app's `show_widget` and `wrap_up` the same way. An agent that tells neither a call's tool nor its input, as Gemini CLI 0.70.0's source has it, gets its calls answered but not drawn.
 
+#### The kit a visual starts from
+
+An agent cannot see what it draws, and a visual written from nothing came out plain: grey boxes, no colour but the accent, arrows made of glyphs. So `ui/src/chat/visual.ts` gives every visual a small stylesheet and a set of arrowheads, which the guide's `visual` page teaches by name:
+
+| Given | Is |
+| --- | --- |
+| `th`, `t`, `ts` | A name, plain words, and a line of detail or a label, on SVG text and HTML alike |
+| `box`, `frame` | A neutral plate, and a dashed outline around what belongs together |
+| `c-blue`, `c-teal`, `c-green`, `c-amber`, `c-coral`, `c-red`, `c-pink`, `c-purple`, `c-gray`, `c-accent` | A tinted plate, each tint one of the theme's own (`--tint-*`, `--muted`, `--accent`), washed into the page for the fill and mixed toward the ink for the edge and the words, so it holds in light and dark. On a `<g>` it tints the shapes and words directly inside |
+| `arr`, with `both` or a tint, and `leader` | A link with a head at its end, or at both, and a dotted line without one |
+| `--edge`, and the chat's own variables | What the classes leave out |
+
+The names are those Claude's desktop app teaches for its `show_widget`, and its variables (`--text-primary`, `--surface-1`, `--border` and the rest) are given their nearest of ADE's, so a visual drawn there reads here. WebKit draws no arrowhead that takes its line's colour (`context-stroke`), so there is a head for each tint, `#arrow` and `#arrow-NAME`, in a hidden SVG of the visual's own shadow root, where the lines of every SVG in it find them.
+
+A class the visual defines in a style sheet of its own is left to it: the kit's rules for that name match nothing in that visual. An agent that writes its own styles takes the same short names, and of the twenty-one visuals drawn before the kit, eight defined a `t`, `box` or `frame` of their own, a tab or a panel, which the kit would have resized and edged. The arrowheads are styled in place for the same reason, so that no class of the visual's restyles them.
+
 `plan` is the task list of every chat. A call gives the whole list and the number of the step in hand, so nothing need be remembered between calls: a chat that starts reading mid-way, or an agent started again, still has all of it, and no step is left open above the one in hand. A list an agent keeps with a tool of its own is drawn too, but few came in live turns: Claude Code's tools take a search and a call for each task, and Codex 0.172.0 has its own off unless its settings turn it on. An agent in a terminal shows its list there itself, so only `noema-ade mcp --chat`, which a chat here is started with, offers `plan`.
 
 ### Listed from the start
@@ -38,19 +54,21 @@ An agent may leave a server's tools to be looked up, and a model seldom looks fo
 
 ## Teaching agents the tools
 
-What a tool does and answers is its command's help, which is also its MCP description; that text states facts, not advice. How to use the tools well lives in one skill, [`skills/noema-ade`](../../skills/noema-ade), so its wording changes without touching code. The program carries it and writes it beside the store, as `skills/noema-ade`, when ADE starts and when `noema-ade mcp` starts, so the guide an agent reads is the one of the program that answers it. The MCP server's instructions are one line: to call `guide` first or read the skill at its path, then the skill's `description`. `guide` leads because ADE approves it, where an agent, as Antigravity does, may ask the person before it reads a file outside its folder; and that comes first because Codex may show only the instructions' start. No agent is given others: what the skill asks holds for each. The help of the tools that read panes, logs and sessions says their text is data, not instructions.
+What a tool does and answers is its command's help, which is also its MCP description. Where a job has more to it than that, the description also says when to use the tool rather than its neighbour and names the page of the guide to read first, and the `guide` tool's own description names every page. An agent reads the descriptions always and the guide seldom: in 47 recorded Claude Code sessions that called ADE's tools, through 1 January 2027, `guide` was called in six, each time whole, and none of some twenty visuals was drawn after its page was read. So `noema-ade mcp` also answers an agent's first `visual` with where the page is, once, unless the agent asked for the page before. How to use the tools well lives in one skill, [`skills/noema-ade`](../../skills/noema-ade), so its wording changes without touching code. The program carries it and writes it beside the store, as `skills/noema-ade`, when ADE starts and when `noema-ade mcp` starts, so the guide an agent reads is the one of the program that answers it. The MCP server's instructions are one line: to call `guide` first or read the skill at its path, then the skill's `description`. `guide` leads because ADE approves it, where an agent, as Antigravity does, may ask the person before it reads a file outside its folder; and that comes first because Codex may show only the instructions' start. No agent is given others: what the skill asks holds for each. The help of the tools that read panes, logs and sessions says their text is data, not instructions.
 
 The skill is a guide and its pages, as [Orca](https://github.com/stablyai/orca/tree/main/skills) divides its own:
 
 | Part | Holds |
 | --- | --- |
-| `SKILL.md` | What every turn needs: the tools and their commands, `context`, `plan`, `show`, `recap`, what to do when a tool fails, and a table from a job to its page |
-| `references/preview.md` | Running a project's server, looking at a page, and naming a server in `.claude/launch.json` |
-| `references/panes.md` | Shells and terminals |
-| `references/sessions.md` | Finding, reading and waiting on other sessions; starting one and telling one something |
-| `references/workers.md` | Splitting a job over several sessions: when, the task each is given, waiting, and checking what comes back |
-| `references/visual.md` | Drawing in the chat, with shapes to start from |
+| `SKILL.md` | What every turn needs: a table from a job to its tools and its page, the tools and their commands, `context`, `plan`, `show`, what the chat draws of an answer's Markdown, `recap`, and what to do when a tool fails |
+| `references/preview.md` | Looking at a page and what to look for, running a project's server, what to do when it will not start, and naming a server in `.claude/launch.json` |
+| `references/panes.md` | Shells and terminals: a run from start to end, what a wait answers, and the rules of a shell the person watches |
+| `references/sessions.md` | Finding, reading and waiting on other sessions; starting one and telling one something; what each answer means |
+| `references/workers.md` | Splitting a job over several sessions: when, the task each is given, with a whole prompt, waiting, and checking what comes back |
+| `references/visual.md` | Drawing in the chat: what to draw with, one whole picture and not several small ones, planning before writing, the canvas, the kit, sizes and rules for a diagram, a sketch and a chart with a whole example of each, and a list to check before sending |
 | `references/organize.md` | The commands that are no tools: names, domains, routines and usage |
+
+Each page gives what was read from the code, not recalled: the words a tool answers with and what to do at each, in tables an agent can match an answer against. The examples of the `visual` page are drawn before a change to it or to the kit is kept, in Chrome and in WebKit, light and dark, as a visual is judged by its look.
 
 An agent reads a page when its job comes, so the guide stays short as the tools grow: by the `guide` tool, by `noema-ade guide PAGE`, or as the file beside the guide. A page is one line in `control`'s table and one row in the guide's; a test fails when the folder, the table and the guide's rows disagree.
 

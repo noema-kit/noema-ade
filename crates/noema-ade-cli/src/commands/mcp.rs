@@ -11,7 +11,10 @@ use std::{
     any::TypeId,
     io::{self, BufRead, Write},
     path::Path,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
 };
 
@@ -23,7 +26,7 @@ use serde_json::{Map, Value, json};
 use noema_ade_core::{control, files};
 
 use crate::{
-    Cli,
+    Cli, Command,
     tools::{self, TOOLS},
 };
 
@@ -49,6 +52,8 @@ type Out = Arc<Mutex<io::Stdout>>;
 pub fn run(store: Option<&Path>, pane: Option<&str>, chat: bool) -> Result<()> {
     let out: Out = Arc::new(Mutex::new(io::stdout()));
     let (store, pane) = (store.map(Path::to_path_buf), pane.map(str::to_owned));
+    // Whether the agent has been given the guide's page on drawing, or told of it.
+    let taught = Arc::new(AtomicBool::new(false));
     for line in io::stdin().lock().lines() {
         let line = line?;
         if line.trim().is_empty() {
@@ -67,8 +72,10 @@ pub fn run(store: Option<&Path>, pane: Option<&str>, chat: bool) -> Result<()> {
             "tools/list" => answer(&out, &id, &json!({ "tools": list(chat) })),
             "tools/call" => {
                 let (out, store, pane) = (Arc::clone(&out), store.clone(), pane.clone());
+                let taught = Arc::clone(&taught);
                 thread::spawn(move || {
-                    answer(&out, &id, &called(store.as_deref(), pane.as_deref(), chat, &params));
+                    let from = Caller { store: store.as_deref(), pane: pane.as_deref(), chat };
+                    answer(&out, &id, &called(&from, &taught, &params));
                 });
             }
             method => fail(&out, &id, -32601, &format!("No method `{method}`")),
@@ -211,9 +218,20 @@ fn property(arg: &clap::Arg) -> Value {
     property
 }
 
-/// Answers a call of a tool: what it gives, or why it could not.
-fn called(store: Option<&Path>, pane: Option<&str>, chat: bool, params: &Value) -> Value {
-    let result = run_tool(store, pane, chat, params);
+/// Where the calls come from: the store and the pane of the agent, and
+/// whether it runs as a chat.
+#[derive(Clone, Copy)]
+struct Caller<'a> {
+    store: Option<&'a Path>,
+    pane: Option<&'a str>,
+    chat: bool,
+}
+
+/// Answers a call of a tool: what it gives, or why it could not. An agent
+/// not yet `taught` to draw is told of the guide's page with its first
+/// visual, once.
+fn called(from: &Caller, taught: &AtomicBool, params: &Value) -> Value {
+    let result = run_tool(from, taught, params);
     let (text, failed) = match &result {
         Ok(answer) => (tools::text(answer), false),
         Err(error) => (format!("{error:#}"), true),
@@ -229,7 +247,7 @@ fn called(store: Option<&Path>, pane: Option<&str>, chat: bool, params: &Value) 
     json!({ "content": content, "isError": failed })
 }
 
-fn run_tool(store: Option<&Path>, pane: Option<&str>, chat: bool, params: &Value) -> Result<Value> {
+fn run_tool(from: &Caller, taught: &AtomicBool, params: &Value) -> Result<Value> {
     let asked = params["name"].as_str().unwrap_or_default();
     let words = TOOLS
         .iter()
@@ -244,7 +262,16 @@ fn run_tool(store: Option<&Path>, pane: Option<&str>, chat: bool, params: &Value
     let cli =
         Cli::try_parse_from(line).map_err(|error| anyhow::anyhow!(error.render().to_string()))?;
     let command = cli.command.context("No command")?;
-    tools::drawn(&command, chat).unwrap_or_else(|| tools::answer(store, pane, command))
+    let knows = match &command {
+        Command::Guide { page: Some(page) } if control::page_name(page) == "visual" => {
+            taught.store(true, Ordering::Relaxed);
+            true
+        }
+        Command::Visual(_) => taught.swap(true, Ordering::Relaxed),
+        _ => true,
+    };
+    tools::drawn(&command, from.chat, knows)
+        .unwrap_or_else(|| tools::answer(from.store, from.pane, command))
 }
 
 /// The command line that runs the tool `words` with the arguments given:
@@ -338,10 +365,29 @@ mod tests {
         assert_eq!(tool("recap")["inputSchema"]["properties"]["replies"]["type"], "array");
         assert_eq!(tool("pane_send")["annotations"]["readOnlyHint"], false);
         assert_eq!(tool("session_read")["annotations"]["readOnlyHint"], true);
-        // The guide's page is its to leave out.
+        // The guide's page is its to leave out, and its description names each, so a page is known of unread.
         let guide = tool("guide");
         assert_eq!(guide["inputSchema"]["properties"]["page"]["type"], "string");
         assert_eq!(guide["inputSchema"]["required"], json!([]));
+        for page in control::pages() {
+            let named = format!("`{page}`");
+            for told in
+                [&guide["description"], &guide["inputSchema"]["properties"]["page"]["description"]]
+            {
+                assert!(told.as_str().is_some_and(|told| told.contains(&named)), "{page}: {told}");
+            }
+        }
+        // A tool whose job has a page says so, as few agents read the guide unasked.
+        for (name, page) in [
+            ("visual", "visual"),
+            ("page", "preview"),
+            ("preview_start", "preview"),
+            ("pane_send", "panes"),
+            ("session_start", "workers"),
+        ] {
+            let told = tool(name)["description"].as_str().unwrap_or_default().to_owned();
+            assert!(told.contains(&format!("guide's `{page}` page")), "{name}: {told}");
+        }
         assert_eq!(tool("session_wait")["inputSchema"]["required"], json!(["session"]));
         assert_eq!(tool("session_start")["inputSchema"]["required"], json!(["prompt"]));
         assert_eq!(tool("session_send")["annotations"]["readOnlyHint"], false);
@@ -353,8 +399,10 @@ mod tests {
 
     #[test]
     fn what_a_chat_draws_is_said_to_show_only_where_it_does() {
+        let taught = AtomicBool::new(true);
         let call = |chat: bool, name: &str, given: Value| {
-            let answer = called(None, None, chat, &json!({ "name": name, "arguments": given }));
+            let from = Caller { store: None, pane: None, chat };
+            let answer = called(&from, &taught, &json!({ "name": name, "arguments": given }));
             let text = answer["content"][0]["text"].as_str().unwrap_or_default().to_owned();
             (answer["isError"] == true, text)
         };
@@ -372,6 +420,19 @@ mod tests {
             let (refused, terminal) = call(false, name, given);
             assert!(!refused && terminal.contains("say it in your answer too"), "{terminal}");
         }
+        // An agent that has not asked for the page on drawing is told of it with its first visual, once.
+        let from = Caller { store: None, pane: None, chat: true };
+        let draw = |taught: &AtomicBool| {
+            let asked = json!({ "name": "visual", "arguments": { "code": "<svg/>" } });
+            called(&from, taught, &asked)["content"][0]["text"].as_str().map(str::to_owned)
+        };
+        let untaught = AtomicBool::new(false);
+        assert!(draw(&untaught).is_some_and(|told| told.contains("the guide's `visual` page")));
+        assert_eq!(draw(&untaught).as_deref(), Some("Drawn in the chat."));
+        let reads = AtomicBool::new(false);
+        let page = json!({ "name": "guide", "arguments": { "page": "references/visual.md" } });
+        assert_eq!(called(&from, &reads, &page)["isError"], false);
+        assert_eq!(draw(&reads).as_deref(), Some("Drawn in the chat."));
         // None is a command a person or a script gets anything of.
         for line in [&["plan", "--step=Look"][..], &["recap", "Done"], &["visual", "<svg/>"]] {
             let parsed = Cli::try_parse_from([&["noema-ade"], line].concat());
@@ -446,7 +507,9 @@ mod tests {
             VERSIONS[0]
         );
         // The guide and each of its pages are a call away, for an agent that cannot read the file.
-        let call = |asked: Value| called(None, None, true, &asked);
+        let from = Caller { store: None, pane: None, chat: true };
+        let taught = AtomicBool::new(false);
+        let call = |asked: Value| called(&from, &taught, &asked);
         let page = call(json!({ "name": "guide", "arguments": { "page": "panes" } }));
         assert_eq!(page["isError"], false);
         assert!(

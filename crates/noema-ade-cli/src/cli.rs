@@ -28,7 +28,8 @@ pub struct Cli {
 pub enum Command {
     /// The pane this runs in: its name, the agent and session it runs, its
     /// folder, the ports it serves, the servers its `.claude/launch.json`
-    /// names, and whether the person is looking at it.
+    /// names, and whether the person is looking at it. Call it once, before
+    /// the first tool that takes a pane's or a server's name.
     Context,
     Show(Show),
     Page(Page),
@@ -48,10 +49,17 @@ pub enum Command {
     #[command(subcommand)]
     Session(SessionCommand),
     /// How an agent uses these tools with the person: the guide to read
-    /// first, or the one of its pages a job needs, as the guide's table names
-    /// them.
+    /// first, or the one of its pages a job needs.
+    ///
+    /// Read a job's page before the job's first call: `preview` to run a
+    /// project's dev server and look at a page you changed, `panes` for
+    /// shells and terminals, `sessions` to find, read, start, tell and wait
+    /// on other sessions, `workers` to split a job over several sessions,
+    /// `visual` to draw in the chat, and `organize` for names, domains,
+    /// routines and usage. A page holds what a tool's description cannot: the
+    /// order of the calls, what each answer means, and whole examples.
     Guide {
-        /// A page of the guide, as `preview`. Without one, the guide itself.
+        /// A page of the guide: `preview`, `panes`, `sessions`, `workers`, `visual` or `organize`. Without one, the guide itself.
         page: Option<String>,
     },
     /// Serve ADE's tools to an agent over MCP, on standard input and output.

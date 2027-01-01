@@ -4,6 +4,7 @@
 // nothing of it is kept here.
 
 import { address, type Message, makeComposer } from "./compose";
+import { visual } from "./visual";
 import { button, type Child, el } from "../shared/dom";
 import { fileIcon } from "../shared/file-icons";
 import { menu, menuItem } from "../shared/menu";
@@ -211,11 +212,6 @@ function between(old: string[], now: string[]) {
   const kept = (lines: string[]) => lines.map((line) => ` ${line}`);
   return [...kept(old.slice(0, head)), ...old.slice(head, old.length - tail).map((line) => `-${line}`), ...now.slice(head, now.length - tail).map((line) => `+${line}`), ...kept(old.slice(old.length - tail))];
 }
-/** What a visual starts from: the chat's type and colours, and the names Claude's desktop app gives its own. */
-const VISUAL = `:host { display: block; color: var(--ink); font: 13.5px/1.5 var(--font, system-ui); --border-strong: var(--line); --border: var(--line); --color-text-primary: var(--ink); --color-text-secondary: var(--muted); --color-background-primary: var(--surface); --color-background-secondary: var(--raised); }
-* { box-sizing: border-box; }
-svg { max-width: 100%; height: auto; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }`;
 /** A paragraph that is only bold text, as Codex heads each part of a thought's summary. */
 const HEADING = /^\*\*(.+)\*\*$/;
 
@@ -1085,29 +1081,6 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     return picture;
   }
 
-  /**
-   * A visual the agent drew, as HTML or SVG in a shadow root of its own, so
-   * its styles stay in it while the chat's colours reach it. Nothing in it
-   * runs or reaches out: scripts, frames, handlers and outside addresses are
-   * taken out first.
-   */
-  function visual(step: Step) {
-    const { title, code } = callOf(step)!.given;
-    if (typeof code !== "string" || !code.trim()) return null;
-    const drawn = el("div", { className: "visual" });
-    if (typeof title === "string") drawn.setAttribute("aria-label", title.replaceAll("_", " "));
-    const made = document.createElement("template");
-    made.innerHTML = code;
-    // An SVG `set` or `animate` could turn a link into script, so they go with the rest.
-    for (const node of made.content.querySelectorAll("script, iframe, frame, object, embed, link, meta, base, form, set, animate")) node.remove();
-    for (const node of made.content.querySelectorAll("*"))
-      for (const { name, value } of [...node.attributes])
-        if (name.startsWith("on") || (/^(?:src|href|xlink:href|action|formaction|srcset)$/.test(name) && !/^(?:#|data:image\/)/i.test(value.trim()))) node.removeAttribute(name);
-    const root = drawn.attachShadow({ mode: "open" });
-    root.append(el("style", { textContent: VISUAL }), made.content);
-    return drawn;
-  }
-
   /** A picture over the whole window, sidebar too, until a click or Escape puts it away. */
   function enlarge(src: string) {
     const shown = el("div", { className: "enlarged", tabIndex: -1 }, el("img", { src, alt: "Picture" }));
@@ -1249,7 +1222,8 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       }
       if (isVisual(item)) {
         endRun();
-        put(item.id, `${version(item.id)}`, () => visual(item));
+        const { title, code } = callOf(item)!.given;
+        put(item.id, `${version(item.id)}`, () => visual(title, code));
         continue;
       }
       if (isWork(item)) {

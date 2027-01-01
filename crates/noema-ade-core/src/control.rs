@@ -287,12 +287,23 @@ fn link_program(folder: &Path) -> Result<()> {
 /// it, or the one of its pages named `page`.
 pub fn guide(page: Option<&str>) -> Result<&'static str> {
     let Some(page) = page else { return Ok(SKILL) };
-    let named = page.trim_start_matches("references/").trim_end_matches(".md");
+    let named = page_name(page);
     let found = PAGES.iter().find(|(name, _)| *name == named);
     found.map(|(_, text)| *text).with_context(|| {
-        let pages: Vec<_> = PAGES.iter().map(|(name, _)| *name).collect();
-        format!("The guide has no page `{page}`; it has {}", pages.join(", "))
+        format!("The guide has no page `{page}`; it has {}", pages().collect::<Vec<_>>().join(", "))
     })
+}
+
+/// The guide's pages, by name.
+pub fn pages() -> impl Iterator<Item = &'static str> {
+    PAGES.iter().map(|(name, _)| *name)
+}
+
+/// The name of the page `page` asks for, which may be given as its file, as
+/// `references/visual.md`.
+#[must_use]
+pub fn page_name(page: &str) -> &str {
+    page.trim_start_matches("references/").trim_end_matches(".md")
 }
 
 /// The skill beside the store at `store`, or the per-user one, and what it

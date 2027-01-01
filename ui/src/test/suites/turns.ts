@@ -9,7 +9,7 @@ import { all, answer, asked, carryTo, centre, clickDomain, inView, leaf, leaves,
 
 before(seed);
 
-test("a turn's mark keeps turning as the agent goes from thinking to work, a visual an agent draws with ADE's tools stands in the chat with nothing in it run, and its recap's buttons answer", async () => {
+test("a turn's mark keeps turning as the agent goes from thinking to work, a visual an agent draws with ADE's tools stands in the chat in the kit's colours with nothing in it run, and its recap's buttons answer", async () => {
   one('[aria-label="Read as a chat"]', leaf("Alpha")).click();
   const chat = await until("the chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
   const pane = newest();
@@ -37,7 +37,15 @@ test("a turn's mark keeps turning as the agent goes from thinking to work, a vis
   const drawn = await until("the visual", () => chat.querySelector<HTMLElement>(".visual")?.shadowRoot?.querySelector("svg") && chat.querySelector<HTMLElement>(".visual"));
   const root = drawn.shadowRoot!;
   expect(drawn.getAttribute("aria-label") === "two views" && root.querySelector("text")?.textContent === "Two views", `the visual showed "${root.textContent}"`);
-  expect(!root.querySelector("script") && !root.querySelector("svg")!.hasAttribute("onload") && !root.querySelector("img")!.hasAttribute("src"), "the visual kept a script, a handler or an outside address");
+  expect(!root.querySelector("script") && !root.querySelector("[onload]") && !root.querySelector("img")!.hasAttribute("src"), "the visual kept a script, a handler or an outside address");
+  // It starts from the kit: a tinted plate takes its tint and its words the tint's ink, and a link has no fill and ends in the head of its own tint.
+  const [plate, link, label] = [one(".c-teal > rect", root), one("path.arr", root), one(".c-teal > .ts", root)].map((made) => getComputedStyle(made));
+  const ink = getComputedStyle(one("text", root)).fill;
+  expect(plate.fill !== "rgb(0, 0, 0)" && plate.stroke !== "none" && label.fill !== ink && label.fontSize === "11.5px", `a tinted plate was filled ${plate.fill} and edged ${plate.stroke}, and its words ${label.fill} at ${label.fontSize}, beside plain words in ${ink}`);
+  expect(link.fill === "none" && link.markerEnd.includes("#arrow-teal") && !!root.querySelector("marker#arrow-teal path") && !!root.querySelector("marker#arrow"), `a link was filled ${link.fill} and ended in ${link.markerEnd}`);
+  // A class the visual defines itself is its own, though the kit has one of that name: the kit adds no edge to it.
+  const own = getComputedStyle(one("rect.box", root));
+  expect(own.fill === "none" && own.stroke === "none", `a class the visual defined itself was filled ${own.fill} and edged ${own.stroke}`);
   // A file written new counts every line it holds as added.
   const written = await until("the file it wrote", () => [...chat.querySelectorAll<HTMLElement>(".changed")].find((card) => card.querySelector(".name")?.textContent === "sketch.md"));
   expect(one(".counts", written).textContent === "+3", `the new file was counted as "${written.textContent}"`);
