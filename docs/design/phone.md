@@ -32,6 +32,7 @@ The + in the list's bar starts a session: an agent, the domain it goes on, a fol
 
 ## Limits
 
+- **Awake.** A phone reaches nothing on a Mac that sleeps. While phone access is on, a Mac on power does not sleep when left idle, its screen locked or off. On battery it sleeps as it is set to. A closed lid may still put it to sleep: that is macOS's to decide.
 - **The window does the work.** ADE must be running on the Mac. While its window does not answer, the phone says so, and still lists and reads the sessions.
 - **Not on the phone.** No terminal, files, changes or map. Pictures are sent from the Mac.
 - **Copying.** A browser copies only on a page that came over `https://`, so the copy buttons work behind such a proxy and not at a plain address.

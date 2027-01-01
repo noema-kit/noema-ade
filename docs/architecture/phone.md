@@ -24,6 +24,10 @@ flowchart LR
 
 The door asks ADE through the trait `Keeps`, so its tests run it against a stand-in. `noema-ade serve` opens no door: its local face answers `/phone` and `/door` to its own page, which is how the interface tests drive the phone's page.
 
+## Awake
+
+While the door is open the app holds `system::Awake`, which runs macOS's `caffeinate -s -w` with the app's own process ID, or `NOEMA_ADE_CAFFEINATE` in tests. That asserts `PreventSystemSleep`, which holds on power alone, and ends when the app does, however it went. Shutting the door lets it go.
+
 ## Pairing
 
 `door` in the core holds what Settings asks, as the `door` route: `get`, `set` with whether it is on, the address, the port and the link, `offer`, `rename` and `remove`. The answer is the door's state: the addresses this machine has, read with `sysinfo` and named by interface, those of `en`, `eth` and `wl` first; the paired phones without their tokens; and the code, while one is good.

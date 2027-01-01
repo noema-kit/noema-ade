@@ -1,10 +1,13 @@
-//! This machine: what it is doing, and the typefaces it has.
+//! This machine: what it is doing, the typefaces it has, and keeping it awake.
 
+mod awake;
 pub mod fonts;
 pub mod monitor;
 mod processes;
 
 use std::{path::PathBuf, process::Command};
+
+pub use self::awake::Awake;
 
 /// The files `process` holds open, by their paths.
 pub(crate) fn open_files(process: u32) -> Vec<PathBuf> {

@@ -30,6 +30,7 @@ use noema_ade_core::{
     routine::Preview,
     search::{Hit, Query},
     system::{
+        Awake,
         fonts::{self, Font},
         monitor::{Request as MonitorRequest, Sample},
     },
@@ -163,9 +164,10 @@ async fn monitor(ade: State<'_, Arc<Ade>>, request: MonitorRequest) -> Result<Sa
 }
 
 /// The door paired phones come in by, while Settings has it open, with where
-/// it listens.
+/// it listens. While it is open the Mac is kept awake, as a phone reaches
+/// nothing on one that sleeps.
 #[derive(Default)]
-struct Doors(Mutex<Option<(Wanted, Door)>>);
+struct Doors(Mutex<Option<(Wanted, Door, Awake)>>);
 
 /// What Settings asks of the door paired phones come in by. The door then
 /// stands as Settings left it, and the answer says why where it could not.
@@ -186,7 +188,7 @@ fn stand_door(app: &AppHandle, ade: &Arc<Ade>) -> Result<()> {
     let wanted = ade.door_wanted()?;
     let doors = app.state::<Doors>();
     let mut open = doors.0.lock();
-    if open.as_ref().map(|(at, _)| at) == wanted.as_ref() {
+    if open.as_ref().map(|(at, ..)| at) == wanted.as_ref() {
         return Ok(());
     }
     // The door that stood is shut first, so the next may take its port.
@@ -197,7 +199,7 @@ fn stand_door(app: &AppHandle, ade: &Arc<Ade>) -> Result<()> {
             carried.get(name.to_owned()).map(|asset| asset.bytes)
         }));
         let door = door::open(Arc::clone(ade) as Arc<dyn Keeps>, files, &wanted)?;
-        *open = Some((wanted, door));
+        *open = Some((wanted, door, Awake::hold()));
     }
     Ok(())
 }
