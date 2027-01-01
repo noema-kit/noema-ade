@@ -225,12 +225,11 @@ fault = (kernel / "mm" / "fault.c").resolve()
 before = fault.read_text()
 fault.write_text(before.replace(CHECK, NOTE + CHECK))
 _, ident = ids["Trace a page fault through the kernel"]
-record = projects / f"{ident}.jsonl"
-start = now - 0.05 * 86400 - 140
+start, where = now - 0.05 * 86400 - 140, kernel.resolve()
 turn = []
 def said(kind, content, seconds, **message):
     turn.append({"type": kind, "uuid": f"c0ffee00-0000-4000-8000-{len(turn) + 1:012d}", "parentUuid": turn[-1]["uuid"] if turn else None,
-                 "sessionId": ident, "timestamp": iso(start + seconds), "cwd": str(kernel.resolve()), "isSidechain": False,
+                 "sessionId": ident, "timestamp": iso(start + seconds), "cwd": str(where), "isSidechain": False,
                  "message": {"role": "assistant" if kind == "assistant" else "user", "content": content, **message}})
 def tool(number, name, given, seconds):
     said("assistant", [{"type": "tool_use", "id": f"toolu_0{number}", "name": name, "input": given}], seconds, id=f"msg_chat_{number}", model="claude-opus-5-5")
@@ -270,9 +269,84 @@ if ((flags & FAULT_WRITE) && !(area->flags & AREA_WRITE))
 ```
 
 Shall I add a test that maps a read-only area and writes to it?"""}], 24, id="msg_chat_4", model="claude-opus-5-5", stop_reason="end_turn")
-with record.open("a") as kept:
-    kept.write("".join(compact(line) + "\n" for line in turn))
-os.utime(record, (now - 0.05 * 86400, now - 0.05 * 86400))
+def keep(last):
+    """Adds the turn to its session's record, last written `last` seconds ago."""
+    record = projects / f"{ident}.jsonl"
+    with record.open("a") as kept:
+        kept.write("".join(compact(line) + "\n" for line in turn))
+    os.utime(record, (now - last, now - last))
+keep(0.05 * 86400)
+
+# One turn of another session, for what an agent draws in its chat with ADE's
+# tools: its work, a visual from the kit, its answer and the box the turn
+# ends with. The calls are named as Claude Code names a tool of the `ade` server.
+VISUAL = """<svg viewBox="0 0 760 304" width="760" role="img" aria-label="How the agent's memory survives a restart">
+  <line class="arr both" x1="201" y1="50" x2="294" y2="50"/>
+  <line class="arr" x1="560" y1="50" x2="466" y2="50"/>
+  <path class="arr" d="M380 76 V183"/>
+  <line class="arr" x1="465" y1="210" x2="559" y2="210"/>
+  <path class="arr" d="M645 184 V77"/>
+  <path class="arr" d="M440 184 V130 H605 V77"/>
+  <rect class="frame" x="275" y="150" width="475" height="106" rx="12"/>
+  <text class="ts" x="289" y="171">On disk</text>
+
+  <rect class="box" x="30" y="24" width="170" height="52" rx="8"/>
+  <text class="th" x="115" y="47" text-anchor="middle">Agent loop</text>
+  <text class="ts" x="115" y="63" text-anchor="middle">a turn, then its tools</text>
+  <g class="c-accent">
+    <rect x="295" y="24" width="170" height="52" rx="8"/>
+    <text class="th" x="380" y="47" text-anchor="middle">Memory</text>
+    <text class="ts" x="380" y="63" text-anchor="middle">facts, keyed by topic</text>
+  </g>
+  <g class="c-purple">
+    <rect x="560" y="24" width="170" height="52" rx="8"/>
+    <text class="th" x="645" y="47" text-anchor="middle">Restore</text>
+    <text class="ts" x="645" y="63" text-anchor="middle">snapshot, then the log</text>
+  </g>
+  <g class="c-teal">
+    <rect x="295" y="184" width="170" height="52" rx="8"/>
+    <text class="th" x="380" y="207" text-anchor="middle">Log</text>
+    <text class="ts" x="380" y="223" text-anchor="middle">appended before applied</text>
+    <rect x="560" y="184" width="170" height="52" rx="8"/>
+    <text class="th" x="645" y="207" text-anchor="middle">Snapshot</text>
+    <text class="ts" x="645" y="223" text-anchor="middle">whole, every 500 changes</text>
+  </g>
+
+  <text class="ts" x="247" y="42" text-anchor="middle">reads, writes</text>
+  <text class="ts" x="513" y="42" text-anchor="middle">at start</text>
+  <text class="ts" x="372" y="118" text-anchor="end">each change</text>
+  <text class="ts" x="512" y="202" text-anchor="middle">compact</text>
+  <text class="ts" x="522" y="123" text-anchor="middle">then its tail</text>
+  <text class="ts" x="653" y="118">first</text>
+
+  <g class="c-accent"><rect x="30" y="276" width="12" height="12" rx="3"/></g>
+  <text class="ts" x="48" y="286">what the agent reads</text>
+  <g class="c-teal"><rect x="196" y="276" width="12" height="12" rx="3"/></g>
+  <text class="ts" x="214" y="286">kept on disk</text>
+  <g class="c-purple"><rect x="314" y="276" width="12" height="12" rx="3"/></g>
+  <text class="ts" x="332" y="286">runs once, at start</text>
+</svg>"""
+_, ident = ids["Memory that survives a restart"]
+start, where = now - 86400 - 140, (home / "code" / "agent").resolve()
+turn = []
+said("user", "Draw how memory survives a restart.", 0)
+said("assistant", [{"type": "thinking", "thinking": "The log is written before memory changes, and the snapshot bounds the replay.", "signature": ""}], 5, id="msg_draw_0", model="claude-opus-5-5")
+tool(1, "Read", {"file_path": str(where / "memory" / "store.py")}, 6)
+answered(1, "     1\tclass Store:\n     2\t    def restore(self):\n", 7)
+tool(2, "Read", {"file_path": str(where / "memory" / "log.py")}, 8)
+answered(2, "     1\tdef append(entry):\n", 9)
+tool(3, "Bash", {"command": "pytest tests/test_restart.py -q", "description": "Run the restart test"}, 11)
+answered(3, "3 passed in 0.41s", 13)
+said("assistant", [{"type": "text", "text": "Memory lives in the process, so two files on disk carry it over a restart:"}], 20, id="msg_draw_4", model="claude-opus-5-5")
+tool(4, "mcp__ade__visual", {"title": "How the agent's memory survives a restart", "code": VISUAL}, 21)
+answered(4, "Drawn in the chat.", 22)
+tool(5, "mcp__ade__recap", {"recap": "Memory survives a restart: `restore()` loads the snapshot, then replays the log's tail.",
+                          "ask": "Shall I compact the log in the background?",
+                          "replies": ["Compact in the background", "Show the restart test", "Leave it"]}, 24)
+answered(5, "Shown.", 25)
+said("assistant", [{"type": "text", "text": """- **The log** takes each change before memory does.
+- **The snapshot** holds all of it, so a restart replays only the log's tail."""}], 28, id="msg_draw_6", model="claude-opus-5-5", stop_reason="end_turn")
+keep(86400)
 
 # The store: domains, links and assignments, and a profile.
 env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "CLAUDE_CONFIG_DIR": str(claude_dir), "CODEX_HOME": str(codex_dir),

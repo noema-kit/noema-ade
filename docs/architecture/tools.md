@@ -28,6 +28,8 @@ ADE can read no record of a [session on a host](hosts.md#sessions), so `session_
 
 `plan`, `visual` and `recap` are drawn from the call as each agent tells and records it, so they need nothing kept. Run as a command, each is refused, as no chat sees it, and the help leaves it out. In a terminal `visual` and `recap` are answered that only the session's chat shows them. An agent is told to call `recap` before its answer, not after: Claude Code 2.1.358 at times keeps only a sentence or two, as a thought, of what the agent wrote ahead of a call, while a turn's last message is kept whole.
 
+![A chat in which an agent drew a visual from the kit and ended its turn with a next-step box](../images/visual-light.jpg)
+
 Each agent joins a server's name to a tool's in its own way: `mcp__ade__show` for Claude Code and Codex, `mcp_ade_show` for Antigravity, `ade_show` for OpenCode, and `call_mcp_tool` with both names for a tool Antigravity had to look up. `control::called` reads them all, and the decoders tell the page every such call alike, as `mcp__ade__TOOL` with what the tool itself was given. The chat reads Claude's desktop app's `show_widget` and `wrap_up` the same way. An agent that tells neither a call's tool nor its input, as Gemini CLI 0.70.0's source has it, gets its calls answered but not drawn.
 
 #### The kit a visual starts from

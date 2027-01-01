@@ -71,7 +71,7 @@ The measures run in WebKit for a reason: what costs it differs from what costs C
 
 ## Screenshots
 
-`scripts/screenshots.sh` retakes the images in `docs/images`. It builds a made-up world, with domains, sessions of every agent, a year of tokens, a profile and one session's turn for the chat beside its changes, and photographs it in a headless Chrome, light and dark, so nothing of yours shows. It needs macOS, for `sips`, Chrome, `python3` and `node`.
+`scripts/screenshots.sh` retakes the images in `docs/images`. It builds a made-up world, with domains, sessions of every agent, a year of tokens, a profile, one session's turn for the chat beside its changes and another's that draws a visual and ends with a next-step box, and photographs it in a headless Chrome, light and dark, so nothing of yours shows. The phone's picture is the phone's own page, twice, in frames of the window's page. It needs macOS, for `sips`, Chrome, `python3` and `node`.
 
 ## Release
 

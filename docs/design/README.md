@@ -1,6 +1,6 @@
 # Design
 
-Noema ADE is an agentic development environment for the age of agents, built around the agent session rather than the file. It sorts Claude Code, Codex and Antigravity sessions by domain, runs them as chats or in tabbed terminal panes beside the files they work on, on this machine or on a host over SSH, and shows what either is doing meanwhile. [Architecture](../architecture/README.md) says how it is built.
+Noema ADE is the agent-centric development environment for the age of agents, built around the agent session rather than the file. It sorts Claude Code, Codex and Antigravity sessions by domain, runs them as chats or in tabbed terminal panes beside the files they work on, on this machine or on a host over SSH, shows what either is doing meanwhile, and lets a paired phone reach them. [Architecture](../architecture/README.md) says how it is built.
 
 | Page | Covers |
 | --- | --- |
@@ -9,19 +9,23 @@ Noema ADE is an agentic development environment for the age of agents, built aro
 | [Terminal](terminal.md) | Tabs and groups, keys, colours and the environment of a pane |
 | [Side panel](side-panel.md) | Changes, files and pages beside the terminal, the lists about a folder, the Folders view, and files opened from elsewhere |
 | [Chat](chat.md) | A session as a chat: typing, asks, rows, forks and following |
-| [Routines](routines.md) | Prompts given to an agent on a schedule, each run a new session |
+| [Routines](routines.md) | Prompts given to an agent on a schedule, each routine in one session of its own |
 | [Hosts](hosts.md) | Machines reached over SSH |
 | [Phone](phone.md) | A paired phone's page: the sessions, one as a chat, and a new one |
 | [Monitor](monitor.md) | What the machine or a host is doing, and what panes cost |
 | [Settings](settings.md) | Settings' pages, Profile, Usage and themes |
 
+What an agent itself can ask of ADE, as showing a file, drawing in its chat or reaching another session, is in [Architecture › Tools](../architecture/tools.md).
+
 ## Principles
 
 - **Agent-centric.** The agent session is the unit of work. An IDE centres on the file; ADE centres on the session: what it is about, how it runs and what it changed.
 - **Agents own their sessions.** ADE keeps no copy of a session: its terminal is the agent's own interface, and its chat draws the agent's own record. ADE stores only where each session belongs.
+- **Every agent alike.** A feature, a tool and the guidance for it serve Claude Code, Codex and Antigravity the same. Where an agent offers less, the page for that part says so.
 - **Opt in.** A session appears once it is assigned to a domain, so the map holds only work worth keeping.
 - **One place for each rule.** The core decides everything. The interface sends requests and draws what comes back.
 - **Fit in, don't take over.** Panes run the login shell with its own environment and say they are ADE's own terminal. The look uses installed fonts, follows the system's light and dark, and every shortcut can move.
+- **Local.** No account, no relay and no server of ADE's own. One SQLite file holds what ADE keeps, passwords stay in the Keychain, and nothing is installed on a host.
 
 ## Model
 

@@ -2,6 +2,8 @@
 
 A phone reaches ADE as a page the running app serves: no app to install, no relay and no account. The Mac stays where everything runs. The phone lists the sessions, reads one as a chat, tells it something, answers what it asks, and starts a new one. [Architecture › Phone](../architecture/phone.md) says how it is built.
 
+![A paired phone's page, twice: the sessions by domain, and one as a chat that ends with a question and its replies](../images/phone-light.jpg)
+
 ## Pairing
 
 - **Turning it on.** Settings › Phone opens the page to phones and chooses where they reach it: one of this Mac's addresses, each named with what it is on, Wi-Fi and Ethernet before a tunnel's. Off, which it is at first, nothing listens.
