@@ -71,7 +71,7 @@ The page loads pictures, PDFs, sound and film itself, in parts where it can, so 
 - **A page in a note** (`pdf-page.ts`) is a canvas at the width it shows, drawn one at a time as each comes near the view and let go of far from it, as each takes megabytes.
 - **Where a PDF was left**, its page, the point at the view's corner and its size, is kept in local storage by its path, for the last 200, and follows a file renamed or moved in the tree.
 - **Tables** (`table.ts`) stay the text they came as, with where each value begins, by the rules of RFC 4180. Only the rows and columns in view are drawn. WebKit draws nothing past about 33 million pixels, so rows taller than 15 million together move by more than the scroll does.
-- **A picture** (`picture.ts`) is the web view's own to draw.
+- **A picture** (`picture.ts`) is the web view's own to draw, in a box that a chat's enlarged picture shares.
 - **Sound and film** (`media.ts`) are the web view's own to play.
 - **Sizing** (`stretch.ts`) is one for pictures and PDFs. While a pinch goes on, or the tab's own width changes, what shows is stretched as it was last drawn, by a transform on a layer of its own, which lays out and draws nothing again. 150 ms after the last change, or as the fingers lift, it is laid out and drawn at its new size where it was stretched to. PDF.js draws a page on the graphics processor (`enableHWA`): kept in memory, a page was copied to the screen again at each size.
 

@@ -6,7 +6,7 @@ import { $ } from "../../shared/dom";
 import { closeMenu } from "../../shared/menu";
 import type { ChatReply } from "../../shared/types";
 import { before, expect, sleep, test, until } from "../harness";
-import { all, answer, answers, asked, carryTo, centre, inView, leaf, newest, one, runsWith, seed, sideClear, sideFrontName, sideNames, snapshot, tell } from "../page";
+import { all, answer, answers, asked, carryTo, centre, dragBy, inView, key, leaf, newest, one, runsWith, seed, sideClear, sideFrontName, sideNames, snapshot, tell } from "../page";
 
 before(seed);
 
@@ -123,6 +123,37 @@ test("a session reads as a chat from its record and starts its agent with no ter
   await until("the limit reset", () => !one(".foot", pane.chat!.node).querySelector(".reached"));
   sideClear();
   one(".close", pane.tab).click();
+  await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+});
+
+test("a picture of a chat is enlarged whole, shows at its own size where it is clicked, is dragged about, and goes by a click beside it or Escape", async () => {
+  one('[aria-label="Read as a chat"]', leaf("Alpha")).click();
+  const small = await until("a picture", () => document.querySelector<HTMLImageElement>(".pane:not([hidden]) .you .pictures img"));
+  await until("the picture read", () => small.src);
+  // A screenshot of a long page, much taller than the window.
+  small.src = Object.assign(document.createElement("canvas"), { width: 1600, height: 4800 }).toDataURL();
+  const shown = () => document.querySelector<HTMLElement>(".enlarged");
+  const enlarged = async () => {
+    small.click();
+    await until("the picture enlarged", () => shown()?.querySelector(".sized"));
+    return one("img", shown()!);
+  };
+  const image = await enlarged();
+  const fits = image.getBoundingClientRect();
+  expect(Math.round(fits.top) === 32 && Math.round(fits.bottom) === innerHeight - 32 && Math.abs(fits.width / fits.height - 1 / 3) < 0.01, `it shows from ${fits.top} to ${fits.bottom} of ${innerHeight}, ${fits.width} wide`);
+  const at = { clientX: fits.left + fits.width / 2, clientY: fits.top + fits.height / 2 };
+  image.dispatchEvent(new MouseEvent("click", { bubbles: true, ...at }));
+  const large = image.getBoundingClientRect();
+  expect(large.width === 1600 && Math.abs((at.clientY - large.top) / large.height - 0.5) < 0.01, `a click showed it ${large.width} wide, with ${(at.clientY - large.top) / large.height} of it under the pointer`);
+  dragBy(one(".picture", shown()!), [-50, -300]);
+  const moved = image.getBoundingClientRect();
+  expect(moved.left - large.left === -50 && moved.top - large.top === -300, `dragged, it moved by ${moved.left - large.left} and ${moved.top - large.top}`);
+  key("Escape");
+  expect(!shown(), "Escape did not put it away");
+  await enlarged();
+  one(".picture", shown()!).click();
+  expect(!shown(), "a click beside it did not put it away");
+  one(".close", newest().tab).click();
   await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
 });
 

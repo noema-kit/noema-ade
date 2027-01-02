@@ -11,6 +11,7 @@ import { menu, menuItem } from "../shared/menu";
 import { liftOf } from "../shared/lift";
 import type { Links } from "../markdown/markdown";
 import { counts } from "../side/panel";
+import { pictureBox } from "../viewers/picture";
 import { inside, nameOf, relative, shortPath, slash } from "../shared/path";
 import { timing } from "../shared/timing";
 import type { ChatAnswer, ChatAsk, ChatEvent, ChatItem, ChatJob, ChatReply, ChatStep, Picture, Plan } from "../shared/types";
@@ -1081,14 +1082,15 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     return picture;
   }
 
-  /** A picture over the whole window, sidebar too, until a click or Escape puts it away. */
+  /** A picture over the whole window, sidebar too, to size and drag about, until a click beside it or Escape puts it away. */
   function enlarge(src: string) {
-    const shown = el("div", { className: "enlarged", tabIndex: -1 }, el("img", { src, alt: "Picture" }));
-    const away = () => shown.remove();
-    shown.addEventListener("click", away);
+    const had = document.activeElement as HTMLElement | null;
+    const away = () => (close(), shown.remove(), had?.focus({ preventScroll: true }));
+    const { node, close } = pictureBox(el("img", { src, alt: "Picture" }), { edge: 32, aside: away });
+    const shown = el("div", { className: "enlarged" }, node);
     shown.addEventListener("keydown", (event) => event.key === "Escape" && (event.stopPropagation(), away()));
     document.body.append(shown);
-    shown.focus();
+    node.focus();
   }
 
   /** The pictures steps answered with: the first few of a stretch of work's, as small as its line, or a step's own, larger. */

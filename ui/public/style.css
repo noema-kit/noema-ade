@@ -1150,8 +1150,11 @@ body:not(.listed) .group.corner .strip { padding-left: calc(var(--chrome-left) +
 .chat .shots.whole img { height: auto; max-width: min(100%, 360px); max-height: 240px; object-fit: contain; border-radius: 8px; }
 .chat .you .pictures img { cursor: zoom-in; }
 .chat .visual { max-width: 100%; margin: 6px 0 10px; overflow-x: auto; }
-.enlarged { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 32px; background: color-mix(in srgb, var(--surface) 86%, transparent); backdrop-filter: blur(6px); cursor: zoom-out; outline: none; animation: appear 120ms ease-out; }
-.enlarged img { max-width: 100%; max-height: 100%; border: 1px solid var(--edge); border-radius: 10px; box-shadow: var(--lift-shade); }
+/* Its ground is plain: one that blurred what is behind would be blurred again at each frame a picture moves over it. */
+.enlarged { position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, var(--surface) 97%, transparent); cursor: zoom-out; animation: appear 120ms ease-out; }
+.enlarged .picture { padding: 32px; }
+.enlarged .picture-sheet { border-radius: 8px; box-shadow: 0 0 0 1px var(--edge), var(--lift-shade); }
+.enlarged img { border-radius: inherit; }
 .chat .work .sum > .failed { flex: none; }
 .chat .work .sum > .failed::before { margin-right: 7px; color: var(--quiet); content: "·"; }
 .chat .steps { display: flex; flex-direction: column; margin: 2px 0 6px 6px; padding-left: 12px; border-left: 1px solid var(--line); }
