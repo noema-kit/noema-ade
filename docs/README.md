@@ -48,4 +48,4 @@ Noema ADE is the agent-centric development environment: one window for the sessi
 ## More
 
 - [Themes](themes.md): how to make a theme
-- [Development](development.md): building, testing and releasing
+- [Development](development.md): building, testing, the website and releasing

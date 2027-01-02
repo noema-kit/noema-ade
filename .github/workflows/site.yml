@@ -1,0 +1,41 @@
+name: Site
+
+# Publishes the product page in `docs/site` to GitHub Pages when it, the
+# pictures or the icons it shows change on `main`. The repository's Pages must
+# be set to take their site from GitHub Actions.
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/site/**
+      - docs/images/**
+      - crates/noema-ade/icons/**
+      - .github/workflows/site.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One publication at a time, and one that has begun is let finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      # The page has no build step. Its pictures and icons are links into the
+      # repository, which the archive follows.
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs/site
+      - id: pages
+        uses: actions/deploy-pages@v5

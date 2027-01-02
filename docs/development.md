@@ -73,6 +73,24 @@ The measures run in WebKit for a reason: what costs it differs from what costs C
 
 `scripts/screenshots.sh` retakes the images in `docs/images`. It builds a made-up world, with domains, sessions of every agent, a year of tokens, a profile, one session's turn for the chat beside its changes and another's that draws a visual and ends with a next-step box, and photographs it in a headless Chrome, light and dark, so nothing of yours shows. The phone's picture is the phone's own page, twice, in frames of the window's page. It needs macOS, for `sips`, Chrome, `python3` and `node`.
 
+## Website
+
+`docs/site` is the product page: one HTML file, a stylesheet and a script, with no build step. It wears the app's Noema theme, follows the system's light and dark, and asks nothing of another site.
+
+```sh
+python3 -m http.server 4390 --directory docs/site   # the page at http://127.0.0.1:4390
+```
+
+The page draws the app rather than showing pictures of it: the window in its head, the plates under it and the phones are HTML in the theme's colours. Only its last row of pictures comes from `docs/images`, through a link. Three things are kept in step with the app by hand:
+
+- **The sample world.** `site.js` draws the list and the map from the world of the screenshots, with one session at work: change its lists when `scripts/screenshots/world.py` changes its domains or sessions.
+- **The icons.** `scripts/site-icons.py` copies the app's icons and the agents' logos into the page again.
+- **The night sky.** `site.js` paints it as the Galaxy theme's `map.ts` does.
+
+To look at one state, `?show=chat` or `?show=terminal` opens the window on that view, and `?domain=Agents` the map on a domain. Without scripts the window and the night sky are pictures.
+
+The Site workflow publishes `docs/site` to GitHub Pages at each push to `main` that changes the page, the pictures or the icons.
+
 ## Release
 
 Set the version in `Cargo.toml` and `crates/noema-ade/tauri.conf.json`, commit, then push a tag that names it, with the release notes as its message:

@@ -1,0 +1,810 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Noema ADE: the agent-centric development environment</title>
+  <meta name="description" content="One window for Claude Code, Codex and Antigravity: sessions sorted by topic, run as a chat or a terminal, on your Mac, over SSH and from your phone.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4f3ef" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111418" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Noema ADE: agent sessions, sorted by topic">
+  <meta property="og:description" content="The agent-centric development environment. One window for Claude Code, Codex and Antigravity, on your Mac, over SSH and from your phone.">
+  <link rel="icon" href="icon.png" type="image/png" sizes="256x256">
+  <link rel="icon" href="icon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="icon.svg" type="image/svg+xml" media="(prefers-color-scheme: light)">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
+  <noscript><style>.scripted { display: none !important; }</style></noscript>
+</head>
+<body>
+  <!-- The app's own icons, from ui/src/app/icons.ts, and the agents' logos, from Simple Icons (CC0). -->
+  <svg class="sprite" aria-hidden="true" width="0" height="0"><defs>
+    <symbol id="mark" viewBox="0 0 1024 1024"><g transform="translate(512 512)"><rect class="mark-plate" x="-412" y="-412" width="824" height="824" rx="186"/><g transform="rotate(30) scale(0.6667)"><rect class="mark-slate" x="-412" y="-412" width="824" height="824" rx="186"/><g transform="rotate(30) scale(0.6667)"><rect class="mark-mist" x="-412" y="-412" width="824" height="824" rx="186"/><g transform="rotate(30) scale(0.6667)"><rect class="mark-ochre" x="-412" y="-412" width="824" height="824" rx="186"/></g></g></g></g></symbol>
+    <symbol id="i-add" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></symbol>
+    <symbol id="i-again" viewBox="0 0 16 16"><path d="M12.4 8.6a4.5 4.5 0 1 1-1.2-3.7M12.6 2.6v2.7H9.9"/></symbol>
+    <symbol id="i-back" viewBox="0 0 16 16"><path d="M9.8 4.5L6.2 8l3.6 3.5"/></symbol>
+    <symbol id="i-boards" viewBox="0 0 16 16"><rect x="2" y="2.8" width="5.4" height="10.4" rx="1.6"/><rect x="9" y="2.8" width="5" height="4.4" rx="1.4"/><rect x="9" y="8.8" width="5" height="4.4" rx="1.4"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 16 16"><path d="M5 5v6M11 6.5c0 2.5-6 2-6 4.5M5 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM5 11a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM11 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></symbol>
+    <symbol id="i-changes" viewBox="0 0 16 16"><path d="M3.5 2.5h9v11h-9zM8 5v4M6 7h4M6 11h4"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 16 16"><path d="M3.2 3h9.6c.7 0 1.2.5 1.2 1.2v6c0 .7-.5 1.2-1.2 1.2H7.4L4.6 13.8v-2.4H3.2c-.7 0-1.2-.5-1.2-1.2v-6C2 3.5 2.5 3 3.2 3z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.4l2.9 2.9 6.1-6.6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 16 16"><path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 5v3.2l2.1 1.3"/></symbol>
+    <symbol id="i-close" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+    <symbol id="i-file" viewBox="0 0 16 16"><path d="M4.5 2.5h4.6l2.9 2.9v8.1h-7.5zM9 2.5v3h3"/></symbol>
+    <symbol id="i-fileText" viewBox="0 0 16 16"><path d="M4.5 2.5h4.6l2.9 2.9v8.1h-7.5zM9 2.5v3h3M6.6 8.6h2.8M6.6 10.9h2.8"/></symbol>
+    <symbol id="i-files" viewBox="0 0 16 16"><path d="M6 2.5h4.2l2.8 2.8v6.7H6zM10 2.5v3h3M4 4.5v9.5h6.5"/></symbol>
+    <symbol id="i-fold" viewBox="0 0 16 16"><path d="M4.5 6.2l3.5 3.6 3.5-3.6"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 4.6c0-.6.4-1.1 1-1.1h3.2l1.5 1.6H13c.6 0 1 .4 1 1v6.3c0 .6-.4 1.1-1 1.1H3c-.6 0-1-.5-1-1.1z"/></symbol>
+    <symbol id="i-folderOpen" viewBox="0 0 16 16"><path d="M2 12.4V4.6c0-.6.4-1.1 1-1.1h3.2l1.5 1.6H12c.6 0 1 .4 1 1v1.1M2 12.4l1.6-4.7c.1-.4.5-.7 1-.7h9.1c.5 0 .8.5.7 1l-1.3 4.4H2z"/></symbol>
+    <symbol id="i-graph" viewBox="0 0 16 16"><circle cx="4.5" cy="5" r="1.6"/><circle cx="11.5" cy="6.5" r="1.6"/><circle cx="7" cy="11.5" r="1.6"/><path d="M6 5.3l4 .9M10.6 7.8l-2.6 2.6M5 6.5l1.5 3.5"/></symbol>
+    <symbol id="i-host" viewBox="0 0 16 16"><path d="M3.4 2.8h9.2c.8 0 1.4.6 1.4 1.4v1.6c0 .8-.6 1.4-1.4 1.4H3.4c-.8 0-1.4-.6-1.4-1.4V4.2c0-.8.6-1.4 1.4-1.4zM3.4 8.8h9.2c.8 0 1.4.6 1.4 1.4v1.6c0 .8-.6 1.4-1.4 1.4H3.4c-.8 0-1.4-.6-1.4-1.4v-1.6c0-.8.6-1.4 1.4-1.4zM4.6 5h.1M4.6 11h.1"/></symbol>
+    <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.9 9.1a2.5 2.5 0 0 0 3.5 0l2.1-2.1a2.5 2.5 0 0 0-3.5-3.5l-.8.8M9.1 6.9a2.5 2.5 0 0 0-3.5 0L3.5 9a2.5 2.5 0 0 0 3.5 3.5l.8-.8"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 16 16"><path d="M4.5 7.5h7c.6 0 1 .4 1 1v4c0 .6-.4 1-1 1h-7c-.6 0-1-.4-1-1v-4c0-.6.4-1 1-1zM5.5 7.5v-2a2.5 2.5 0 0 1 5 0v2"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 16 16"><path d="M1.8 8.5h2.6l1.7-4.5 3 8 1.7-3.5h3.4"/></symbol>
+    <symbol id="i-next" viewBox="0 0 16 16"><path d="M6.2 4.5L9.8 8l-3.6 3.5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 16 16"><path d="M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.3 10.3l3.2 3.2"/></symbol>
+    <symbol id="i-send" viewBox="0 0 16 16"><path d="M8 13V3.5M4 7.5l4-4 4 4"/></symbol>
+    <symbol id="i-servers" viewBox="0 0 16 16"><path d="M3 3h10v4H3zM3 9h10v4H3zM5.5 5h.01M5.5 11h.01"/></symbol>
+    <symbol id="i-shell" viewBox="0 0 16 16"><path d="M4 3h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 6.5L6.8 8 5 9.5M8.5 10H11"/></symbol>
+    <symbol id="i-side" viewBox="0 0 16 16"><path d="M3.5 2.5h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM10 2.5v11"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 16 16"><path d="M2.5 5h7M12.5 5h1M2.5 11h1M6.5 11h7"/><circle cx="11" cy="5" r="1.5"/><circle cx="5" cy="11" r="1.5"/></symbol>
+    <symbol id="logo-claude" viewBox="0 0 24 24"><path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></symbol>
+    <symbol id="logo-codex" viewBox="0 0 24 24"><path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></symbol>
+    <mask height="23" id="antigravity-0" maskUnits="userSpaceOnUse" width="24" x="0" y="1"><path d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z" fill="#fff"/></mask><filter color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse" height="17.587" id="antigravity-1" width="19.838" x="-3.288" y="-11.917"><feGaussianBlur stdDeviation="1.117"/></filter><filter color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse" height="38.565" id="antigravity-2" width="38.9" x="4.251" y="-13.493"><feGaussianBlur stdDeviation="5.4"/></filter><filter color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse" height="36.517" id="antigravity-3" width="40.955" x="-21.889" y="-10.592"><feGaussianBlur stdDeviation="4.591"/></filter><filter color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse" height="36.517" id="antigravity-4" width="40.955" x="-21.889" y="-10.592"><feGaussianBlur stdDeviation="4.591"/></filter><filter color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse" height="36.595" id="antigravity-5" width="36.632" x="-19.099" y="-10.278"><feGaussianBlur stdDeviation="4.591"/></filter><filter color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse" height="34.087" id="antigravity-6" width="33.533" x=".981" y="8.758"><feGaussianBlur stdDeviation="4.363"/></filter><filter color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse" height="35.276" id="antigravity-7" width="35.978" x="-6.143" y="-21.659"><feGaussianBlur stdDeviation="3.954"/></filter><filter color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse" height="46.523" id="antigravity-8" width="45.114" x="-11.96" y="-.46"><feGaussianBlur stdDeviation="3.531"/></filter><filter color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse" height="24.054" id="antigravity-9" width="25.094" x="10.485" y=".58"><feGaussianBlur stdDeviation="3.159"/></filter><filter color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse" height="30.007" id="antigravity-10" width="33.508" x="5.833" y="-12.467"><feGaussianBlur stdDeviation="2.669"/></filter><filter color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse" height="26.151" id="antigravity-11" width="22.194" x="-8.355" y="-8.876"><feGaussianBlur stdDeviation="3.303"/></filter><g id="logo-antigravity" mask="url(#antigravity-0)"><g filter="url(#antigravity-1)"><path d="M-1.018-3.992c-.408 3.591 2.686 6.89 6.91 7.37 4.225.48 7.98-2.043 8.387-5.633.408-3.59-2.686-6.89-6.91-7.37-4.225-.479-7.98 2.043-8.387 5.633z" fill="#FFE432"/></g><g filter="url(#antigravity-2)"><path d="M15.269 7.747c1.058 4.557 5.691 7.374 10.348 6.293 4.657-1.082 7.575-5.653 6.516-10.21-1.058-4.556-5.691-7.374-10.348-6.292-4.657 1.082-7.575 5.653-6.516 10.21z" fill="#FC413D"/></g><g filter="url(#antigravity-3)"><path d="M-12.443 10.804c1.338 4.703 7.36 7.11 13.453 5.378 6.092-1.733 9.947-6.95 8.61-11.652C8.282-.173 2.26-2.58-3.833-.848-9.925.884-13.78 6.1-12.443 10.804z" fill="#00B95C"/></g><g filter="url(#antigravity-4)"><path d="M-12.443 10.804c1.338 4.703 7.36 7.11 13.453 5.378 6.092-1.733 9.947-6.95 8.61-11.652C8.282-.173 2.26-2.58-3.833-.848-9.925.884-13.78 6.1-12.443 10.804z" fill="#00B95C"/></g><g filter="url(#antigravity-5)"><path d="M-7.608 14.703c3.352 3.424 9.126 3.208 12.896-.483 3.77-3.69 4.108-9.459.756-12.883C2.69-2.087-3.083-1.871-6.853 1.82c-3.77 3.69-4.108 9.458-.755 12.883z" fill="#00B95C"/></g><g filter="url(#antigravity-6)"><path d="M9.932 27.617c1.04 4.482 5.384 7.303 9.7 6.3 4.316-1.002 6.971-5.448 5.93-9.93-1.04-4.483-5.384-7.304-9.7-6.301-4.316 1.002-6.971 5.448-5.93 9.93z" fill="#3186FF"/></g><g filter="url(#antigravity-7)"><path d="M2.572-8.185C.392-3.329 2.778 2.472 7.9 4.771c5.122 2.3 11.042.227 13.222-4.63 2.18-4.855-.205-10.656-5.327-12.955-5.122-2.3-11.042-.227-13.222 4.63z" fill="#FBBC04"/></g><g filter="url(#antigravity-8)"><path d="M-3.267 38.686c-5.277-2.072 3.742-19.117 5.984-24.83 2.243-5.712 8.34-8.664 13.616-6.592 5.278 2.071 11.533 13.482 9.29 19.195-2.242 5.713-23.613 14.298-28.89 12.227z" fill="#3186FF"/></g><g filter="url(#antigravity-9)"><path d="M28.71 17.471c-1.413 1.649-5.1.808-8.236-1.878-3.135-2.687-4.531-6.201-3.118-7.85 1.412-1.649 5.1-.808 8.235 1.878s4.532 6.2 3.119 7.85z" fill="#749BFF"/></g><g filter="url(#antigravity-10)"><path d="M18.163 9.077c5.81 3.93 12.502 4.19 14.946.577 2.443-3.612-.287-9.727-6.098-13.658-5.81-3.931-12.502-4.19-14.946-.577-2.443 3.612.287 9.727 6.098 13.658z" fill="#FC413D"/></g><g filter="url(#antigravity-11)"><path d="M-.915 2.684c-1.44 3.473-.97 6.967 1.05 7.804 2.02.837 4.824-1.3 6.264-4.772 1.44-3.473.97-6.967-1.05-7.804-2.02-.837-4.824 1.3-6.264 4.772z" fill="#FFEE48"/></g></g>
+  </defs></svg>
+  <svg class="sprite" aria-hidden="true" width="0" height="0"><defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1l6 3-6 3"/></marker></defs></svg>
+  <a class="skip" href="#main">Skip to the page</a>
+
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="#main">
+        <svg class="mark" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#mark"/></svg>
+        Noema ADE
+      </a>
+      <nav class="top-nav" aria-label="On this page">
+        <a href="#why">Why</a>
+        <a href="#features">Features</a>
+        <a href="#phone">Phone</a>
+        <a href="#agents">Agents</a>
+        <a href="#install">Install</a>
+      </nav>
+      <div class="top-links">
+        <a href="https://github.com/noema-kit/noema-ade/blob/main/docs/README.md">Docs</a>
+        <a href="https://github.com/noema-kit/noema-ade">GitHub</a>
+        <a class="button primary small" href="https://github.com/noema-kit/noema-ade/releases/latest">Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-head">
+        <h1>Agent sessions, sorted by topic.</h1>
+        <p class="lead">Noema ADE is the agent-centric development environment: one window for Claude Code, Codex and Antigravity. Every session goes in the domains it is about and runs as a chat or a terminal, on your Mac, over SSH and from your phone.</p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/noema-kit/noema-ade/releases/latest">Download for macOS</a>
+          <a class="button" href="https://github.com/noema-kit/noema-ade">View on GitHub</a>
+        </div>
+        <p class="note">Free and open source, for Apple silicon and Intel.</p>
+      </div>
+
+      <div class="wrap wide">
+        <div class="stage">
+          <div class="views scripted" role="tablist" aria-label="Views of the window" hidden>
+            <button type="button" role="tab" id="tab-domains" aria-controls="view-domains">Domains</button>
+            <button type="button" role="tab" id="tab-chat" aria-controls="view-chat">Chat</button>
+            <button type="button" role="tab" id="tab-terminal" aria-controls="view-terminal">Terminal</button>
+          </div>
+
+          <div class="window ui scripted">
+            <div class="w-left" aria-hidden="true">
+              <div class="w-bar">
+                <span class="lights"><i></i><i></i><i></i></span>
+                <span class="seg"><span class="on"><svg class="ico" viewBox="0 0 16 16"><use href="#i-boards"/></svg></span><span><svg class="ico" viewBox="0 0 16 16"><use href="#i-folder"/></svg></span></span>
+                <span class="grow"></span>
+                <svg class="ico" viewBox="0 0 16 16"><use href="#i-side"/></svg>
+              </div>
+              <div class="w-rail">
+                <span class="on"><svg class="ico" viewBox="0 0 16 16"><use href="#i-chat"/></svg></span>
+                <span><svg class="ico" viewBox="0 0 16 16"><use href="#i-files"/></svg></span>
+                <span class="badged"><svg class="ico" viewBox="0 0 16 16"><use href="#i-branch"/></svg><b>2</b></span>
+                <span><svg class="ico" viewBox="0 0 16 16"><use href="#i-link"/></svg></span>
+                <span><svg class="ico" viewBox="0 0 16 16"><use href="#i-search"/></svg></span>
+                <span><svg class="ico" viewBox="0 0 16 16"><use href="#i-servers"/></svg></span>
+                <span class="grow"></span>
+                <span><svg class="ico" viewBox="0 0 16 16"><use href="#i-monitor"/></svg></span>
+                <span><svg class="ico" viewBox="0 0 16 16"><use href="#i-sliders"/></svg></span>
+                <span class="me">KN</span>
+              </div>
+              <div class="w-list"></div>
+            </div>
+
+            <div class="view v-domains" id="view-domains" role="tabpanel" aria-labelledby="tab-domains">
+              <div class="v-main">
+                <div class="map-view"></div>
+              </div>
+              <aside class="v-panel domain-panel"></aside>
+            </div>
+
+            <div class="view v-chat" id="view-chat" role="tabpanel" aria-labelledby="tab-chat" hidden>
+              <div class="v-main">
+                <div class="v-head" aria-hidden="true">
+                  <span class="tab"><span class="who live"><svg class="logo claude" viewBox="0 0 24 24"><use href="#logo-claude"/></svg></span><span class="t">Trace a page fault through the kernel</span><svg class="ico" viewBox="0 0 16 16"><use href="#i-close"/></svg></span>
+                  <svg class="ico" viewBox="0 0 16 16"><use href="#i-add"/></svg>
+                  <span class="grow"></span>
+                  <span class="seg"><span class="on"><svg class="ico" viewBox="0 0 16 16"><use href="#i-chat"/></svg></span><span><svg class="ico" viewBox="0 0 16 16"><use href="#i-shell"/></svg></span></span>
+                </div>
+                <div class="chat">
+                  <p class="bubble">Walk me through a write fault on a read-only area in mm/fault.c, and make the rule plain at the check.</p>
+                  <p class="thought"><svg class="ico" viewBox="0 0 16 16"><use href="#i-next"/></svg>Thought · read fault.c · ran 1 command · edited fault.c <span class="plus">+1</span></p>
+                  <p class="chat-title">A write fault on a read-only area</p>
+                  <p><code>handle_fault()</code> settles it before it touches the page tables:</p>
+                  <ol>
+                    <li><strong>Find the area.</strong> <code>find_area()</code> returns the area that holds <code>address</code>; with none, the fault is <code>FAULT_SIGSEGV</code>.</li>
+                    <li><strong>Check the access.</strong> A write (<code>FAULT_WRITE</code>) to an area without <code>AREA_WRITE</code> stops here, so no PTE is walked or allocated.</li>
+                    <li><strong>Fill the entry.</strong> Only then does <code>walk_to_pte()</code> run, and a write to a present entry goes to <code>copy_on_write()</code>.</li>
+                  </ol>
+                  <p>Shall I add a test that maps a read-only area and writes to it?</p>
+                </div>
+                <div class="compose" aria-hidden="true">
+                  <div class="composer"><svg class="ico" viewBox="0 0 16 16"><use href="#i-add"/></svg><span>Message Claude Code</span><span class="send"><svg class="ico" viewBox="0 0 16 16"><use href="#i-send"/></svg></span></div>
+                  <p class="compose-foot"><b>Opus 5.5</b> High <span>Ask before edits</span></p>
+                </div>
+              </div>
+              <aside class="v-panel changes" aria-hidden="true">
+                <div class="v-head">
+                  <svg class="ico" viewBox="0 0 16 16"><use href="#i-folder"/></svg>
+                  <span class="tab"><svg class="ico" viewBox="0 0 16 16"><use href="#i-changes"/></svg><span class="t">Changes</span><svg class="ico" viewBox="0 0 16 16"><use href="#i-close"/></svg></span>
+                  <svg class="ico" viewBox="0 0 16 16"><use href="#i-add"/></svg>
+                  <span class="grow"></span>
+                  <svg class="ico" viewBox="0 0 16 16"><use href="#i-side"/></svg>
+                </div>
+                <div class="ch-bar"><span class="chip">kernel <b>main</b> → working tree</span><span class="dim">1 file <i class="plus">+1</i></span><span class="grow"></span><span class="pill">This session</span></div>
+                <div class="ch-file"><svg class="ico" viewBox="0 0 16 16"><use href="#i-fold"/></svg><b class="mod">M</b><span>fault.c</span><span class="dim">mm</span><span class="grow"></span><i class="plus">+1</i></div>
+                <div class="diff">
+                  <p class="gap">6 unchanged lines</p>
+                  <p><i>7</i></p>
+                  <p><i>8</i>    <b>if</b> (!area || address &lt; area-&gt;start)</p>
+                  <p><i>9</i>        <b>return</b> FAULT_SIGSEGV;</p>
+                  <p class="added"><i>10</i>    <em>/* A write to an area that forbids</em></p>
+                  <p class="added"><i></i>    <em>   it never reaches the page tables. */</em></p>
+                  <p><i>11</i>    <b>if</b> ((flags &amp; FAULT_WRITE) &amp;&amp;</p>
+                  <p><i></i>        !(area-&gt;flags &amp; AREA_WRITE))</p>
+                  <p><i>12</i>        <b>return</b> FAULT_SIGSEGV;</p>
+                  <p class="gap">13 unchanged lines</p>
+                </div>
+              </aside>
+            </div>
+
+            <div class="view v-term" id="view-terminal" role="tabpanel" aria-labelledby="tab-terminal" hidden>
+              <div class="pane tall">
+                <div class="v-head" aria-hidden="true"><span class="tab"><svg class="ico" viewBox="0 0 16 16"><use href="#i-shell"/></svg><span class="t">Shell</span><svg class="ico" viewBox="0 0 16 16"><use href="#i-close"/></svg></span><svg class="ico" viewBox="0 0 16 16"><use href="#i-add"/></svg></div>
+<pre class="term" aria-label="An editor in a terminal, open on mm/fault.c"><i> 1</i> <em>// Resolve a page fault: find the area, then fill the entry.</em>
+<i> 2</i> <u>#include</u> <s>"mm.h"</s>
+<i> 3</i>
+<i> 4</i> <b>int</b> handle_fault(<b>struct</b> mm *mm, <b>unsigned long</b> address, <b>int</b> flags)
+<i> 5</i> {
+<i> 6</i>     <b>struct</b> area *area = find_area(mm, address);
+<i> 7</i>
+<i> 8</i>     <q>if</q> (!area || address &lt; area-&gt;start)
+<i> 9</i>         <q>return</q> FAULT_SIGSEGV;
+<i>10</i>     <em>/* A write to an area that forbids it never reaches the page tables. */</em>
+<i>11</i>     <q>if</q> ((flags &amp; FAULT_WRITE) &amp;&amp; !(area-&gt;flags &amp; AREA_WRITE))
+<i>12</i>         <q>return</q> FAULT_SIGSEGV;
+<i>13</i>
+<i>14</i>     pte_t *pte = walk_to_pte(mm-&gt;pgd, address, <s>true</s>);
+<i>15</i>     <q>if</q> (!pte)
+<i>16</i>         <q>return</q> FAULT_OOM;
+<i>17</i>     <q>if</q> (pte_present(*pte))
+<i>18</i>         <q>return</q> flags &amp; FAULT_WRITE ? copy_on_write(mm, pte) : FAULT_NONE;
+<i>19</i>
+<i>20</i>     <b>struct</b> page *page = area-&gt;file ? read_page(area, address) : zero_page();
+<i>21</i>     <q>if</q> (!page)
+<i>22</i>         <q>return</q> FAULT_OOM;
+<i>23</i>     set_pte(pte, make_pte(page, area-&gt;flags));
+<i>24</i>     <q>return</q> FAULT_NONE;
+<i>25</i> }</pre>
+                <p class="term-foot" aria-hidden="true">"mm/fault.c" 25 lines, 792 bytes</p>
+              </div>
+              <div class="pane">
+                <div class="v-head" aria-hidden="true"><span class="tab"><svg class="ico" viewBox="0 0 16 16"><use href="#i-shell"/></svg><span class="t">Shell</span><svg class="ico" viewBox="0 0 16 16"><use href="#i-close"/></svg></span><svg class="ico" viewBox="0 0 16 16"><use href="#i-add"/></svg><span class="grow"></span><svg class="ico" viewBox="0 0 16 16"><use href="#i-side"/></svg></div>
+<pre class="term" aria-label="A commit history in a terminal"><i>9184943</i> Reject writes to read-only areas
+<i>a527aef</i> Count faults per area
+<i>d3f5163</i> Read file pages on fault
+<i>54ba81b</i> Copy on write
+<i>e68e51f</i> Fault in anonymous pages
+<i>0b2f26b</i> Walk page tables to the PTE
+<i>4c1d286</i> Add a slab allocator
+<i>71ff7ef</i> Map the kernel image
+<i>1b4237e</i> Start a toy kernel
+<em>~/code/kernel</em> <q>❯</q> <span class="caret"></span></pre>
+              </div>
+              <div class="pane">
+                <div class="v-head" aria-hidden="true"><span class="tab"><svg class="ico" viewBox="0 0 16 16"><use href="#i-shell"/></svg><span class="t">Shell</span><svg class="ico" viewBox="0 0 16 16"><use href="#i-close"/></svg></span><svg class="ico" viewBox="0 0 16 16"><use href="#i-add"/></svg></div>
+<pre class="term" aria-label="A count of lines in a terminal">      25 mm/fault.c
+       3 mm/mm.h
+       1 Makefile
+      29 total
+<em>~/code/kernel</em> <q>❯</q> <span class="caret"></span></pre>
+              </div>
+            </div>
+          </div>
+
+          <noscript>
+            <div class="window shot">
+              <picture>
+                <source srcset="images/map-dark.jpg" media="(prefers-color-scheme: dark)">
+                <img src="images/map-light.jpg" width="1800" height="1125" alt="The domain tree in the list, the map of domains in the middle and the Kernel domain's sessions on the right">
+              </picture>
+            </div>
+          </noscript>
+
+          <div class="captions">
+            <div class="caption" data-caption="view-domains">
+              <h2>A domain is a topic, and a session goes in each one it is about.</h2>
+              <p>Domains nest like folders, as Kernel under Operating system. A domain may have several parents, and a session may sit in several domains, whichever agent ran it. Browse them as a tree or as a map, drop a session on a domain to file it, and search finds one by its title or by what was said in it.</p>
+            </div>
+            <div class="caption scripted" data-caption="view-chat" hidden>
+              <h2>A chat is for reading and steering.</h2>
+              <p>Replies stream in, the agent's work folds to one line you can open, and its questions and requests for permission are answered in place. The composer offers the agent's own commands and skills, and shows the model, the mode and what fills the context. Any past session reads as a chat at once, even one ADE never ran.</p>
+            </div>
+            <div class="caption scripted" data-caption="view-terminal" hidden>
+              <h2>A terminal is the agent's own interface, as it is.</h2>
+              <p>Tabs tile in rows and columns, a drag splits them, and a shell can run on in the background. One session has both faces: ⇧⌘J turns it between its chat and its terminal. Open tabs come back at the next start.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="why" class="band">
+      <div class="wrap">
+        <div class="head">
+          <h2>An IDE is built around files. An ADE is built around the session.</h2>
+          <div class="prose">
+            <p>You used to write the code, and tools helped. Now agents write and run much of it, and the work lives in their sessions. Yet each agent keeps its sessions in a flat history of its own, apart from the other agents and from the files the work changed.</p>
+            <p>Noema ADE adds one idea, domains, to sort every agent's sessions by topic. It runs each session in one window, beside the files, the changes and the machine it works on.</p>
+          </div>
+        </div>
+
+        <figure class="sort ui">
+          <div class="sort-side sort-from">
+            <p class="sort-label">Each agent's own history</p>
+            <div class="card">
+              <p class="card-name"><svg class="logo claude" viewBox="0 0 24 24"><use href="#logo-claude"/></svg>Claude Code</p>
+              <ul>
+                <li data-s="fault" data-agent="claude"><span class="t">Trace a page fault through the kernel</span><span class="n">1h</span></li>
+                <li data-s="parser" data-agent="claude"><span class="t">Lifetimes in a parser</span><span class="n">7h</span></li>
+                <li data-s="handoff" data-agent="claude"><span class="t">Hand off between two agents</span><span class="n">14h</span></li>
+              </ul>
+            </div>
+            <div class="card">
+              <p class="card-name"><svg class="logo codex" viewBox="0 0 24 24"><use href="#logo-codex"/></svg>Codex</p>
+              <ul>
+                <li data-s="loop" data-agent="codex"><span class="t">Design a tool-calling loop</span><span class="n">2h</span></li>
+                <li data-s="select" data-agent="codex"><span class="t">Cancel safety in select</span><span class="n">2d</span></li>
+                <li data-s="sched" data-agent="codex"><span class="t">Why the scheduler picks this task</span><span class="n">3d</span></li>
+              </ul>
+            </div>
+            <div class="card">
+              <p class="card-name"><svg class="logo antigravity" viewBox="0 0 24 24"><use href="#logo-antigravity"/></svg>Antigravity</p>
+              <ul>
+                <li data-s="slab" data-agent="antigravity"><span class="t">Read the slab allocator</span><span class="n">9h</span></li>
+                <li data-s="batch" data-agent="antigravity"><span class="t">Batch requests for throughput</span><span class="n">4w</span></li>
+              </ul>
+            </div>
+          </div>
+          <svg class="threads scripted" aria-hidden="true"></svg>
+          <div class="sort-side sort-to">
+            <p class="sort-label">The same sessions, by topic</p>
+            <div class="card">
+              <p class="row" style="--depth: 0"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folderOpen"/></svg><span class="t">System</span><span class="n">3</span></p>
+              <p class="row" style="--depth: 1"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folderOpen"/></svg><span class="t">Kernel</span><span class="n">3</span></p>
+              <p class="row" style="--depth: 2" data-s="fault"><svg class="logo claude" viewBox="0 0 24 24"><use href="#logo-claude"/></svg><span class="t">Trace a page fault through the kernel</span><span class="n">1h</span></p>
+              <p class="row" style="--depth: 2" data-s="slab"><svg class="logo antigravity" viewBox="0 0 24 24"><use href="#logo-antigravity"/></svg><span class="t">Read the slab allocator</span><span class="n">9h</span></p>
+              <p class="row" style="--depth: 2" data-s="sched"><svg class="logo codex" viewBox="0 0 24 24"><use href="#logo-codex"/></svg><span class="t">Why the scheduler picks this task</span><span class="n">3d</span></p>
+              <p class="row" style="--depth: 0"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folderOpen"/></svg><span class="t">AI</span><span class="n">3</span></p>
+              <p class="row" style="--depth: 1"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folderOpen"/></svg><span class="t">Agents</span><span class="n">2</span></p>
+              <p class="row" style="--depth: 2" data-s="loop"><svg class="logo codex" viewBox="0 0 24 24"><use href="#logo-codex"/></svg><span class="t">Design a tool-calling loop</span><span class="n">2h</span></p>
+              <p class="row" style="--depth: 2" data-s="handoff"><svg class="logo claude" viewBox="0 0 24 24"><use href="#logo-claude"/></svg><span class="t">Hand off between two agents</span><span class="n">14h</span></p>
+              <p class="row" style="--depth: 1"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folderOpen"/></svg><span class="t">Inference</span><span class="n">1</span></p>
+              <p class="row" style="--depth: 2" data-s="batch"><svg class="logo antigravity" viewBox="0 0 24 24"><use href="#logo-antigravity"/></svg><span class="t">Batch requests for throughput</span><span class="n">4w</span></p>
+              <p class="row" style="--depth: 0"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folderOpen"/></svg><span class="t">PL</span><span class="n">2</span></p>
+              <p class="row" style="--depth: 1"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folderOpen"/></svg><span class="t">Rust</span><span class="n">2</span></p>
+              <p class="row" style="--depth: 2" data-s="parser"><svg class="logo claude" viewBox="0 0 24 24"><use href="#logo-claude"/></svg><span class="t">Lifetimes in a parser</span><span class="n">7h</span></p>
+              <p class="row" style="--depth: 2" data-s="select"><svg class="logo codex" viewBox="0 0 24 24"><use href="#logo-codex"/></svg><span class="t">Cancel safety in select</span><span class="n">2d</span></p>
+            </div>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section id="features" class="band">
+      <div class="wrap">
+        <div class="head">
+          <h2>One window for the whole job</h2>
+          <p class="lead">The agent, what it changed, the files and the machine it works on share one window.</p>
+        </div>
+
+        <div class="bento">
+          <article class="cell span-7 plate-mist">
+            <div class="cell-text">
+              <h3>Chat or terminal</h3>
+              <p>One session has both faces, a key apart. The terminal is the agent's own interface, and the chat is drawn from the agent's own record.</p>
+            </div>
+            <div class="art faces ui" data-face="chat">
+              <button class="flip scripted" type="button" data-flip aria-pressed="false" aria-label="Turn the session between its chat and its terminal">
+                <span class="seg"><span class="as-chat"><svg class="ico" viewBox="0 0 16 16"><use href="#i-chat"/></svg></span><span class="as-term"><svg class="ico" viewBox="0 0 16 16"><use href="#i-shell"/></svg></span></span>
+                <kbd>⇧⌘J</kbd>
+              </button>
+              <div class="face face-term" aria-hidden="true">
+<pre class="term"><q>❯</q> Walk me through a write fault on a read-only area
+
+<i>●</i> Read mm/fault.c
+<i>●</i> Ran make test
+<i>●</i> Edited mm/fault.c <b>+1</b>
+
+  handle_fault() settles it
+  before it touches the page
+  tables.
+
+<q>❯</q> <span class="caret"></span></pre>
+              </div>
+              <div class="face face-chat" aria-hidden="true">
+                <p class="bubble">Walk me through a write fault on a read-only area.</p>
+                <p class="thought"><svg class="ico" viewBox="0 0 16 16"><use href="#i-next"/></svg>Thought · read fault.c · ran 1 command · edited fault.c <span class="plus">+1</span></p>
+                <p><code>handle_fault()</code> settles it before it touches the page tables:</p>
+                <ol>
+                  <li><strong>Find the area</strong> that holds the address.</li>
+                  <li><strong>Check the access</strong> before any entry is filled.</li>
+                </ol>
+                <div class="composer"><svg class="ico" viewBox="0 0 16 16"><use href="#i-add"/></svg><span>Message Claude Code</span><span class="send"><svg class="ico" viewBox="0 0 16 16"><use href="#i-send"/></svg></span></div>
+              </div>
+            </div>
+          </article>
+
+          <article class="cell span-5 plate-sand">
+            <div class="cell-text">
+              <h3>Your agents, as they are</h3>
+              <p>ADE runs the Claude Code, Codex and Antigravity you already have, with your sign-in and your plan. It keeps no copy of a session.</p>
+            </div>
+            <div class="art starter ui" aria-hidden="true">
+              <div class="sheet">
+                <div class="agents-pick">
+                  <span class="on"><svg class="logo claude" viewBox="0 0 24 24"><use href="#logo-claude"/></svg>Claude Code</span>
+                  <span><svg class="logo codex" viewBox="0 0 24 24"><use href="#logo-codex"/></svg>Codex</span>
+                  <span><svg class="logo antigravity" viewBox="0 0 24 24"><use href="#logo-antigravity"/></svg>Antigravity</span>
+                </div>
+                <p class="field"><span>Kernel</span><svg class="ico" viewBox="0 0 16 16"><use href="#i-fold"/></svg></p>
+                <p class="field empty"><span>Name (optional)</span></p>
+                <p class="field"><span>~/code/kernel</span><svg class="ico" viewBox="0 0 16 16"><use href="#i-folder"/></svg></p>
+                <div class="agents-pick">
+                  <span class="on"><svg class="ico" viewBox="0 0 16 16"><use href="#i-chat"/></svg>Start as a chat</span>
+                  <span><svg class="ico" viewBox="0 0 16 16"><use href="#i-shell"/></svg>Start in a terminal</span>
+                </div>
+                <p class="btn primary">Start</p>
+                <p class="sheet-more">Add existing sessions…</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="cell span-5 plate-sage">
+            <div class="cell-text">
+              <h3>The work beside the agent</h3>
+              <p>What it changed, the files, the pages it serves, Git and search share its window. A note on a changed line goes back to the agent.</p>
+            </div>
+            <div class="art review ui" aria-hidden="true">
+              <div class="sheet">
+                <div class="v-head">
+                  <svg class="ico" viewBox="0 0 16 16"><use href="#i-folder"/></svg>
+                  <span class="tab"><svg class="ico" viewBox="0 0 16 16"><use href="#i-changes"/></svg><span class="t">Changes</span><svg class="ico" viewBox="0 0 16 16"><use href="#i-close"/></svg></span>
+                  <svg class="ico" viewBox="0 0 16 16"><use href="#i-add"/></svg>
+                </div>
+                <div class="ch-bar"><span class="chip">kernel <b>main</b> → working tree</span><span class="dim">1 file <i class="plus">+1</i></span></div>
+                <div class="ch-file"><svg class="ico" viewBox="0 0 16 16"><use href="#i-fold"/></svg><b class="mod">M</b><span>fault.c</span><span class="dim">mm</span><span class="grow"></span><i class="plus">+1</i></div>
+                <div class="diff">
+                  <p class="gap">7 unchanged lines</p>
+                  <p><i>8</i>    <b>if</b> (!area || address &lt; area-&gt;start)</p>
+                  <p><i>9</i>        <b>return</b> FAULT_SIGSEGV;</p>
+                  <p class="added"><i>10</i>    <em>/* A write to an area that forbids</em></p>
+                  <p class="added"><i></i>    <em>   it never reaches the page tables. */</em></p>
+                  <div class="notebox"><span>Say which flag forbids it.</span><span class="btn primary"><svg class="ico" viewBox="0 0 16 16"><use href="#i-send"/></svg>Send to agent</span></div>
+                  <p><i>11</i>    <b>if</b> ((flags &amp; FAULT_WRITE) &amp;&amp;</p>
+                  <p><i></i>        !(area-&gt;flags &amp; AREA_WRITE))</p>
+                  <p><i>12</i>        <b>return</b> FAULT_SIGSEGV;</p>
+                  <p class="gap">13 unchanged lines</p>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="cell span-7 plate-slate">
+            <div class="cell-text">
+              <h3>Agents use it too</h3>
+              <p>Every agent gets the same tools to show you a file or a page, draw a diagram in the chat, keep a task list, and start or read other sessions.</p>
+            </div>
+            <div class="art drawn ui" aria-hidden="true">
+              <div class="sheet">
+                <p class="bubble">Draw how memory survives a restart.</p>
+                <svg class="diagram" viewBox="0 0 560 226">
+                  <rect class="frame" x="188" y="118" width="370" height="104" rx="8"/>
+                  <text class="ts" x="200" y="136">On disk</text>
+                  <g class="arr">
+                    <path d="M140 34h72" marker-start="url(#tip)" marker-end="url(#tip)"/>
+                    <path d="M424 34h-72" marker-end="url(#tip)"/>
+                    <path d="M282 58v90" marker-end="url(#tip)"/>
+                    <path d="M352 172h72" marker-end="url(#tip)"/>
+                    <path d="M504 148V58" marker-end="url(#tip)"/>
+                    <path d="M330 148v-46h136V58" marker-end="url(#tip)"/>
+                  </g>
+                  <g class="ts lbl">
+                    <text x="176" y="27" text-anchor="middle">reads, writes</text>
+                    <text x="388" y="27" text-anchor="middle">at start</text>
+                    <text x="274" y="100" text-anchor="end">each change</text>
+                    <text x="398" y="96" text-anchor="middle">then its tail</text>
+                    <text x="512" y="100">first</text>
+                    <text x="388" y="165" text-anchor="middle">compact</text>
+                  </g>
+                  <g class="box c-gray"><rect x="4" y="10" width="136" height="48" rx="7"/><text class="th" x="72" y="31" text-anchor="middle">Agent loop</text><text class="ts" x="72" y="46" text-anchor="middle">a turn, then its tools</text></g>
+                  <g class="box c-blue"><rect x="212" y="10" width="140" height="48" rx="7"/><text class="th" x="282" y="31" text-anchor="middle">Memory</text><text class="ts" x="282" y="46" text-anchor="middle">facts, keyed by topic</text></g>
+                  <g class="box c-purple"><rect x="424" y="10" width="132" height="48" rx="7"/><text class="th" x="490" y="31" text-anchor="middle">Restore</text><text class="ts" x="490" y="46" text-anchor="middle">snapshot, then the log</text></g>
+                  <g class="box c-teal"><rect x="212" y="148" width="140" height="48" rx="7"/><text class="th" x="282" y="169" text-anchor="middle">Log</text><text class="ts" x="282" y="184" text-anchor="middle">appended before applied</text></g>
+                  <g class="box c-teal"><rect x="424" y="148" width="128" height="48" rx="7"/><text class="th" x="488" y="169" text-anchor="middle">Snapshot</text><text class="ts" x="488" y="184" text-anchor="middle">whole, every 500 changes</text></g>
+                </svg>
+                <svg class="diagram small" viewBox="0 0 240 104">
+                  <g class="arr">
+                    <path d="M56 34v36" marker-end="url(#tip)"/>
+                    <path d="M110 86h20" marker-end="url(#tip)"/>
+                    <path d="M184 70V34" marker-end="url(#tip)"/>
+                    <path d="M130 18h-20" marker-end="url(#tip)"/>
+                  </g>
+                  <g class="box c-blue"><rect x="2" y="2" width="108" height="32" rx="6"/><text class="th" x="56" y="22" text-anchor="middle">Memory</text></g>
+                  <g class="box c-purple"><rect x="130" y="2" width="108" height="32" rx="6"/><text class="th" x="184" y="22" text-anchor="middle">Restore</text></g>
+                  <g class="box c-teal"><rect x="2" y="70" width="108" height="32" rx="6"/><text class="th" x="56" y="90" text-anchor="middle">Log</text></g>
+                  <g class="box c-teal"><rect x="130" y="70" width="108" height="32" rx="6"/><text class="th" x="184" y="90" text-anchor="middle">Snapshot</text></g>
+                </svg>
+                <div class="after">
+                  <ul class="tasks">
+                    <li class="done"><svg class="ico" viewBox="0 0 16 16"><use href="#i-check"/></svg>Read how memory is kept</li>
+                    <li class="done"><svg class="ico" viewBox="0 0 16 16"><use href="#i-check"/></svg>Draw the restart</li>
+                    <li class="now"><i class="spin"></i>Ask what to do next</li>
+                  </ul>
+                  <div class="recap">
+                    <p>Shall I compact the log in the background?</p>
+                    <p class="replies"><span class="btn primary">Compact in the background</span><span class="btn">Show the restart test</span><span class="btn">Leave it</span></p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="cell span-4 plate-paper">
+            <div class="cell-text">
+              <h3>Know what each agent uses</h3>
+              <p>Each agent's plan limits as the agent reports them, and the tokens used by day, agent, model and session, read from the agents' own records on your Mac.</p>
+            </div>
+            <div class="art usage ui" aria-hidden="true">
+              <svg class="bars" viewBox="0 0 300 132" preserveAspectRatio="none">
+                <g class="grid"><path d="M0 131.5h300M0 87.5h300M0 43.5h300"/></g>
+                <g class="s-claude"><rect x="8" y="70" width="30" height="62"/><rect x="50" y="52" width="30" height="80"/><rect x="92" y="84" width="30" height="48"/><rect x="134" y="40" width="30" height="92"/><rect x="176" y="62" width="30" height="70"/><rect x="218" y="96" width="30" height="36"/><rect x="260" y="48" width="30" height="84"/></g>
+                <g class="s-codex"><rect x="8" y="46" width="30" height="22"/><rect x="50" y="36" width="30" height="14"/><rect x="92" y="54" width="30" height="28"/><rect x="134" y="22" width="30" height="16"/><rect x="176" y="30" width="30" height="30"/><rect x="218" y="78" width="30" height="16"/><rect x="260" y="26" width="30" height="20"/></g>
+                <g class="s-antigravity"><rect x="8" y="34" width="30" height="10"/><rect x="50" y="18" width="30" height="16"/><rect x="92" y="46" width="30" height="6"/><rect x="134" y="8" width="30" height="12"/><rect x="176" y="20" width="30" height="8"/><rect x="218" y="64" width="30" height="12"/><rect x="260" y="12" width="30" height="12"/></g>
+              </svg>
+              <p class="legend"><span class="k-claude">Claude Code</span><span class="k-codex">Codex</span><span class="k-antigravity">Antigravity</span></p>
+            </div>
+          </article>
+
+          <article class="cell span-4 plate-mist">
+            <div class="cell-text">
+              <h3>Folders, with their sessions beside</h3>
+              <p>Files open in an editor, with Vim keys if you like. Markdown reads as Obsidian shows it, and PDFs, tables, pictures, sound and film open in place.</p>
+            </div>
+            <div class="art folders ui" aria-hidden="true">
+              <div class="sheet">
+                <p class="row" style="--depth: 0"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folderOpen"/></svg><span class="t">kernel</span></p>
+                <p class="row" style="--depth: 1"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folderOpen"/></svg><span class="t">mm</span></p>
+                <p class="row is-on" style="--depth: 2"><svg class="ico" viewBox="0 0 16 16"><use href="#i-file"/></svg><span class="t">fault.c</span><span class="n mod">M</span></p>
+                <p class="row" style="--depth: 2"><svg class="ico" viewBox="0 0 16 16"><use href="#i-file"/></svg><span class="t">mm.h</span></p>
+                <p class="row" style="--depth: 1"><svg class="ico" viewBox="0 0 16 16"><use href="#i-fileText"/></svg><span class="t">notes.md</span></p>
+                <p class="row" style="--depth: 1"><svg class="ico" viewBox="0 0 16 16"><use href="#i-file"/></svg><span class="t">Makefile</span></p>
+              </div>
+              <div class="sheet note-view">
+                <p class="note-title">Page faults</p>
+                <p>Settled in <a>handle_fault</a>, before the page tables are touched.</p>
+                <p class="task"><i class="box on"><svg class="ico" viewBox="0 0 16 16"><use href="#i-check"/></svg></i>Reject writes to read-only areas</p>
+                <p class="task"><i class="box"></i>Count faults per area</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="cell span-4 plate-paper">
+            <div class="cell-text">
+              <h3>Local</h3>
+              <p>No account, no relay and no server of ours. Nothing is installed on a host.</p>
+            </div>
+            <div class="art local ui" aria-hidden="true">
+              <p class="fact"><svg class="ico" viewBox="0 0 16 16"><use href="#i-file"/></svg><span><b>One SQLite file</b>on your Mac</span></p>
+              <p class="fact"><svg class="ico" viewBox="0 0 16 16"><use href="#i-lock"/></svg><span><b>Passwords</b>in the Keychain only</span></p>
+              <p class="fact"><svg class="ico" viewBox="0 0 16 16"><use href="#i-host"/></svg><span><b>Your own ssh</b>keys, jump hosts and config</span></p>
+            </div>
+          </article>
+
+          <article class="cell span-12 plate-ink cli">
+            <div class="cell-text">
+              <h3>One command, the same for every agent</h3>
+              <p>An MCP server and the <code>noema-ade</code> command give every agent the same tools. A guide that ships with the app teaches each agent to use them well.</p>
+              <p><a href="https://github.com/noema-kit/noema-ade/blob/main/docs/architecture/tools.md">Read about the tools</a></p>
+            </div>
+<pre class="term" aria-label="Commands an agent runs"><em># a file at a line, in the panel beside the session</em>
+<q>noema-ade</q> show mm/fault.c:10
+<em># a screenshot of a page, as a phone draws it in the dark</em>
+<q>noema-ade</q> page localhost:5173 --dark --width 390
+<em># another agent's session, started and waited on</em>
+<q>noema-ade</q> session start <s>"Review the change to mm/fault.c"</s>
+<q>noema-ade</q> session wait ID</pre>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="phone" class="band">
+      <div class="wrap split">
+        <div class="split-text">
+          <h2>Your sessions, from your phone</h2>
+          <p class="lead">Turn on phone access, scan a code, and your phone opens a page that the app on your Mac serves. There is no app to install, no relay and no account.</p>
+          <ul class="facts">
+            <li>Read a session as a chat, send it a message and answer what it asks.</li>
+            <li>Stop a turn, or start a new session on a domain.</li>
+            <li>It reaches your Mac on the same Wi-Fi or over a private network of yours.</li>
+            <li>A Mac on power stays awake while phone access is on.</li>
+          </ul>
+        </div>
+        <div class="phones plate-mist ui" aria-hidden="true">
+          <div class="phone">
+            <div class="screen">
+              <p class="ph-head"><b>Sessions</b><svg class="ico" viewBox="0 0 16 16"><use href="#i-add"/></svg></p>
+              <p class="ph-label">Working</p>
+              <p class="ph-row"><svg class="logo claude" viewBox="0 0 24 24"><use href="#logo-claude"/></svg><span><b>Memory that survives a restart</b>Claude Code · agent</span><i class="dot"></i></p>
+              <p class="ph-label">Domains</p>
+              <p class="ph-dom" style="--depth: 0"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folderOpen"/></svg><span>AI</span><i>7</i></p>
+              <p class="ph-dom" style="--depth: 1"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folderOpen"/></svg><span>Agents</span><i>4</i></p>
+              <p class="ph-dom" style="--depth: 2"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folder"/></svg><span>Agent memory</span><i>1</i></p>
+              <p class="ph-dom" style="--depth: 2"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folder"/></svg><span>Tools</span><i>1</i></p>
+              <p class="ph-row" style="--depth: 2"><svg class="logo codex" viewBox="0 0 24 24"><use href="#logo-codex"/></svg><span><b>Design a tool-calling loop</b>Codex · agent · 2h</span></p>
+              <p class="ph-row" style="--depth: 2"><svg class="logo claude" viewBox="0 0 24 24"><use href="#logo-claude"/></svg><span><b>Hand off between two agents</b>Claude Code · agent · 14h</span></p>
+              <p class="ph-dom" style="--depth: 1"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folder"/></svg><span>Inference</span><i>2</i></p>
+              <p class="ph-dom" style="--depth: 1"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folder"/></svg><span>Training</span><i>1</i></p>
+              <p class="ph-dom" style="--depth: 0"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folder"/></svg><span>PL</span><i>6</i></p>
+              <p class="ph-dom" style="--depth: 0"><svg class="ico" viewBox="0 0 16 16"><use href="#i-folder"/></svg><span>System</span><i>12</i></p>
+            </div>
+          </div>
+          <div class="phone">
+            <div class="screen">
+              <p class="ph-head"><svg class="ico" viewBox="0 0 16 16"><use href="#i-back"/></svg><b>Memory that survives a restart</b><i class="dot"></i></p>
+              <p class="bubble">Draw how memory survives a restart.</p>
+              <p class="thought"><svg class="ico" viewBox="0 0 16 16"><use href="#i-next"/></svg>Thought · read 2 files</p>
+              <svg class="diagram" viewBox="0 0 240 104">
+                <g class="arr">
+                  <path d="M56 34v36" marker-end="url(#tip)"/>
+                  <path d="M110 86h20" marker-end="url(#tip)"/>
+                  <path d="M184 70V34" marker-end="url(#tip)"/>
+                  <path d="M130 18h-20" marker-end="url(#tip)"/>
+                </g>
+                <g class="box c-blue"><rect x="2" y="2" width="108" height="32" rx="6"/><text class="th" x="56" y="22" text-anchor="middle">Memory</text></g>
+                <g class="box c-purple"><rect x="130" y="2" width="108" height="32" rx="6"/><text class="th" x="184" y="22" text-anchor="middle">Restore</text></g>
+                <g class="box c-teal"><rect x="2" y="70" width="108" height="32" rx="6"/><text class="th" x="56" y="90" text-anchor="middle">Log</text></g>
+                <g class="box c-teal"><rect x="130" y="70" width="108" height="32" rx="6"/><text class="th" x="184" y="90" text-anchor="middle">Snapshot</text></g>
+              </svg>
+              <p>Two files on disk carry memory over a restart: the log takes each change, and the snapshot holds the whole.</p>
+              <div class="recap">
+                <p>Shall I compact the log in the background?</p>
+                <p class="replies"><span class="btn primary">Compact in the background</span><span class="btn">Show the restart test</span><span class="btn">Leave it</span></p>
+              </div>
+              <div class="composer"><svg class="ico" viewBox="0 0 16 16"><use href="#i-add"/></svg><span>Message Claude Code</span><span class="send"><svg class="ico" viewBox="0 0 16 16"><use href="#i-send"/></svg></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ahead" class="band">
+      <div class="wrap">
+        <div class="head">
+          <h2>On other machines, at other hours</h2>
+        </div>
+        <dl class="trio">
+          <div>
+            <dt><svg class="ico" viewBox="0 0 16 16"><use href="#i-host"/></svg>Hosts</dt>
+            <dd>A host is any machine your <code>ssh</code> reaches. ADE runs your own <code>ssh</code>, so your keys, jump hosts and <code>~/.ssh/config</code> apply. Everything that goes to a host shares one connection, and nothing is installed there.</dd>
+          </div>
+          <div>
+            <dt><svg class="ico" viewBox="0 0 16 16"><use href="#i-clock"/></svg>Routines</dt>
+            <dd>A routine gives an agent a prompt on a schedule: every few hours, daily, monthly, or as cron. It keeps one session in its domain and goes on in it at each run, so its work sits with the rest.</dd>
+          </div>
+          <div>
+            <dt><svg class="ico" viewBox="0 0 16 16"><use href="#i-again"/></svg>Quitting</dt>
+            <dd>An agent in the middle of a reply finishes it after ADE quits, and one that waits for your answer waits for it. The tab comes back with what happened meanwhile.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section id="themes" class="night">
+      <canvas class="sky scripted" aria-hidden="true"></canvas>
+      <noscript>
+        <picture class="sky-still"><img src="images/galaxy.jpg" width="1800" height="1125" loading="lazy" alt="ADE in the Galaxy theme, with domains drawn as stars on a night sky"></picture>
+      </noscript>
+      <div class="wrap night-text">
+        <h2>Quiet by default, a night sky if you like</h2>
+        <p>Noema, the default theme, is quiet in light and in dark and draws the map as a graph in ink. Galaxy draws your domains as stars, as here. Both take any font you have installed, the window zooms, and every shortcut can be rebound.</p>
+        <p><a href="https://github.com/noema-kit/noema-ade/blob/main/docs/themes.md">Make a theme of your own</a></p>
+      </div>
+    </section>
+
+    <section id="agents" class="band">
+      <div class="wrap">
+        <div class="head">
+          <h2>Three agents, treated alike</h2>
+          <p class="lead">ADE runs three agents and gives each the same window, wherever the agent allows it. You bring the agent, installed and signed in as you use it in a terminal.</p>
+        </div>
+        <div class="table-scroll">
+          <table class="agents">
+            <thead>
+              <tr>
+                <td></td>
+                <th scope="col"><svg class="logo claude" viewBox="0 0 24 24"><use href="#logo-claude"/></svg>Claude Code</th>
+                <th scope="col"><svg class="logo codex" viewBox="0 0 24 24"><use href="#logo-codex"/></svg>Codex</th>
+                <th scope="col"><svg class="logo antigravity" viewBox="0 0 24 24"><use href="#logo-antigravity"/></svg>Antigravity</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Terminal, the agent's own interface</th><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+              <tr><th scope="row">Chat</th><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+              <tr><th scope="row">ADE's tools, task list and drawings</th><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+              <tr><th scope="row">Plan limits and token usage</th><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+              <tr><th scope="row">Fork a chat from any turn</th><td class="yes">Yes</td><td class="yes">Yes</td><td class="no">No</td></tr>
+              <tr><th scope="row">Put back the files a turn changed</th><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
+              <tr><th scope="row">Sessions and chats on an SSH host</th><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="screens" class="band">
+      <div class="wrap">
+        <div class="head">
+          <h2>The window itself</h2>
+          <p class="lead">The drawings above are sketches of the app. These are pictures of it, in the colours your system is set to.</p>
+        </div>
+        <ul class="shots">
+          <li><a href="images/map-light.jpg"><picture><source srcset="images/map-dark.jpg" media="(prefers-color-scheme: dark)"><img src="images/map-light.jpg" width="1800" height="1125" loading="lazy" alt="The domain tree in the list, the map of domains in the middle and the Kernel domain's sessions on the right"></picture><span>Domains</span></a></li>
+          <li><a href="images/chat-light.jpg"><picture><source srcset="images/chat-dark.jpg" media="(prefers-color-scheme: dark)"><img src="images/chat-light.jpg" width="1800" height="1125" loading="lazy" alt="A Claude Code session as a chat, between the sessions sorted by domain and the change its agent made"></picture><span>Chat</span></a></li>
+          <li><a href="images/terminal-light.jpg"><picture><source srcset="images/terminal-dark.jpg" media="(prefers-color-scheme: dark)"><img src="images/terminal-light.jpg" width="1800" height="1125" loading="lazy" alt="Three tiled terminal panes: an editor, a commit history and a file count"></picture><span>Terminal</span></a></li>
+          <li><a href="images/folders-light.jpg"><picture><source srcset="images/folders-dark.jpg" media="(prefers-color-scheme: dark)"><img src="images/folders-light.jpg" width="1800" height="1125" loading="lazy" alt="The Folders view: a folder's tree, a file in the middle and its session beside"></picture><span>Folders</span></a></li>
+          <li><a href="images/source-light.jpg"><picture><source srcset="images/source-dark.jpg" media="(prefers-color-scheme: dark)"><img src="images/source-light.jpg" width="1800" height="1125" loading="lazy" alt="Source Control: the changed file, the history as a graph, and the change compared in the middle"></picture><span>Source Control</span></a></li>
+          <li><a href="images/usage-light.jpg"><picture><source srcset="images/usage-dark.jpg" media="(prefers-color-scheme: dark)"><img src="images/usage-light.jpg" width="1800" height="1125" loading="lazy" alt="Settings, Usage, Analytics: tokens by day stacked by agent, and the sessions that used the most"></picture><span>Usage</span></a></li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="install" class="band">
+      <div class="wrap pair">
+        <div class="pair-head">
+          <h2>Install</h2>
+          <p class="lead">Noema ADE is a Mac app, for Apple silicon and Intel. It is free, and open source under the MIT licence.</p>
+        </div>
+        <ol class="steps">
+          <li>
+            <h3>Download it</h3>
+            <p>Take the disk image from the latest release, and move Noema ADE to Applications.</p>
+            <p><a class="button primary" href="https://github.com/noema-kit/noema-ade/releases/latest">Download for macOS</a></p>
+          </li>
+          <li>
+            <h3>Let macOS open it</h3>
+            <p>The app is not notarised, so macOS asks once. Open it, then choose <strong>Open Anyway</strong> in System Settings › Privacy &amp; Security, or run:</p>
+            <div class="command">
+              <code id="quarantine">xattr -dr com.apple.quarantine "/Applications/Noema ADE.app"</code>
+              <button class="scripted" type="button" data-copy="quarantine">Copy</button>
+            </div>
+          </li>
+          <li>
+            <h3>Bring an agent</h3>
+            <p>ADE needs at least one of <a href="https://github.com/anthropics/claude-code">Claude Code</a>, <a href="https://github.com/openai/codex">Codex</a> or the Antigravity CLI, <code>agy</code>, installed and signed in as you use it in a terminal.</p>
+          </li>
+          <li>
+            <h3>Make a domain, and add sessions</h3>
+            <p>Click + on Domains, or double-click the map. New session starts one with any agent, and Add existing brings in sessions from every agent's history.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="questions" class="band">
+      <div class="wrap pair">
+        <h2>Questions</h2>
+        <div class="faq">
+          <details>
+            <summary>What is an ADE?</summary>
+            <p>An agent-centric development environment. An IDE is laid out around files, for someone who writes the code. An ADE is laid out around agent sessions: what each is about, how it runs and what it changed.</p>
+          </details>
+          <details>
+            <summary>Which agents does it work with?</summary>
+            <p>Claude Code, Codex and Antigravity. Each runs as a terminal and as a chat, and gets the same tools. A few things depend on the agent: forking a chat from a turn needs Claude Code or Codex, and putting back the files a turn changed, and sessions on an SSH host, need Claude Code.</p>
+          </details>
+          <details>
+            <summary>Does ADE keep my sessions?</summary>
+            <p>No. Agents keep their own sessions, and ADE reads them where they are. It stores only where each session belongs, your routines and your settings, in one SQLite file on your Mac.</p>
+          </details>
+          <details>
+            <summary>How does my phone reach it?</summary>
+            <p>The app on your Mac serves a page, and a scanned code pairs your phone with it. The phone reaches your Mac on the same Wi-Fi or over a private network of yours. Nothing goes through a relay or an account.</p>
+          </details>
+          <details>
+            <summary>Does it run on Windows or Linux?</summary>
+            <p>Not yet. The app is for macOS, on Apple silicon and Intel.</p>
+          </details>
+          <details>
+            <summary>Why does macOS warn me when I open it?</summary>
+            <p>The app is not notarised by Apple. Choose Open Anyway in System Settings › Privacy &amp; Security, or clear the flag with the command under Install.</p>
+          </details>
+          <details>
+            <summary>Is everything on this page in the latest release?</summary>
+            <p>Not always. ADE is young and changes quickly, and this page follows its development. The <a href="https://github.com/noema-kit/noema-ade/releases">release notes</a> say what each release brings.</p>
+          </details>
+          <details>
+            <summary>Is it free?</summary>
+            <p>Yes. Noema ADE is open source under the MIT licence. You pay only for the agents you already use.</p>
+          </details>
+          <details>
+            <summary>What is Noema Kit?</summary>
+            <p>A set of tools for an AI-native personal knowledge system. ADE is its first tool, and does not depend on the others.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="closing">
+      <div class="wrap">
+        <div class="closing-plate">
+          <div>
+            <h2>Put your sessions in order.</h2>
+            <div class="actions">
+              <a class="button primary" href="https://github.com/noema-kit/noema-ade/releases/latest">Download for macOS</a>
+              <a class="button" href="https://github.com/noema-kit/noema-ade">View on GitHub</a>
+            </div>
+          </div>
+          <svg class="nest" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#mark"/></svg>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-row">
+      <div class="foot-about">
+        <p class="brand"><svg class="mark" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#mark"/></svg>Noema ADE</p>
+        <p>Noema ADE is the first tool of <a href="https://github.com/noema-kit">Noema Kit</a>, under the <a href="https://github.com/noema-kit/noema-ade/blob/main/LICENSE">MIT licence</a>.</p>
+        <p>This page sets no cookies and loads nothing from other sites. The agents' marks belong to Anthropic, OpenAI and Google.</p>
+      </div>
+      <nav aria-labelledby="foot-read">
+        <h2 id="foot-read">Read</h2>
+        <a href="https://github.com/noema-kit/noema-ade/blob/main/docs/design/README.md">Design</a>
+        <a href="https://github.com/noema-kit/noema-ade/blob/main/docs/architecture/README.md">Architecture</a>
+        <a href="https://github.com/noema-kit/noema-ade/blob/main/docs/architecture/tools.md">Tools</a>
+        <a href="https://github.com/noema-kit/noema-ade/blob/main/docs/themes.md">Themes</a>
+      </nav>
+      <nav aria-labelledby="foot-follow">
+        <h2 id="foot-follow">Follow</h2>
+        <a href="https://github.com/noema-kit/noema-ade">GitHub</a>
+        <a href="https://github.com/noema-kit/noema-ade/releases">Releases</a>
+        <a href="https://github.com/noema-kit/noema-ade/issues">Issues</a>
+        <a href="https://github.com/noema-kit/noema-ade/blob/main/docs/development.md">Build from source</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
