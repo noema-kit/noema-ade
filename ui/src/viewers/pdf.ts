@@ -12,12 +12,12 @@ import { menu, menuGroups, menuItem } from "../shared/menu";
 import { nameOf } from "../shared/path";
 import { data, matched, matchTheme, open } from "./pdf-file";
 import { keepPlace, type Place, placeOf, type Zoom } from "./places";
-import { type Heading, outlineMenu, pinches, type Source, type Viewer } from "./viewer";
+import { middleOf, pinches, type Point, stretches } from "./stretch";
+import { type Heading, outlineMenu, type Source, type Viewer } from "./viewer";
 
 const EDGE = 10; // The room left around a page that fits the tab, in pixels.
 const WIDEST = 1.5; // How large a page grows by itself to fill a wide tab.
 const LEVELS = [0.25, 0.33, 0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 6, 8];
-const REDRAWN = 150; // Milliseconds a page is stretched while its size changes, before it is drawn again.
 
 /** Follows a PDF's links: a place in it by `jump`, which can be come back from, and an address in the browser. */
 class Links extends PDFLinkService {
@@ -73,11 +73,13 @@ export const joined = (text: string) =>
 /** Shows the PDF that `source` names. */
 export function pdf(source: Source): Viewer {
   const over = new AbortController(); // Told once the tab lets go of it.
-  const box = el("div", { className: "pdf-box", tabIndex: -1 }, el("div", { className: "pdfViewer" }));
+  const sheet = el("div", { className: "pdfViewer" });
+  const box = el("div", { className: "pdf-box", tabIndex: -1 }, el("div", {}, sheet));
   const bus = new EventBus();
   const links = new Links(bus, jump, goBack, source.web);
   const viewer = new PDFViewer({
     container: box,
+    viewer: sheet,
     eventBus: bus,
     linkService: links,
     findController: new PDFFindController({ eventBus: bus, linkService: links, delay: 120 }),
@@ -133,23 +135,45 @@ export function pdf(source: Source): Viewer {
     return Math.min(wide, wanted === "auto" ? WIDEST : ((box.clientHeight - 2 * EDGE) * page.scale) / page.height);
   }
 
-  /** Sizes the pages, keeping the point at `origin` in place, or else what is at the top. */
-  function resize(wanted: Zoom, origin?: [number, number]) {
+  const sizing = stretches({
+    box,
+    sheet,
+    column: true,
+    edge: 0,
+    part: pageAt,
+    laid: () => viewer.currentScale,
+    lay: (scale) => (viewer.currentScale = scale),
+  });
+
+  /** The page at a point of the window, or else the nearest. */
+  function pageAt({ clientY }: Point) {
+    let at = viewer.currentPageNumber - 1;
+    const page = (by = 0): HTMLElement | undefined => viewer.getPageView(at + by)?.div;
+    while (page(1) && page()!.getBoundingClientRect().bottom < clientY) at++;
+    while (page(-1) && page()!.getBoundingClientRect().top > clientY) at--;
+    return page()!;
+  }
+
+  /** Sizes the pages at once, keeping what is at the top. */
+  function resize(wanted: Zoom) {
     zoom = wanted;
-    viewer.updateScale({ scaleFactor: scaleOf(wanted) / viewer.currentScale, drawingDelay: REDRAWN, origin });
+    sizing.jump(scaleOf(wanted), middleOf(box, "top"));
     save();
+  }
+
+  /** Stretches the pages about the point `at`, to be drawn again once they rest. */
+  function stretch(scale: number, at: Point) {
+    zoom = Math.max(LEVELS[0], Math.min(scale, LEVELS.at(-1)!));
+    sizing.stretch(zoom, at);
   }
 
   /** Sizes them one step larger or smaller, about the middle of the tab. */
   function step(by: 1 | -1) {
-    const next = by > 0 ? LEVELS.find((level) => level > viewer.currentScale * 1.02) : LEVELS.findLast((level) => level < viewer.currentScale * 0.98);
-    if (next) resize(next, [box.clientWidth / 2, box.clientHeight / 2]);
+    const next = by > 0 ? LEVELS.find((level) => level > sizing.shown() * 1.02) : LEVELS.findLast((level) => level < sizing.shown() * 0.98);
+    if (next) stretch(next, middleOf(box));
   }
 
-  pinches(box, () => viewer.currentScale, (scale, { clientX, clientY }) => {
-    const { left, top } = box.getBoundingClientRect();
-    resize(Math.max(LEVELS[0], Math.min(scale, LEVELS.at(-1)!)), [clientX - left, clientY - top]);
-  });
+  pinches(box, sizing.shown, stretch, sizing.rest);
 
   // Laying it out
 
@@ -183,8 +207,8 @@ export function pdf(source: Source): Viewer {
       // Out of sight, it keeps only the pages it will show first: each takes megabytes.
       for (const page of viewer.getCachedPageViews()) if (Math.abs(page.id - viewer.currentPageNumber) > 1) page.destroy();
     } else if (!at) settle();
-    else if (typeof zoom === "number") viewer.update();
-    else resize(zoom);
+    else if (typeof zoom === "number") (sizing.seen(), viewer.update());
+    else sizing.stretch(scaleOf(zoom), middleOf(box, "top"), true);
   });
   watched.observe(box);
   /** Draws the pages again as sharp as the screen, once the window moves to another or the page's zoom changes. */
@@ -317,6 +341,7 @@ export function pdf(source: Source): Viewer {
     close() {
       over.abort();
       watched.disconnect();
+      sizing.close();
       viewer.setDocument(null as never);
       links.setDocument(null);
       close();

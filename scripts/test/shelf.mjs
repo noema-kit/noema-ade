@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 
 const md5 = (...parts) => createHash("md5").update(Buffer.concat(parts)).digest();
 
@@ -141,4 +142,43 @@ To [[paper.pdf#page=8|page 8]], [the last page](paper.pdf#page=12), [[part#Wante
 
 The note's own.
 ${Array.from({ length: 40 }, (_, at) => `\nLine ${at + 1} of it.\n`).join("")}`);
+}
+
+/** A picture `width` by `height` in full colour, as a PNG: bands of colour with a grain, so it packs about as well as a screenshot. */
+function png(width, height) {
+  const rows = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0, at = 0; y < height; y++) {
+    at++; // Each row begins with how it was filtered: not at all.
+    for (let x = 0; x < width; x++) {
+      rows[at++] = (x >> 4) ^ (y >> 5);
+      rows[at++] = (y >> 4) + ((x * y) & 7);
+      rows[at++] = (x + y) >> 5;
+    }
+  }
+  const chunk = (kind, data) => {
+    const body = Buffer.concat([Buffer.from(kind), data]);
+    const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    length.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, sum]);
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  head.set([8, 2], 8); // Eight bits a colour, and three colours.
+  return Buffer.concat([Buffer.from("89504E470D0A1A0A", "hex"), chunk("IHDR", head), chunk("IDAT", deflateSync(rows, { level: 1 })), chunk("IEND", Buffer.of())]);
+}
+
+/** Fills `folder` with a large file of each kind that is sized and moved about in: a photograph's pixels, a drawing of thousands of shapes and a book. */
+export function heavy(folder) {
+  mkdirSync(folder, { recursive: true });
+  const put = (name, data) => writeFileSync(join(folder, name), data);
+  put("photo.png", png(4000, 3000));
+  const shapes = Array.from({ length: 4000 }, (_, at) => {
+    const [x, y] = [(at % 80) * 30, Math.floor(at / 80) * 30];
+    return `<g transform="translate(${x} ${y})"><rect width="24" height="18" rx="4" fill="#${((at * 2654435) % 0xffffff).toString(16).padStart(6, "0")}" stroke="#345"/><path d="M2 9C8 0 16 18 22 9" fill="none" stroke="#fff"/><text x="3" y="26" font-size="6">n${at}</text></g>`;
+  });
+  put("plan.svg", `<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1500" viewBox="0 0 2400 1500">${shapes.join("")}</svg>\n`);
+  const line = (page, at) => `${page}.${at} The journal replays each record once per mount, so`;
+  put("book.pdf", pdf(Array.from({ length: 300 }, (_, page) => Array.from({ length: 19 }, (_, at) => line(page + 1, at + 1)))));
 }

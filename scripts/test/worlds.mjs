@@ -7,7 +7,7 @@ import { appendFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { shelf } from "./shelf.mjs";
+import { heavy, shelf } from "./shelf.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const lines = (records) => records.map((record) => `${JSON.stringify(record)}\n`).join("");
@@ -262,6 +262,7 @@ export function large(work, scale = 1) {
   const codexCount = count(250);
   for (let n = 0; n < codexCount; n++) codexSession(n, folders[(n * 7) % folders.length], codexLong[n] ?? 1 + (n % 8), n * 45);
 
+  heavy(join(folders[0], "heavy"));
   mkdirSync(join(work, "antigravity"));
   const none = "/usr/bin/false";
   return { CLAUDE_CONFIG_DIR: join(work, "claude"), CODEX_HOME: join(work, "codex"), NOEMA_ADE_STORE: join(work, "deck.db"), NOEMA_ADE_ANTIGRAVITY_HOME: join(work, "antigravity"), NOEMA_ADE_CLAUDE: none, NOEMA_ADE_CODEX: none, NOEMA_ADE_ANTIGRAVITY: none };

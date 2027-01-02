@@ -7,4 +7,5 @@ export const timing = {
   side: 2500, // Between the side panel's looks while it shows.
   chat: 1500, // Between a chat's looks at a record that may have grown.
   click: 220, // A click on a session's row waits, in case it is the first of a double click.
+  rest: 150, // Without a change before what a pinch or a resize stretched is drawn at its new size.
 };

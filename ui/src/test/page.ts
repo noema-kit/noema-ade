@@ -157,6 +157,34 @@ export function pointer(target: Element, type: string, [x, y]: number[], more = 
   target.dispatchEvent(new PointerEvent(type, event));
 }
 
+/** Puts two fingers on `box` at a point of the window: `to` spreads them to so many times as far apart, and `end` lifts them. */
+export function pinch(box: Element, at: { clientX: number; clientY: number }) {
+  let last = 1;
+  const tell = (type: string, scale: number) => box.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, ...at }), { scale }));
+  const webkit = "GestureEvent" in window;
+  // Elsewhere than in WebKit a pinch is the wheel turned with Control held, by how much the fingers spread.
+  const turn = (by: number) => box.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100 * Math.log(by), ...at }));
+  if (webkit) tell("gesturestart", 1);
+  return {
+    to(scale: number) {
+      if (webkit) tell("gesturechange", scale);
+      else turn(scale / last);
+      last = scale;
+    },
+    end: () => (webkit ? tell("gestureend", last) : turn(1)),
+  };
+}
+
+/** Drags what is shown in `box` by the pointer, `by` pixels across and down, and lets go, as a click tells of too. */
+export function dragBy(box: Element, [x, y]: number[]) {
+  const from = centre(box);
+  const on = one(".picture-sheet", box);
+  pointer(on, "pointerdown", from);
+  for (const part of [0.5, 1]) pointer(on, "pointermove", [from[0] + x * part, from[1] + y * part]);
+  pointer(on, "pointerup", [from[0] + x, from[1] + y]);
+  on.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: from[0] + x, clientY: from[1] + y }));
+}
+
 export async function clickDomain(name: string) {
   pointer($("map"), "pointerdown", centre(domain(name)));
   pointer($("map"), "pointerup", centre(domain(name)));

@@ -53,26 +53,6 @@ export interface Heading {
 /** Where a film at `address` is loaded from to show its first frame, which WebKit draws only for one that begins past its start. */
 export const filmAt = (address: string) => `${address}#t=0.001`;
 
-/** Has a pinch over `box` size what it shows: from `now()` to what `to` is told, about a point of the window. */
-export function pinches(box: HTMLElement, now: () => number, to: (scale: number, at: { clientX: number; clientY: number }) => void) {
-  let from = 1; // How large it was as the pinch began.
-  if ("GestureEvent" in window) {
-    type Pinch = MouseEvent & { scale: number };
-    box.addEventListener("gesturestart", (event) => (event.preventDefault(), (from = now())));
-    box.addEventListener("gesturechange", (event) => (event.preventDefault(), to(from * (event as Pinch).scale, event as Pinch)));
-    return;
-  }
-  // Other browsers tell a pinch as the wheel turned with Control held, and not where it begins or ends.
-  let over = 0;
-  box.addEventListener("wheel", (event) => {
-    if (!event.ctrlKey) return;
-    event.preventDefault();
-    if (event.timeStamp > over) from = now();
-    over = event.timeStamp + 400;
-    to((from *= Math.exp(-event.deltaY / 100)), event);
-  }, { passive: false });
-}
-
 /** Lists headings under `anchor`, each a click from its place. */
 export function outlineMenu(anchor: HTMLElement, headings: Heading[]) {
   menu(anchor, headings.map(({ text, level, go }) => {

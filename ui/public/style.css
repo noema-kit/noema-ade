@@ -1626,13 +1626,17 @@ body.foldered #side-wide, body.foldered #side-scope { display: none; }
 /* What replaces a viewer whose file changed is laid out unseen over it until it has drawn. */
 .file-view .doc > .coming { visibility: hidden; }
 
-/* A picture, over a pattern where it lets the ground through. Shown larger than the tab it scrolls. */
+/* A picture, over a pattern where it lets the ground through. Shown larger than its box it is dragged about or scrolled. */
 .picture { position: absolute; inset: 0; display: flex; padding: 16px; overflow: auto; overscroll-behavior: contain; outline: none; }
-.picture img { flex: none; margin: auto; background: repeating-conic-gradient(var(--field) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
+.picture > div { flex: none; margin: auto; }
+.picture-sheet { background: repeating-conic-gradient(var(--field) 0 25%, transparent 0 50%) 0 0 / 16px 16px; transform-origin: 0 0; }
+.picture img { display: block; }
 /* It fits from its first bytes on, before its size is known for anything else. */
-.picture img:not([style]) { max-width: 100%; max-height: 100%; }
-.picture img.larger { cursor: zoom-in; }
-.picture img.smaller { cursor: zoom-out; }
+.picture:not(.sized) div { display: contents; }
+.picture:not(.sized) img { max-width: 100%; max-height: 100%; margin: auto; }
+.picture.larger > div { cursor: zoom-in; }
+.picture.loose > div { cursor: grab; }
+.picture.loose > .held { cursor: grabbing; }
 .file-tools .size { padding: 0 6px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* A table: its heads and its rows' numbers stay as it scrolls. */
 .csv, .csv-box { position: absolute; inset: 0; }
@@ -1663,7 +1667,8 @@ body.foldered #side-wide, body.foldered #side-scope { display: none; }
 :root[data-mode="dark"]:not(.pdf-matched) .pdf { --mark: color-mix(in srgb, var(--accent) 55%, #000); }
 .pdf-box { overflow: auto; overscroll-behavior: contain; outline: none; }
 /* One with nothing to scroll would have PDF.js scroll what holds it. */
-.pdfViewer { --scale-factor: 1; min-height: calc(100% + 1px); padding-top: 10px; }
+.pdf-box > div { min-height: calc(100% + 1px); }
+.pdfViewer { --scale-factor: 1; padding-top: 10px; transform-origin: 0 0; }
 .pdfViewer .page {
   --user-unit: 1;
   --total-scale-factor: calc(var(--scale-factor) * var(--user-unit));

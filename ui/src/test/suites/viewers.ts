@@ -1,12 +1,12 @@
 // Files that open in no editor: a PDF, a table, a picture and a sound, each in a viewer of its own, and a note that shows them within it.
 
 import { sourceOf } from "../../app/requests";
-import { panes, state } from "../../main";
+import { panes, state, timing } from "../../main";
 import { $, el } from "../../shared/dom";
 import { openTarget } from "../../side/side";
 import { before, expect, painted, sleep, test, until } from "../harness";
 import { EditorView } from "@codemirror/view";
-import { all, choose, files, inView, key, newest, newShell, offered, onDisk, one, press, sideEditor, sideFront, sideFrontName, sideNames, sideTabs, typeIn, VIEW } from "../page";
+import { all, choose, dragBy, files, inView, key, newest, newShell, offered, onDisk, one, pinch, press, sideEditor, sideFront, sideFrontName, sideNames, sideTabs, typeIn, VIEW } from "../page";
 
 let work = ""; // The made-up world's folder, whose `shelf` `scripts/test/shelf.mjs` fills.
 const copies: string[] = []; // What was copied. The person's own clipboard is left alone.
@@ -35,6 +35,13 @@ async function back(name: string) {
 }
 /** A button in the corner of the file in front. */
 const tool = (label: string) => inView<HTMLButtonElement>(`.file-tools [aria-label="${label}"]`);
+/** Pinches as `pinch` does, but what it stretches is drawn anew only once it ends, however slow the machine is to show it. */
+function hold(...on: Parameters<typeof pinch>) {
+  const { rest } = timing;
+  timing.rest = 60000;
+  const grip = pinch(...on);
+  return { ...grip, end: () => ((timing.rest = rest), grip.end()) };
+}
 /** What the menu under More says, each choice that is on with a star. */
 function more() {
   tool("More").click();
@@ -150,6 +157,38 @@ test("a PDF's text is found over the ends of its lines, copies as a quotation th
   choose("Actual size");
   // Its 300 points are 400 of the screen's pixels.
   await until("its own size", () => wide() === 400);
+
+  // A pinch stretches the pages as they are drawn, about the point under it, and draws them again where they came to.
+  const box = inView(".pdf-box").getBoundingClientRect();
+  const at = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+  const under = () => {
+    const page = all(`${VIEW} .pdfViewer .page`).find((page) => page.getBoundingClientRect().bottom > at.clientY)!;
+    const { top, height } = page.getBoundingClientRect();
+    return Number(page.dataset.pageNumber) + (at.clientY - top) / height;
+  };
+  const held = under();
+  const grip = hold(inView(".pdf-box"), at);
+  grip.to(1.5);
+  grip.to(2);
+  await until("the pages stretched", () => wide() === 800);
+  const laid = pageAt(3).offsetWidth;
+  const stretched = under();
+  grip.end();
+  await until("the pages drawn at that size", () => pageAt(3).offsetWidth === 800);
+  expect(laid === 400, `the pages were laid out again while they were pinched, ${laid} wide`);
+  expect(Math.abs(stretched - held) < 0.01 && Math.abs(under() - held) < 0.01, `${held} was under the fingers, then ${stretched}, and ${under()} once drawn`);
+
+  // Put out of sight before it is drawn again, it is where it was as it comes back.
+  tool("Smaller").click();
+  await painted();
+  const [small, place] = [wide(), under()];
+  const paper = sideFront()!;
+  await open("table.csv");
+  await sleep(300);
+  press(paper);
+  await until("the PDF drawn at that size", () => sideFrontName() === "paper.pdf" && Math.abs(pageAt(3).offsetWidth - small) <= 1);
+  expect(small < 800 && Math.abs(under() - place) < 0.02, `${place} was in the middle of a PDF put out of sight, and ${under()} as it came back`);
+  one(".close", sideTabs().find((tab) => one(".title", tab).textContent === "table.csv")!).click();
 });
 
 test("a locked PDF opens with its password, one that is damaged says so, and one that is built again keeps its place", async () => {
@@ -273,6 +312,26 @@ test("a picture fits its tab until a click shows it at its own size where it was
   expect(large.width === 3000 && Math.abs((at.clientX - large.left) / large.width - 0.75) < 0.01, `a click showed it ${large.width} wide, with ${(at.clientX - large.left) / large.width} of it under the pointer`);
   image.dispatchEvent(new MouseEvent("click", { bubbles: true, ...at }));
   expect(Math.abs(image.getBoundingClientRect().width - small.width) < 1, "a second click did not fit it to the tab again");
+
+  // A pinch stretches it about the point under it, and it is drawn again in that place. Then it is dragged about, which is no click.
+  const grip = hold(box, at);
+  grip.to(1.5);
+  await until("the picture stretched", () => Math.abs(image.getBoundingClientRect().width - small.width * 1.5) < 1);
+  box.style.paddingRight = "1px"; // Its box told of another size, as by a scroll bar, the pinch goes on.
+  await painted();
+  const share = () => (at.clientX - image.getBoundingClientRect().left) / image.getBoundingClientRect().width;
+  const [laid, stretched] = [image.offsetWidth, share()];
+  box.style.paddingRight = "";
+  grip.end();
+  await until("the picture drawn at that size", () => Math.abs(image.offsetWidth - small.width * 1.5) <= 1);
+  expect(Math.abs(laid - small.width) <= 1, `the picture was laid out again while it was pinched, ${laid} wide`);
+  expect(Math.abs(stretched - 0.75) < 0.01 && Math.abs(share() - 0.75) < 0.01, `${stretched} of it was under the fingers, and ${share()} once drawn`);
+  const was = image.getBoundingClientRect();
+  dragBy(box, [40, 0]);
+  const is = image.getBoundingClientRect();
+  expect(is.left - was.left === 40 && is.width === was.width, `dragged 40 px, it moved by ${is.left - was.left} and was ${is.width} wide, from ${was.width}`);
+  image.dispatchEvent(new MouseEvent("click", { bubbles: true, ...at }));
+  await until("the picture fitted again", () => Math.abs(image.getBoundingClientRect().width - small.width) < 1);
   tool("Source").click();
   await until("its source", () => document.querySelector(`${VIEW} .cm-editor`) && sideEditor().state.doc.toString().startsWith("<svg"));
   tool("Preview").click();

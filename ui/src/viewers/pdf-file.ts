@@ -69,6 +69,7 @@ export function open(address: string, size: number, locked: (give: (password: st
     range: parts,
     rangeChunkSize: PART,
     disableStream: true,
+    enableHWA: true, // Drawn in memory instead, a page is copied to the screen again at each size it is stretched to.
     disableAutoFetch: size > WHOLE,
     verbosity: VerbosityLevel.ERRORS,
     cMapUrl: data("cmaps"),
