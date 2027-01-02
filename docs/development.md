@@ -36,42 +36,21 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 scripts/test.mjs         # the interface's suites, in about half a minute
-scripts/test.mjs perf    # its measures, in about 40 s
+scripts/test.mjs perf    # its measures, in about a minute
 ```
 
-`scripts/test.mjs` builds the interface first, and that build fails on a type error. `npm run check` in `ui/` checks the types alone. Name suites to run only those, as `scripts/test.mjs chat hosts`.
+[Testing](testing.md) tells how the last two work.
 
-A suite is a file of `ui/src/test/suites`, for one part of the window: the map, the sessions, panes, tiling, the terminal, files, viewers, tools, chats, turns, agents, hosts, the phone's page, routines and settings. Its cases drive the interface from inside the page, as a person would, and build on one another in the order written. Each suite runs alone in a made-up world of its own (`scripts/test/worlds.mjs`): a store, sessions with a reply's tokens each, a small Git repository, a file of each kind that has a viewer, made byte by byte (`scripts/test/shelf.mjs`), an `ssh` config that names one host, and stand-ins for Claude Code, Codex, Antigravity, `ssh`, which runs what it is given on this machine, the Keychain, and the program that opens links. So suites run side by side, nothing of yours is read or changed but what this machine is doing, for the monitor, and a suite that fails can be run again by itself.
+## Pictures
 
-Each case is told of as it ends. The first that fails ends its suite and says what the page showed then: an error nobody caught, its message to the person, each tab's last line, and the requests the core refused or had not answered. `--waits` lists under each case what it waited for longest, as a case that failed always does.
+`docs/assets` holds every picture the README, these pages and the website show.
 
-On a Mac the page is WebKit's, which ADE's window draws with, in a window off every screen that never takes the keys (`scripts/test/webkit.swift`, compiled on first use, which needs Xcode's command line tools). `--chrome` gives it to a headless Chrome, as happens elsewhere; `CHROME` names another Chromium browser. Neither is the desktop window: `--window` runs the suites there, one after another, which also proves what only the window does, its commands, its version and zooming. Run that before a release, with the window in front and your hands off it.
+| Folder | Holds |
+| --- | --- |
+| `screenshots/` | The app, light and dark, as `scripts/screenshots.sh` takes it. |
+| `icons/` | Links to the app's own icons. |
 
-To add a case, write `test(name, run)` in the suite it belongs to, or a new file for a new part. `harness.ts` gives `before`, for what readies the map, `until`, which waits for something and says what it waited for, and `expect`; `page.ts` reads the page and acts on it. `until` looks again by the clock, which a slow page falls behind: a check that also acts, as by scrolling, waits for the frame (`painted`) before the next look. The suites shorten ADE's waits (`ui/src/shared/timing.ts`), and a case that tests one waits it out.
-
-`scripts/stand-ins/chat/` keeps one short real turn of each agent in its structured mode, with the same turn's record beside it: Claude Code 2.1.333 (`claude -p` on `stream-json`), Codex 0.172.0 (`codex app-server`) and Antigravity 1.5.21 (`agy acp`). In each the agent reads a file, changes it and runs a command, asking leave on the way; Claude Code asks a question first. The core's chat tests read them. Before they were kept, the folder became `/work/demo` and the home `/Users/me`, the lists of tools, commands and models were cut to a few, and what told of the account, the machine, its MCP servers and its hooks was taken out; of Codex's rollout only its events are kept. Record them again when an agent changes what it sends.
-
-The scripts beside them stand in for each agent in the suites, playing the kept turn for each message under IDs of their own:
-
-- `claude` answers the greeting as the agent did, says what it runs with and changes it when asked, waits where the agent was given an answer, and ends the turn when told to stop. Told of a plan, it first makes a task list, starts background work and offers a shell block to run; it tells how full its context is, stops background work and puts files back. On a host it keeps the session's record there.
-- `codex` starts, resumes or forks a thread, lists two models and no skills, and tells how full the context is.
-- `agy` speaks ACP: it opens a session that `agy` lists and adds the kept transcript to the conversation's.
-
-The task list, background work, sub-agents, context use, file rewind and forks were seen on Claude Code 2.1.333 and Codex 0.172.0 and are tested from their shapes, not from kept turns.
-
-On GitHub the CI workflow runs these on Linux for each push to `main` and each pull request, with the measures allowed five times their budget, as GitHub is often short of Macs. ADE is made for macOS, so a page under test there is told it is on a Mac, and a pane's shell is Bash, as a Mac's `sh` is. CI cannot tell what only a Mac shows: the core's and the window's own code for it, and the interface in WebKit. Run all of these on a Mac before a release.
-
-## Performance
-
-`scripts/test.mjs perf` runs the measures of `ui/src/test/perf` the same way, one suite at a time: what the core answers (`core`), panes and tabs (`panes`), a long chat (`chat`), and the map and lists (`list`). Their world holds about 500 Claude Code and 250 Codex sessions over 30 folders, chats of 400, 120 and 60 turns and a Codex one of 150, with prose, lists, code, tables, math, thinking and tool calls, and one whose last turn is two thousand steps long. `SCALE=2` doubles the counts.
-
-`measure(name, operation, { repeat, budget, frame })` times an operation from inside the page to the frame painted after it, and notes its median and the longest gap between frames while it ran. `note(name, value, allowed)` notes any other figure: the elements a closed tab leaves behind, how far what is read moved by itself while a long chat is read up, what a frame of a turn's marks costs. A figure over what it is allowed fails the case, and `BUDGET=3` allows each three times as much, for a slower machine. The figures are printed with each case and written to `target/perf.json`, to compare runs. A suite with a measure over its budget is measured once more and fails when one is over again: a shared machine stalls for a frame now and then, which a slow page does every time.
-
-The measures run in WebKit for a reason: what costs it differs from what costs Chrome. A mark that turned as a layer cost Chrome 40 µs a frame and WebKit 1.5 ms, with four long chats kept behind the one in front, because WebKit then works out the page's every layer again.
-
-## Screenshots
-
-`scripts/screenshots.sh` retakes the images in `docs/images`. It builds a made-up world, with domains, sessions of every agent, a year of tokens, a profile, one session's turn for the chat beside its changes and another's that draws a visual and ends with a next-step box, and photographs it in a headless Chrome, light and dark, so nothing of yours shows. The phone's picture is the phone's own page, twice, in frames of the window's page. It needs macOS, for `sips`, Chrome, `python3` and `node`.
+`scripts/screenshots.sh` builds a made-up world and photographs it in a headless Chrome, so nothing of yours shows: domains, sessions of every agent, a year of tokens, a profile, one session's turn for the chat beside its changes and another's that draws a visual and ends with a next-step box. The phone's picture is the phone's own page, twice, in frames of the window's page. It needs macOS, for `sips`, Chrome, `python3` and `node`.
 
 ## Website
 
@@ -81,7 +60,7 @@ The measures run in WebKit for a reason: what costs it differs from what costs C
 python3 -m http.server 4390 --directory docs/site   # the page at http://127.0.0.1:4390
 ```
 
-The page draws the app rather than showing pictures of it: the window in its head, the plates under it and the phones are HTML in the theme's colours. Only its last row of pictures comes from `docs/images`, through a link. Three things are kept in step with the app by hand:
+The page draws the app rather than showing pictures of it: the window in its head, the plates under it and the phones are HTML in the theme's colours. Only its last row of pictures comes from `docs/assets`, through the link `assets`. Three things are kept in step with the app by hand:
 
 - **The sample world.** `site.js` draws the list and the map from the world of the screenshots, with one session at work: change its lists when `scripts/screenshots/world.py` changes its domains or sessions.
 - **The icons.** `scripts/site-icons.py` copies the app's icons and the agents' logos into the page again.

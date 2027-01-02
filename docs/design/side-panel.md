@@ -56,7 +56,7 @@ A right click in the tree does what an editor's does, on a file, a folder, or be
 
 The keys act on the folder unless a pane beside it has them: ⌘W closes its tab in front, ⇧⌘] and ⇧⌘[, ⌃⇥ and ⌘1 to ⌘9 move among its tabs, and ⌘T and ⌘N start a shell and a session in it. Wherever the keys are, ⌘P goes to one of its open files by name, and ⌥⌘P to a session beside.
 
-![The Folders view: a folder's tree in the list, a file in the middle, and a session docked at the right](../images/folders-light.jpg)
+![The Folders view: a folder's tree in the list, a file in the middle, and a session docked at the right](../assets/screenshots/folders-light.jpg)
 
 What a pane's agent shows with `noema-ade show` opens in the middle while its pane works in the folder shown, and in the pane's own panel otherwise, marked for the Sessions view.
 

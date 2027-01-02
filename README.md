@@ -27,8 +27,8 @@
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/chat-dark.jpg">
-  <img src="docs/images/chat-light.jpg" alt="A Claude Code session as a chat, between the sessions sorted by domain and the change its agent made">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/chat-dark.jpg">
+  <img src="docs/assets/screenshots/chat-light.jpg" alt="A Claude Code session as a chat, between the sessions sorted by domain and the change its agent made">
 </picture>
 
 ## Why an ADE
@@ -52,8 +52,8 @@ Noema ADE is built around the session. It adds one idea, **domains**, to sort ev
 A domain is a topic, such as `Kernel` under `Operating system`. A domain may have several parents, and a session may sit in several domains, whichever agent ran it. The list shows domains as folders and the map as a graph, where a domain's size says how many sessions it holds and its colour how recent the work is. Drop a session on a domain to file it, and search finds one by its title or by what was said in it.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/map-dark.jpg">
-  <img src="docs/images/map-light.jpg" alt="The domain tree in the list, the map of domains in the middle and the Kernel domain's sessions on the right">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/map-dark.jpg">
+  <img src="docs/assets/screenshots/map-light.jpg" alt="The domain tree in the list, the map of domains in the middle and the Kernel domain's sessions on the right">
 </picture>
 
 ### Chat or terminal
@@ -66,8 +66,8 @@ Every session has two faces, and ⇧⌘J turns between them.
 Open tabs come back at the next start. A session that waits for you is marked wherever it is listed, and macOS tells you while ADE is in the background.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/terminal-dark.jpg">
-  <img src="docs/images/terminal-light.jpg" alt="Three tiled terminal panes: an editor, a commit history and a file count">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/terminal-dark.jpg">
+  <img src="docs/assets/screenshots/terminal-light.jpg" alt="Three tiled terminal panes: an editor, a commit history and a file count">
 </picture>
 
 ### Review
@@ -84,14 +84,14 @@ Agents write files, and the side panel shows them without leaving the session. E
   <tr>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/folders-dark.jpg">
-        <img src="docs/images/folders-light.jpg" alt="The Folders view: a folder's tree, a file in the middle and its session beside">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/folders-dark.jpg">
+        <img src="docs/assets/screenshots/folders-light.jpg" alt="The Folders view: a folder's tree, a file in the middle and its session beside">
       </picture>
     </td>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/source-dark.jpg">
-        <img src="docs/images/source-light.jpg" alt="Source Control: the changed file, the history as a graph, and the change compared in the middle">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/source-dark.jpg">
+        <img src="docs/assets/screenshots/source-light.jpg" alt="Source Control: the changed file, the history as a graph, and the change compared in the middle">
       </picture>
     </td>
   </tr>
@@ -107,8 +107,8 @@ Turn on phone access, scan a code, and your phone opens a page that the app on y
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.jpg">
-    <img src="docs/images/phone-light.jpg" width="640" alt="A paired phone's page, twice: the sessions by domain, and one session as a chat that ends with a question and replies to tap">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/phone-dark.jpg">
+    <img src="docs/assets/screenshots/phone-light.jpg" width="640" alt="A paired phone's page, twice: the sessions by domain, and one session as a chat that ends with a question and replies to tap">
   </picture>
 </p>
 
@@ -125,8 +125,8 @@ A routine gives an agent a prompt on a schedule: every few hours, daily, monthly
 Agents can use the window, not only run in it. An MCP server and the `noema-ade` command give every agent the same tools: show you a file, the changes or a running page; look at a page it changed, as a screenshot; draw an architecture, a flow or a chart in the chat; keep the task list you follow; end a turn with replies to choose from; and read, start or message other sessions of any agent. A guide that ships with the app teaches each agent to use them well.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/visual-dark.jpg">
-  <img src="docs/images/visual-light.jpg" alt="A chat where the agent drew how memory survives a restart, and ended its turn with a question and three replies to choose from">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/visual-dark.jpg">
+  <img src="docs/assets/screenshots/visual-light.jpg" alt="A chat where the agent drew how memory survives a restart, and ended its turn with a question and three replies to choose from">
 </picture>
 
 ### Usage and monitor
@@ -137,14 +137,14 @@ See each agent's plan limits as the agent reports them, and the tokens used by d
   <tr>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/usage-dark.jpg">
-        <img src="docs/images/usage-light.jpg" alt="Settings, Usage, Analytics: tokens by day stacked by agent, and the sessions that used the most">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/usage-dark.jpg">
+        <img src="docs/assets/screenshots/usage-light.jpg" alt="Settings, Usage, Analytics: tokens by day stacked by agent, and the sessions that used the most">
       </picture>
     </td>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/profile-dark.jpg">
-        <img src="docs/images/profile-light.jpg" alt="Settings, Profile: a name, lifetime figures and a year of token activity">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/profile-dark.jpg">
+        <img src="docs/assets/screenshots/profile-light.jpg" alt="Settings, Profile: a name, lifetime figures and a year of token activity">
       </picture>
     </td>
   </tr>
@@ -158,7 +158,7 @@ See each agent's plan limits as the agent reports them, and the tokens used by d
 
 **Noema**, the default, is quiet in light and in dark and draws the map as an ink graph. **Galaxy** draws your domains as stars on a night sky. Both take any font you have installed, the window zooms, and every shortcut can be rebound. [Themes](docs/themes.md) says how to make one.
 
-<img src="docs/images/galaxy.jpg" alt="ADE in the Galaxy theme, with domains drawn as stars">
+<img src="docs/assets/screenshots/galaxy.jpg" alt="ADE in the Galaxy theme, with domains drawn as stars">
 
 ## Agents
 
@@ -207,8 +207,8 @@ ADE lists a session once it is in a domain, so the map holds only the work you m
 - [Architecture](docs/architecture/README.md): how it is built
 - [Tools](docs/architecture/tools.md): what agents can ask of ADE
 - [Themes](docs/themes.md): how to make a theme
-- [Development](docs/development.md): building, testing and releasing
-- [All pages](docs/README.md) in one list
+- [Development](docs/development.md): building and releasing
+- [Testing](docs/testing.md): the suites and the measures
 
 ## Build from source
 
@@ -221,7 +221,7 @@ cargo run -- serve          # the interface at http://127.0.0.1:4270
 cargo run -- --help         # the command-line tool
 ```
 
-[Development](docs/development.md) covers the checks, the tests and a release.
+[Development](docs/development.md) covers the checks and a release, and [Testing](docs/testing.md) the tests.
 
 ## Status
 

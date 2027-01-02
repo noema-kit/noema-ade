@@ -1,5 +1,5 @@
 #!/bin/sh
-# Retakes the screenshots in docs/images. It builds a made-up world, serves
+# Retakes the screenshots in docs/assets/screenshots. It builds a made-up world, serves
 # it, and drives a headless Chrome through ADE's own interface, so nothing of
 # yours shows. Needs python3, node and Chrome; set CHROME to pick another
 # Chromium browser.
@@ -35,5 +35,5 @@ done
 mkdir "$work/out"
 node scripts/screenshots/shoot.mjs "$(head -n 1 "$work/chrome/DevToolsActivePort")" "$url" "$work/out"
 for shot in "$work"/out/*.jpg; do
-    sips -Z 1800 -s formatOptions 85 "$shot" --out "docs/images/$(basename "$shot")" > /dev/null
+    sips -Z 1800 -s formatOptions 85 "$shot" --out "docs/assets/screenshots/$(basename "$shot")" > /dev/null
 done
