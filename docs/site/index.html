@@ -12,8 +12,7 @@
   <meta property="og:title" content="Noema ADE: agent sessions, sorted by topic">
   <meta property="og:description" content="The agent-centric development environment. One window for Claude Code, Codex and Antigravity, on your Mac, over SSH and from your phone.">
   <link rel="icon" href="assets/icons/icon.png" type="image/png" sizes="256x256">
-  <link rel="icon" href="assets/icons/icon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
-  <link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml" media="(prefers-color-scheme: light)">
+  <link rel="icon" href="assets/icons/icon-small.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icons/icon.png">
   <link rel="stylesheet" href="site.css">
   <script src="site.js" defer></script>
@@ -22,7 +21,8 @@
 <body>
   <!-- The app's own icons, from ui/src/app/icons.ts, and the agents' logos, from Simple Icons (CC0). -->
   <svg class="sprite" aria-hidden="true" width="0" height="0"><defs>
-    <symbol id="mark" viewBox="0 0 1024 1024"><g transform="translate(512 512)"><rect class="mark-plate" x="-412" y="-412" width="824" height="824" rx="186"/><g transform="rotate(30) scale(0.6667)"><rect class="mark-slate" x="-412" y="-412" width="824" height="824" rx="186"/><g transform="rotate(30) scale(0.6667)"><rect class="mark-mist" x="-412" y="-412" width="824" height="824" rx="186"/><g transform="rotate(30) scale(0.6667)"><rect class="mark-ochre" x="-412" y="-412" width="824" height="824" rx="186"/></g></g></g></g></symbol>
+    <symbol id="mark" viewBox="100 100 824 824"><path fill="#f6f4ef" d="M663.6 100C735.2 100 815 100 869.5 154.5 924 209 924 288.8 924 360.4V663.6C924 735.2 924 815 869.5 869.5 815 924 735.2 924 663.6 924H360.4C288.8 924 209 924 154.5 869.5 100 815 100 735.2 100 663.6V360.4C100 288.8 100 209 154.5 154.5 209 100 288.8 100 360.4 100Z"/><path fill="none" stroke="#2c3542" stroke-opacity="0.14" stroke-width="5" d="M664.6 102.5C735.2 102.5 814 102.5 867.8 156.2 921.5 210 921.5 288.8 921.5 359.4V664.6C921.5 735.2 921.5 814 867.8 867.8 814 921.5 735.2 921.5 664.6 921.5H359.4C288.8 921.5 210 921.5 156.2 867.8 102.5 814 102.5 735.2 102.5 664.6V359.4C102.5 288.8 102.5 210 156.2 156.2 210 102.5 288.8 102.5 359.4 102.5Z"/><path fill="#84a5c8" d="M373.4 154C398 154 425.5 154 444.3 172.7 463 191.5 463 219 463 243.6V780.4C463 805 463 832.5 444.3 851.3 425.5 870 398 870 373.4 870H338.8C288 870 231.3 870 192.7 831.3 154 792.7 154 736 154 685.2V338.8C154 288 154 231.3 192.7 192.7 231.3 154 288 154 338.8 154Z"/><path fill="#b0c9a8" d="M685.2 154C736 154 792.7 154 831.3 192.7 870 231.3 870 288 870 338.8V352.4C870 377 870 404.5 851.3 423.3 832.5 442 805 442 780.4 442H582.6C558 442 530.5 442 511.7 423.3 493 404.5 493 377 493 352.4V243.6C493 219 493 191.5 511.7 172.7 530.5 154 558 154 582.6 154Z"/><path fill="#f7cb86" d="M780.4 472C805 472 832.5 472 851.3 490.7 870 509.5 870 537 870 561.6V685.2C870 736 870 792.7 831.3 831.3 792.7 870 736 870 685.2 870H582.6C558 870 530.5 870 511.7 851.3 493 832.5 493 805 493 780.4V561.6C493 537 493 509.5 511.7 490.7 530.5 472 558 472 582.6 472Z"/><g fill="#3e5e7e"><ellipse cx="241" cy="303" rx="31" ry="38"/><ellipse cx="383" cy="303" rx="31" ry="38"/></g><g fill="#526c4a"><ellipse cx="606" cy="303" rx="31" ry="38"/><ellipse cx="748" cy="303" rx="31" ry="38"/></g><ellipse cx="589" cy="665" rx="31" ry="38" fill="#26364c"/><path fill="none" stroke="#26364c" stroke-width="28" stroke-linecap="round" d="M689 680a63.6 63.6 0 0 1 108 0"/></symbol>
+    <symbol id="mark-small" viewBox="0 0 32 32"><path fill="#f6f4ef" d="M21.9 0C24.7 0 27.8 0 29.9 2.1 32 4.2 32 7.3 32 10.1V21.9C32 24.7 32 27.8 29.9 29.9 27.8 32 24.7 32 21.9 32H10.1C7.3 32 4.2 32 2.1 29.9 0 27.8 0 24.7 0 21.9V10.1C0 7.3 0 4.2 2.1 2.1 4.2 0 7.3 0 10.1 0Z"/><path fill="none" stroke="#2c3542" stroke-opacity="0.22" d="M22.1 0.5C24.7 0.5 27.6 0.5 29.5 2.5 31.5 4.4 31.5 7.3 31.5 9.9V22.1C31.5 24.7 31.5 27.6 29.5 29.5 27.6 31.5 24.7 31.5 22.1 31.5H9.9C7.3 31.5 4.4 31.5 2.5 29.5 0.5 27.6 0.5 24.7 0.5 22.1V9.9C0.5 7.3 0.5 4.4 2.5 2.5 4.4 0.5 7.3 0.5 9.9 0.5Z"/><path fill="#84a5c8" d="M11.5 2C12.2 2 12.9 2 13.5 2.5 14 3.1 14 3.8 14 4.5V27.5C14 28.2 14 28.9 13.5 29.5 12.9 30 12.2 30 11.5 30H9.3C7.3 30 5 30 3.5 28.5 2 27 2 24.7 2 22.7V9.3C2 7.3 2 5 3.5 3.5 5 2 7.3 2 9.3 2Z"/><path fill="#b0c9a8" d="M22.7 2C24.7 2 27 2 28.5 3.5 30 5 30 7.3 30 9.3V9.5C30 10.2 30 10.9 29.5 11.5 28.9 12 28.2 12 27.5 12H18.5C17.8 12 17.1 12 16.5 11.5 16 10.9 16 10.2 16 9.5V4.5C16 3.8 16 3.1 16.5 2.5 17.1 2 17.8 2 18.5 2Z"/><path fill="#f7cb86" d="M27.5 14C28.2 14 28.9 14 29.5 14.5 30 15.1 30 15.8 30 16.5V22.7C30 24.7 30 27 28.5 28.5 27 30 24.7 30 22.7 30H18.5C17.8 30 17.1 30 16.5 29.5 16 28.9 16 28.2 16 27.5V16.5C16 15.8 16 15.1 16.5 14.5 17.1 14 17.8 14 18.5 14Z"/><ellipse cx="19" cy="22" rx="1.4" ry="1.85" fill="#26364c"/><path fill="none" stroke="#26364c" stroke-width="1.6" stroke-linecap="round" d="M22.8 22.8a2.6 2.6 0 0 1 4.7 0"/></symbol>
     <symbol id="i-add" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></symbol>
     <symbol id="i-again" viewBox="0 0 16 16"><path d="M12.4 8.6a4.5 4.5 0 1 1-1.2-3.7M12.6 2.6v2.7H9.9"/></symbol>
     <symbol id="i-back" viewBox="0 0 16 16"><path d="M9.8 4.5L6.2 8l3.6 3.5"/></symbol>
@@ -61,7 +61,7 @@
   <header class="top">
     <div class="wrap top-row">
       <a class="brand" href="#main">
-        <svg class="mark" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#mark"/></svg>
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><use href="#mark-small"/></svg>
         Noema ADE
       </a>
       <nav class="top-nav" aria-label="On this page">
@@ -777,7 +777,7 @@
               <a class="button" href="https://github.com/noema-kit/noema-ade">View on GitHub</a>
             </div>
           </div>
-          <svg class="nest" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#mark"/></svg>
+          <svg class="closing-mark" viewBox="0 0 824 824" aria-hidden="true"><use href="#mark"/></svg>
         </div>
       </div>
     </section>
@@ -786,7 +786,7 @@
   <footer class="foot">
     <div class="wrap foot-row">
       <div class="foot-about">
-        <p class="brand"><svg class="mark" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#mark"/></svg>Noema ADE</p>
+        <p class="brand"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><use href="#mark-small"/></svg>Noema ADE</p>
         <p>Noema ADE is the first tool of <a href="https://github.com/noema-kit">Noema Kit</a>, under the <a href="https://github.com/noema-kit/noema-ade/blob/main/LICENSE">MIT licence</a>.</p>
         <p>This page sets no cookies and loads nothing from other sites. The agents' marks belong to Anthropic, OpenAI and Google.</p>
       </div>

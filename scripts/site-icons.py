@@ -3,8 +3,9 @@
 
 The page sketches the window with the app's own icons and the agents' logos,
 kept in it as one set of symbols so that it asks nothing of another file. This
-copies them again from ui/src/app/icons.ts and ui/index.html: run it when an
-icon of the app changes, or when the page comes to use one more.
+copies them again from ui/src/app/icons.ts, ui/index.html and the mark's two
+masters: run it when an icon of the app changes, or when the page comes to use
+one more.
 Usage: site-icons.py"""
 import pathlib
 import re
@@ -31,16 +32,16 @@ used = set(re.findall(r'href="#i-(\w+)"', page)) | {"folder", "folderOpen", "add
 missing = used - set(ICONS) - set(EXTRA)
 assert not missing, f"not an icon of the app: {sorted(missing)}"
 
-# The mark, as crates/noema-ade/icons/icon.svg draws it, its colours left to the stylesheet.
-PANE = 'x="-412" y="-412" width="824" height="824" rx="186"'
-TURN = '<g transform="rotate(30) scale(0.6667)">'
-MARK = (
-    '<symbol id="mark" viewBox="0 0 1024 1024"><g transform="translate(512 512)">'
-    f'<rect class="mark-plate" {PANE}/>{TURN}<rect class="mark-slate" {PANE}/>{TURN}<rect class="mark-mist" {PANE}/>{TURN}<rect class="mark-ochre" {PANE}/>'
-    "</g></g></g></g></symbol>"
-)
 
-symbols = [MARK]
+def mark(name, master, view):
+    """A symbol of the mark as its master draws it, less the file's comment and breaks."""
+    drawing = re.sub(r"<!--[\s\S]*?-->", "", (root / "crates/noema-ade/icons" / master).read_text())
+    shapes = re.sub(r">\s+<", "><", drawing.split(">", 1)[1].rsplit("</svg>", 1)[0].strip())
+    return f'<symbol id="{name}" viewBox="{view}">{shapes}</symbol>'
+
+
+# The mark without a macOS icon's margin, and its drawing for 32 pixels and below.
+symbols = [mark("mark", "icon.svg", "100 100 824 824"), mark("mark-small", "icon-small.svg", "0 0 32 32")]
 symbols += [f'<symbol id="i-{name}" viewBox="0 0 16 16">{EXTRA.get(name) or f"""<path d="{ICONS[name]}"/>"""}</symbol>' for name in sorted(used)]
 symbols += [f'<symbol id="logo-{name}" viewBox="0 0 24 24"><path d="{path}"/></symbol>' for name, path in LOGOS.items()]
 sprite = (

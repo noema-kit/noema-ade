@@ -1,5 +1,5 @@
-/* Noema ADE's page. Its colours are the Noema theme's, taken from the mark:
-   paper, slate, mist and ochre, with the theme's sage and lilac for states.
+/* Noema ADE's page. Its colours are the Noema theme's, which the mark wears
+   too: paper, slate, sage and ochre, with the theme's mist and lilac.
    The window and its parts are drawn here as the app draws them, in the
    system's typefaces. Nothing comes from another site. */
 
@@ -28,10 +28,6 @@
   --map-link: #bcc5cf;
   --map-node: #26395a;
   --map-faded: #b9c4d1;
-
-  --mark-slate: #445e7d;
-  --mark-mist: #c7d1df;
-  --mark-ochre: #b08d55;
 
   /* A terminal's colours, as the theme gives them. */
   --t-red: #a94b42;
@@ -81,10 +77,6 @@
     --map-link: #3d4654;
     --map-node: #c7d1df;
     --map-faded: #505b6a;
-
-    --mark-slate: #9fb3cc;
-    --mark-mist: #2a3544;
-    --mark-ochre: #d2b17c;
 
     --t-red: #d0928a;
     --t-green: #a3b899;
@@ -240,28 +232,9 @@ h3 {
   color: var(--muted);
 }
 
-/* The mark: a plate and three more inside it, each two thirds of the last and a twelfth of a turn on. */
 .mark {
   width: 24px;
   height: 24px;
-}
-
-.mark-plate {
-  fill: var(--mark-plate, var(--canvas));
-  stroke: var(--mark-edge, var(--line-strong));
-  stroke-width: 24px;
-}
-
-.mark-slate {
-  fill: var(--mark-slate);
-}
-
-.mark-mist {
-  fill: var(--mark-mist);
-}
-
-.mark-ochre {
-  fill: var(--mark-ochre);
 }
 
 .skip {
@@ -439,32 +412,6 @@ h3 {
   background: var(--slate);
   color: var(--slate-ink);
   overflow: hidden;
-}
-
-/* Two of the mark's plates lie behind the window, a twelfth of a turn apart. */
-.stage::before, .stage::after {
-  position: absolute;
-  border-radius: 18%;
-  content: "";
-  pointer-events: none;
-}
-
-.stage::before {
-  top: -38%;
-  right: -12%;
-  width: 62%;
-  aspect-ratio: 1;
-  background: rgb(255 255 255 / 0.05);
-  transform: rotate(30deg);
-}
-
-.stage::after {
-  bottom: -30%;
-  left: -10%;
-  width: 44%;
-  aspect-ratio: 1;
-  background: rgb(0 0 0 / 0.1);
-  transform: rotate(60deg);
 }
 
 .stage > * {
@@ -2253,17 +2200,15 @@ kbd {
   color: var(--muted);
 }
 
-/* A small plate of the mark, a twelfth of a turn on. */
 .facts li::before {
   position: absolute;
   top: 0.62em;
   left: 4px;
   width: 8px;
   height: 8px;
-  border-radius: 2px;
-  background: var(--mark-ochre);
+  border-radius: 2.5px;
+  background: var(--ready);
   content: "";
-  transform: rotate(30deg);
 }
 
 .phones {
@@ -2710,7 +2655,7 @@ kbd {
   color: var(--muted);
 }
 
-/* The last word, on the mark's own slate */
+/* The last word, on the theme's slate */
 .closing {
   padding-bottom: 120px;
 }
@@ -2756,8 +2701,7 @@ kbd {
   outline-color: var(--slate-ink);
 }
 
-.nest {
-  --mark-edge: transparent;
+.closing-mark {
   width: 250px;
   height: 250px;
   margin: -36px 0;
@@ -2986,7 +2930,7 @@ kbd {
     padding: 56px 40px;
   }
 
-  .nest {
+  .closing-mark {
     display: none;
   }
 }

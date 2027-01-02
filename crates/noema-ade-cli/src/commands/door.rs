@@ -224,11 +224,10 @@ impl Server {
     /// theme's, and the icon. Nothing else of the interface is given.
     fn file(&self, path: &str) -> Response {
         let name = if path == "/" { "phone.html" } else { path.trim_start_matches('/') };
-        let given = matches!(
-            name,
-            "phone.html" | "phone.css" | "style.css" | "boot.js" | "icon.svg" | "icon-dark.svg"
-        ) || name.starts_with("assets/")
-            || name.starts_with("themes/");
+        let given =
+            matches!(name, "phone.html" | "phone.css" | "style.css" | "boot.js" | "icon-small.svg")
+                || name.starts_with("assets/")
+                || name.starts_with("themes/");
         match self.files.read(name).filter(|_| given && !name.contains("..")) {
             Some(body) => Response::new("200 OK", kind_of(name), body),
             None => Response::text("404 Not Found"),

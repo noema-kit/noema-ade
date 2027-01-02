@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="crates/noema-ade/icons/icon-dark.png">
-    <img src="crates/noema-ade/icons/icon.png" width="112" alt="">
-  </picture>
+  <img src="crates/noema-ade/icons/icon.png" width="112" alt="">
 </p>
 
 <h1 align="center">Noema ADE</h1>

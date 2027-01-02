@@ -1,22 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- The Noema ADE mark, in light: the plate of a macOS icon and three more of
-       it inside, each two thirds of the last and a twelfth of a turn on, so the
-       third sits square again. Paper, slate, mist and ochre are Morandi tones
-       of the Noema theme, and the line round the plate is its hairline.
-       `scripts/icons.sh` renders the icons from `crates/noema-ade/icons`. -->
-  <defs>
-    <rect id="pane" x="-412" y="-412" width="824" height="824" rx="186"/>
-  </defs>
-  <g transform="translate(512 512)">
-    <use href="#pane" fill="#f4f3ef" stroke="#2c3542" stroke-opacity="0.11" stroke-width="2"/>
-    <g transform="rotate(30) scale(0.6667)">
-      <use href="#pane" fill="#445e7d"/>
-      <g transform="rotate(30) scale(0.6667)">
-        <use href="#pane" fill="#c7d1df"/>
-        <g transform="rotate(30) scale(0.6667)">
-          <use href="#pane" fill="#b08d55"/>
-        </g>
-      </g>
-    </g>
+  <!-- The Noema ADE mark: a macOS icon's plate as a window, split as the app's
+       own sign for its sessions, one tall pane and two stacked. Three agents
+       share it, each in a tone of the Noema theme: slate, the accent, for the
+       one in front, sage for one at work, and ochre, as a lamp, for one that is
+       done and winks. One drawing serves light and dark, and the line round the
+       plate shows its edge on white.
+       `scripts/icons.sh` renders the icons from it and `icon-small.svg`. -->
+  <path fill="#f6f4ef" d="M663.6 100C735.2 100 815 100 869.5 154.5 924 209 924 288.8 924 360.4V663.6C924 735.2 924 815 869.5 869.5 815 924 735.2 924 663.6 924H360.4C288.8 924 209 924 154.5 869.5 100 815 100 735.2 100 663.6V360.4C100 288.8 100 209 154.5 154.5 209 100 288.8 100 360.4 100Z"/>
+  <path fill="none" stroke="#2c3542" stroke-opacity="0.14" stroke-width="5" d="M664.6 102.5C735.2 102.5 814 102.5 867.8 156.2 921.5 210 921.5 288.8 921.5 359.4V664.6C921.5 735.2 921.5 814 867.8 867.8 814 921.5 735.2 921.5 664.6 921.5H359.4C288.8 921.5 210 921.5 156.2 867.8 102.5 814 102.5 735.2 102.5 664.6V359.4C102.5 288.8 102.5 210 156.2 156.2 210 102.5 288.8 102.5 359.4 102.5Z"/>
+  <path fill="#84a5c8" d="M373.4 154C398 154 425.5 154 444.3 172.7 463 191.5 463 219 463 243.6V780.4C463 805 463 832.5 444.3 851.3 425.5 870 398 870 373.4 870H338.8C288 870 231.3 870 192.7 831.3 154 792.7 154 736 154 685.2V338.8C154 288 154 231.3 192.7 192.7 231.3 154 288 154 338.8 154Z"/>
+  <path fill="#b0c9a8" d="M685.2 154C736 154 792.7 154 831.3 192.7 870 231.3 870 288 870 338.8V352.4C870 377 870 404.5 851.3 423.3 832.5 442 805 442 780.4 442H582.6C558 442 530.5 442 511.7 423.3 493 404.5 493 377 493 352.4V243.6C493 219 493 191.5 511.7 172.7 530.5 154 558 154 582.6 154Z"/>
+  <path fill="#f7cb86" d="M780.4 472C805 472 832.5 472 851.3 490.7 870 509.5 870 537 870 561.6V685.2C870 736 870 792.7 831.3 831.3 792.7 870 736 870 685.2 870H582.6C558 870 530.5 870 511.7 851.3 493 832.5 493 805 493 780.4V561.6C493 537 493 509.5 511.7 490.7 530.5 472 558 472 582.6 472Z"/>
+  <g fill="#3e5e7e">
+    <ellipse cx="241" cy="303" rx="31" ry="38"/>
+    <ellipse cx="383" cy="303" rx="31" ry="38"/>
   </g>
+  <g fill="#526c4a">
+    <ellipse cx="606" cy="303" rx="31" ry="38"/>
+    <ellipse cx="748" cy="303" rx="31" ry="38"/>
+  </g>
+  <ellipse cx="589" cy="665" rx="31" ry="38" fill="#26364c"/>
+  <path fill="none" stroke="#26364c" stroke-width="28" stroke-linecap="round" d="M689 680a63.6 63.6 0 0 1 108 0"/>
 </svg>
