@@ -332,6 +332,20 @@ export function slow(route: string, command: string, ms: number) {
   return () => void (window.fetch = fetch);
 }
 
+/** Has the core answer each picture of a chat's rows with a plain one, as wide and tall as `size` says, until what it gives is called. */
+export function pictured(size: (row: string, nth: number) => number[]) {
+  const { fetch } = window;
+  window.fetch = async (to, request) => {
+    const asked = to === "/chat" && JSON.parse(String(request?.body));
+    if (!asked || asked.command !== "picture") return fetch(to, request);
+    const [width, height] = size(asked.args.row, asked.args.nth);
+    const canvas = Object.assign(document.createElement("canvas"), { width, height });
+    const [, data] = canvas.toDataURL().split(",");
+    return Response.json({ picture: { kind: "image/png", data } });
+  };
+  return () => void (window.fetch = fetch);
+}
+
 /** Opens New session here, chooses `agent` and starts a session named `name`. */
 async function startWith(agent: string, name: string) {
   $("start-here").click();

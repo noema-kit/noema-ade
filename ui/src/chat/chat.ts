@@ -4,6 +4,7 @@
 // nothing of it is kept here.
 
 import { address, type Message, makeComposer } from "./compose";
+import { gallery, type Shown } from "./gallery";
 import { visual } from "./visual";
 import { button, type Child, el } from "../shared/dom";
 import { fileIcon } from "../shared/file-icons";
@@ -11,7 +12,6 @@ import { menu, menuItem } from "../shared/menu";
 import { liftOf } from "../shared/lift";
 import type { Links } from "../markdown/markdown";
 import { counts } from "../side/panel";
-import { pictureBox } from "../viewers/picture";
 import { inside, nameOf, relative, shortPath, slash } from "../shared/path";
 import { timing } from "../shared/timing";
 import type { ChatAnswer, ChatAsk, ChatEvent, ChatItem, ChatJob, ChatReply, ChatStep, Picture, Plan } from "../shared/types";
@@ -133,6 +133,7 @@ const GUESSED: Record<string, number> = { turn: 36, work: 40, you: 94, reply: 19
 const KEPT = 3; // How many rows the reader's place is noted by, as a draw may take one away.
 const PINNED = 16; // How far below the top of the view what was sent stands, in pixels.
 const FILLED = 12; // How many rows at the end are filled in at once, more than a screen holds.
+const SHOTS = 3; // How many pictures a folded line of work shows before it counts the rest.
 const NOTES = { compacted: "Earlier turns were summarised", stopped: "Stopped", failed: "The agent could not go on", elsewhere: "Open in another app", restored: "Files put back" };
 /** A tool of the browser in Claude's desktop app, and its own name. */
 const BROWSER = /^mcp__(?:remote-devices__)?Claude_Browser__(\w+)$/;
@@ -751,19 +752,19 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     }, () => {});
   }
 
-  /** One line of work: its sign, what it did and how long it took, with what it was given and answered under it when unfolded. */
-  function line(item: Work) {
+  /** One line of work: its sign, what it did and how long it took, with what it was given and answered under it when unfolded. `among` is the stretch of work it is of. */
+  function line(item: Work, among: Work[]) {
     const kind: Kind = item.row === "thought" ? "thought" : item.does;
     const took = item.took ? el("span", { className: "took", textContent: lasted(item.took) }) : null;
     const head = opener(item.id, "line", el("span", { className: "sign" }, lent.icon(SIGNS[kind])), el("span", { className: "what" }, ...told(item)), took);
     // A thought that is only its heading, as Codex often keeps, has nothing to unfold.
     head.disabled = item.row === "thought" && !musing(item.text).rest.length;
     const state = item.row === "step" ? item.state : "done";
-    return el("div", { className: `step ${state}` }, head, unfolded.has(item.id) ? detail(item) : null);
+    return el("div", { className: `step ${state}` }, head, unfolded.has(item.id) ? detail(item, among) : null);
   }
 
   /** What a step was given and answered, shown when it is unfolded. */
-  function detail(item: Work) {
+  function detail(item: Work, among: Work[]) {
     const box = el("div", { className: "detail" });
     if (item.row === "thought") {
       const paragraphs = musing(item.text).rest.map((part) => {
@@ -777,7 +778,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     if (item.does === "agent") {
       const under = kids(item.id);
       if (!under.length) fetchKids(item);
-      if (under.length) box.append(el("div", { className: "steps" }, ...under.map(line)));
+      if (under.length) box.append(el("div", { className: "steps" }, ...under.map((kid) => line(kid, under))));
     }
     for (const hunk of item.hunks ?? []) box.append(hunkOf(hunk.lines));
     const given = item.does === "read" || item.does === "edit" || item.input === item.title ? "" : item.input;
@@ -787,8 +788,12 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     if (item.does === "run") box.append(el("div", { className: "console" }, el("pre", { className: "given", textContent: item.input }), answered));
     else box.append(...(given ? [el("pre", { className: "given", textContent: given })] : []), ...(answered ? [answered] : []));
     if (item.cut) box.append(el("div", { className: "dim", textContent: "Cut at 4,000 characters" }));
-    const pictures = shots([item]);
-    if (pictures) box.append(pictures);
+    if (item.pictures) {
+      // Larger here, and turned from to those of the steps beside it.
+      const before = seenBy(among.slice(0, among.indexOf(item)).filter(isStep)).length;
+      const all = seenBy(among.filter(isStep));
+      box.append(el("span", { className: "shots whole" }, ...Array.from({ length: item.pictures }, (_, nth) => small(all, before + nth))));
+    }
     return box;
   }
 
@@ -820,12 +825,12 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       added || removed ? counts(added, removed) : null,
       failed ? el("span", { className: "failed", textContent: `${failed} failed` }) : null,
       // What the agent saw, as Claude's desktop app shows it, at the line's end.
-      unfolded.has(key) ? null : shots(steps, 3),
+      unfolded.has(key) ? null : shots(steps),
     );
     const box = el("div", { className: `work${running ? " running" : ""}` }, sum, ...pages(steps));
     if (!unfolded.has(key)) return box;
     // A thought the agent kept no words of has nothing to unfold, and only its time is told, above.
-    const rows = work.filter((item) => item.row === "step" || item.text.trim()).map(line);
+    const rows = work.filter((item) => item.row === "step" || item.text.trim()).map((item) => line(item, work));
     box.append(el("div", { className: "steps" }, ...rows));
     return box;
   }
@@ -952,7 +957,7 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
       const more: HTMLButtonElement = button("more", lent.icon("more"), "More", () =>
         menu(more, [menuItem("Open in browser", () => lent.outside(preview.address)), menuItem("Copy address", () => navigator.clipboard.writeText(preview.address).then(() => lent.tell("Copied"), () => lent.tell("Could not copy")))]),
       );
-      const look = preview.shot ? el("div", { className: "look" }, pictureOf(...preview.shot)) : null;
+      const look = preview.shot ? el("div", { className: "look" }, small(picturesOf(preview.shot[0], preview.shot[1] + 1, title || host), preview.shot[1])) : null;
       return [el("div", { className: "page" }, look, el("div", { className: "caption" }, look ? null : sign, said, open, more))];
     });
   }
@@ -1061,45 +1066,44 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
     return el("div", { className: "changed" }, el("div", { className: "file head" }, head, counts(all.added, all.removed), undoing ?? ""), ...rows);
   }
 
-  /**
-   * The `nth` picture of a row, what the person said or what a step answered,
-   * fetched from the record once and kept. A click shows it whole.
-   */
-  function pictureOf(id: string, nth: number) {
-    const picture = el("img", { alt: "Picture" });
+  /** The pictures of a row, what the person said or what a step answered. */
+  function picturesOf(id: string, count = 0, name?: string): Shown[] {
+    return Array.from({ length: count }, (_, nth) => ({ name, read: () => readPicture(id, nth) }));
+  }
+
+  /** The address of the `nth` picture of a row, read from the record once and kept. */
+  async function readPicture(id: string, nth: number) {
     const known = pics.get(id)?.[nth];
-    if (known) picture.src = known;
-    else
-      lent.picture(id, nth, place?.from ?? 0).then((found) => {
-        if (!found) return picture.replaceWith(el("span", { className: "dim", textContent: "Picture" }));
-        picture.src = found;
-        pics.set(id, Object.assign(pics.get(id) ?? [], { [nth]: found }));
-      });
+    if (known) return known;
+    const found = await lent.picture(id, nth, place?.from ?? 0);
+    if (found) pics.set(id, Object.assign(pics.get(id) ?? [], { [nth]: found }));
+    return found;
+  }
+
+  /** The picture `at` of `all`. A click shows it whole, and the others from it. */
+  function small(all: Shown[], at: number) {
+    const picture = el("img", { alt: all[at].name ?? "Picture" });
+    all[at].read().then((found) => {
+      if (found) picture.src = found;
+      else picture.replaceWith(el("span", { className: "dim", textContent: "Picture" }));
+    });
     picture.addEventListener("click", (event) => {
       event.stopPropagation();
-      if (picture.src) enlarge(picture.src);
+      if (picture.src) gallery(all, at, lent.icon);
     });
     return picture;
   }
 
-  /** A picture over the whole window, sidebar too, to size and drag about, until a click beside it or Escape puts it away. */
-  function enlarge(src: string) {
-    const had = document.activeElement as HTMLElement | null;
-    const away = () => (close(), shown.remove(), had?.focus({ preventScroll: true }));
-    const { node, close } = pictureBox(el("img", { src, alt: "Picture" }), { edge: 32, aside: away });
-    const shown = el("div", { className: "enlarged" }, node);
-    shown.addEventListener("keydown", (event) => event.key === "Escape" && (event.stopPropagation(), away()));
-    document.body.append(shown);
-    node.focus();
-  }
+  /** The pictures steps answered with. */
+  const seenBy = (steps: Step[]) => steps.flatMap((step) => picturesOf(step.id, step.pictures, step.path ? nameOf(step.path) : step.title));
 
-  /** The pictures steps answered with: the first few of a stretch of work's, as small as its line, or a step's own, larger. */
-  function shots(steps: Step[], most?: number) {
-    const all = steps.flatMap((step) => Array.from({ length: step.pictures ?? 0 }, (_, nth) => [step.id, nth] as const));
+  /** The first few pictures of a stretch of work, as small as its line, with how many more there are, which shows them. */
+  function shots(steps: Step[]) {
+    const all = seenBy(steps);
     if (!all.length) return null;
-    const shown = all.slice(0, most).map(([id, nth]) => pictureOf(id, nth));
-    const more = all.length - shown.length;
-    return el("span", { className: most ? "shots" : "shots whole" }, ...shown, more > 0 ? el("span", { className: "more", textContent: `+${more}` }) : null);
+    const more = el("span", { className: "more", textContent: `+${all.length - SHOTS}`, title: "Show the rest", hidden: all.length <= SHOTS });
+    more.addEventListener("click", (event) => (event.stopPropagation(), gallery(all, SHOTS, lent.icon)));
+    return el("span", { className: "shots" }, ...all.slice(0, SHOTS).map((_, at) => small(all, at)), more);
   }
 
   /**
@@ -1108,7 +1112,8 @@ export function makeChat(folder: string | null | undefined, lent: ChatLent, type
    * it under them, made as the reader nears it when it is `far` from the end.
    */
   function you(id: string, text: string, pictures: number, far: boolean) {
-    const shown = Array.from({ length: pictures }, (_, nth) => pictureOf(id, nth));
+    const all = picturesOf(id, pictures);
+    const shown = all.map((_, at) => small(all, at));
     // What the agent has taken can be forked from, and its files put back as they were before it.
     const taken = !faint.has(id) && !id.startsWith("typed:");
     const acts = el("div", { className: "acts" });

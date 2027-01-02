@@ -259,7 +259,7 @@ body.listed #chrome { width: max(var(--chrome), calc(var(--left) - var(--chrome-
    a small dark card under the control, after a moment's rest. */
 #tip {
   position: fixed;
-  z-index: 30;
+  z-index: 45; /* Over an enlarged picture, whose buttons have tips too. */
   max-width: 320px;
   padding: 5px 9px;
   border-radius: 6px;
@@ -1145,14 +1145,27 @@ body:not(.listed) .group.corner .strip { padding-left: calc(var(--chrome-left) +
 /* What a step saw, a screenshot or a picture it read, as Claude's desktop app shows it: small at the end of the work's line, larger under the step, and whole over the chat on a click. */
 .chat .shots { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; }
 .chat .shots img { height: 30px; max-width: 54px; object-fit: cover; border: 1px solid var(--edge); border-radius: 5px; background: var(--well); cursor: zoom-in; }
-.chat .shots .more { color: var(--quiet); font-size: 12px; }
+.chat .shots .more { height: 30px; padding: 0 8px; border: 1px solid var(--edge); border-radius: 5px; background: var(--well); color: var(--muted); font-size: 12px; line-height: 28px; cursor: zoom-in; }
+.chat .shots .more:hover { color: var(--ink); }
 .chat .shots.whole { flex-wrap: wrap; margin-left: 0; }
 .chat .shots.whole img { height: auto; max-width: min(100%, 360px); max-height: 240px; object-fit: contain; border-radius: 8px; }
 .chat .you .pictures img { cursor: zoom-in; }
 .chat .visual { max-width: 100%; margin: 6px 0 10px; overflow-x: auto; }
 /* Its ground is plain: one that blurred what is behind would be blurred again at each frame a picture moves over it. */
-.enlarged { position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, var(--surface) 97%, transparent); cursor: zoom-out; animation: appear 120ms ease-out; }
-.enlarged .picture { padding: 32px; }
+.enlarged { position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, var(--surface) 97%, transparent); display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); outline: none; animation: appear 120ms ease-out; }
+.enlarged header, .enlarged footer { display: flex; flex: none; align-items: center; height: 52px; padding: 0 12px; }
+.enlarged header { justify-content: flex-end; }
+.enlarged .stage { position: relative; display: grid; flex: 1; place-items: center; min-height: 0; color: var(--muted); }
+.enlarged .stage, .enlarged header { cursor: zoom-out; }
+.enlarged button { display: grid; flex: none; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 9px; background: var(--raised); color: var(--ink); cursor: pointer; }
+.enlarged button:hover { background: var(--field); }
+.enlarged button:disabled { background: none; color: var(--quiet); cursor: default; }
+.enlarged button svg { width: 20px; height: 20px; }
+/* The pager stands in the middle whatever the name beside it takes, and the name ends where it would run under it. */
+.enlarged footer { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; }
+.enlarged .name { min-width: 0; padding-left: 8px; overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.enlarged .pager { display: flex; grid-column: 2; align-items: center; gap: 8px; }
+.enlarged .count { min-width: 64px; font-size: 13px; font-variant-numeric: tabular-nums; text-align: center; }
 .enlarged .picture-sheet { border-radius: 8px; box-shadow: 0 0 0 1px var(--edge), var(--lift-shade); }
 .enlarged img { border-radius: inherit; }
 .chat .work .sum > .failed { flex: none; }

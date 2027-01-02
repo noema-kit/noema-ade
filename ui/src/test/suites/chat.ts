@@ -6,7 +6,7 @@ import { $ } from "../../shared/dom";
 import { closeMenu } from "../../shared/menu";
 import type { ChatReply } from "../../shared/types";
 import { before, expect, sleep, test, until } from "../harness";
-import { all, answer, answers, asked, carryTo, centre, dragBy, inView, key, leaf, newest, one, runsWith, seed, sideClear, sideFrontName, sideNames, snapshot, tell } from "../page";
+import { all, answer, answers, asked, carryTo, centre, dragBy, inView, key, leaf, newest, one, pictured, runsWith, seed, sideClear, sideFrontName, sideNames, snapshot, tell } from "../page";
 
 before(seed);
 
@@ -126,12 +126,12 @@ test("a session reads as a chat from its record and starts its agent with no ter
   await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
 });
 
-test("a picture of a chat is enlarged whole, shows at its own size where it is clicked, is dragged about, and goes by a click beside it or Escape", async () => {
+test("a picture of a chat is enlarged whole, shows at its own size where it is clicked, is dragged about, and goes by its button, Escape or a click beside it", async () => {
+  // A screenshot of a long page, much taller than the window.
+  const restore = pictured(() => [1600, 4800]);
   one('[aria-label="Read as a chat"]', leaf("Alpha")).click();
   const small = await until("a picture", () => document.querySelector<HTMLImageElement>(".pane:not([hidden]) .you .pictures img"));
   await until("the picture read", () => small.src);
-  // A screenshot of a long page, much taller than the window.
-  small.src = Object.assign(document.createElement("canvas"), { width: 1600, height: 4800 }).toDataURL();
   const shown = () => document.querySelector<HTMLElement>(".enlarged");
   const enlarged = async () => {
     small.click();
@@ -140,7 +140,8 @@ test("a picture of a chat is enlarged whole, shows at its own size where it is c
   };
   const image = await enlarged();
   const fits = image.getBoundingClientRect();
-  expect(Math.round(fits.top) === 32 && Math.round(fits.bottom) === innerHeight - 32 && Math.abs(fits.width / fits.height - 1 / 3) < 0.01, `it shows from ${fits.top} to ${fits.bottom} of ${innerHeight}, ${fits.width} wide`);
+  const room = one(".stage", shown()!).getBoundingClientRect();
+  expect(Math.round(fits.top - room.top) === 16 && Math.round(room.bottom - fits.bottom) === 16 && Math.abs(fits.width / fits.height - 1 / 3) < 0.01, `it shows from ${fits.top} to ${fits.bottom} of ${room.top} to ${room.bottom}, ${fits.width} wide`);
   const at = { clientX: fits.left + fits.width / 2, clientY: fits.top + fits.height / 2 };
   image.dispatchEvent(new MouseEvent("click", { bubbles: true, ...at }));
   const large = image.getBoundingClientRect();
@@ -148,6 +149,13 @@ test("a picture of a chat is enlarged whole, shows at its own size where it is c
   dragBy(one(".picture", shown()!), [-50, -300]);
   const moved = image.getBoundingClientRect();
   expect(moved.left - large.left === -50 && moved.top - large.top === -300, `dragged, it moved by ${moved.left - large.left} and ${moved.top - large.top}`);
+  // Larger than the window, it leaves the button in sight and in reach.
+  const close = one('[aria-label="Close"]', shown()!);
+  const [x, y] = centre(close);
+  expect(close.contains(document.elementFromPoint(x, y)), "the picture covers the button that closes it");
+  close.click();
+  expect(!shown(), "its button did not put it away");
+  await enlarged();
   key("Escape");
   expect(!shown(), "Escape did not put it away");
   await enlarged();
@@ -155,6 +163,52 @@ test("a picture of a chat is enlarged whole, shows at its own size where it is c
   expect(!shown(), "a click beside it did not put it away");
   one(".close", newest().tab).click();
   await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+  restore();
+});
+
+test("the pictures a stretch of work saw are turned through by the arrows, those its line only counts too", async () => {
+  // Each as wide as its place among them, so what shows tells which it is.
+  const restore = pictured((row, nth) => [100 + 10 * (row === "look" ? nth : 2 + nth), 100]);
+  one('[aria-label="Read as a chat"]', leaf("Alpha")).click();
+  const chat = await until("the chat", () => document.querySelector<HTMLElement>(".pane:not([hidden]) .chat:not([hidden])"));
+  await until("the record's turn", () => chat.querySelector(".turn"));
+  const step = { event: "item", row: "step", does: "read", tool: "Read", state: "done", input: "", output: "", line: null, took: null } as const;
+  newest().chat!.tell([
+    { event: "item", id: "ask", row: "said", by: "you", text: "Look at these." },
+    { ...step, id: "look", title: "one.png", path: "/work/one.png", pictures: 2 },
+    { ...step, id: "again", title: "two.png", path: "/work/two.png", pictures: 3 },
+  ]);
+  const line = await until("the pictures on the work's line", () => all(".work .shots", chat).find((shots) => all<HTMLImageElement>("img", shots).filter((image) => image.src).length === 3));
+  expect(one(".more", line).textContent === "+2", `the line counts "${one(".more", line).textContent}" more`);
+  const shown = () => document.querySelector<HTMLElement>(".enlarged")!;
+  const says = async (place: string, name: string, width: number) => {
+    await until(() => `${place}, ${name}, ${width} wide, not ${shown().innerText}, ${shown().querySelector("img")?.naturalWidth} wide`, () => one(".count", shown()).textContent === place && one(".name", shown()).textContent === name && shown().querySelector("img")?.naturalWidth === width);
+  };
+  const arrow = (label: string) => one(`[aria-label="${label}"]`, shown()) as HTMLButtonElement;
+  one(".more", line).click();
+  await says("4 of 5", "two.png", 130);
+  arrow("Next").click();
+  await says("5 of 5", "two.png", 140);
+  expect(arrow("Next").disabled && !arrow("Previous").disabled, "the last one offers a next");
+  // The button that was pressed can take no keys now, and the arrow keys still turn.
+  for (const _ of [1, 2, 3, 4, 5]) key("ArrowLeft");
+  await says("1 of 5", "one.png", 100);
+  expect(arrow("Previous").disabled && !arrow("Next").disabled, "the first one offers a previous");
+  key("Escape");
+  // Unfolded, a step's own are larger, and still turn to those of the step before.
+  one(".sum", line.closest<HTMLElement>(".work")!).click();
+  const second = await until("the second step", () => all(".step .line", chat).find((line) => line.textContent!.includes("two.png")));
+  second.click();
+  const own = () => all<HTMLImageElement>(".shots.whole img", chat).filter((image) => image.src);
+  await until("its own pictures", () => own().length === 3);
+  own()[0].click();
+  await says("3 of 5", "two.png", 120);
+  arrow("Previous").click();
+  await says("2 of 5", "one.png", 110);
+  key("Escape");
+  one(".close", newest().tab).click();
+  await until("the map", () => $("shell").hidden && !document.querySelector(".pane"));
+  restore();
 });
 
 test("a chat runs the agent itself: its asks are answered on the composer, a turn stops, and its terminal takes over and gives back", async () => {
